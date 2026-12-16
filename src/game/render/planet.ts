@@ -209,7 +209,7 @@ let bakeScene: THREE.Scene | null = null;
 let bakeMat: THREE.ShaderMaterial | null = null;
 const bakeCam = new THREE.Camera();
 
-function bake(renderer: THREE.WebGLRenderer, def: PlanetDef, mode: number, w: number, srgb: boolean, hmap: THREE.Texture | null = null): THREE.WebGLRenderTarget {
+function bakeUniforms(def: PlanetDef, mode: number, w: number, hmap: THREE.Texture | null) {
   if (!bakeMat) {
     bakeMat = new THREE.ShaderMaterial({
       vertexShader: BAKE_VERT,
@@ -241,60 +241,136 @@ function bake(renderer: THREE.WebGLRenderer, def: PlanetDef, mode: number, w: nu
   u.cloudCover.value = def.clouds ?? 0;
   u.texel.value = (Math.PI * 2) / w;
   u.hmap.value = hmap;
+}
+
+/** Modes: 0 albedo + roughness, 1 height + glow (raw), 2 clouds, 3 normal + glow from a height map. */
+function bakeTarget(w: number, mode: number): THREE.WebGLRenderTarget {
   const raw = mode === 1;
-  const target = new THREE.WebGLRenderTarget(w, w / 2, {
+  return new THREE.WebGLRenderTarget(w, w / 2, {
     generateMipmaps: !raw,
     depthBuffer: false,
     minFilter: raw ? THREE.NearestFilter : THREE.LinearMipmapLinearFilter,
     magFilter: raw ? THREE.NearestFilter : THREE.LinearFilter,
     wrapS: THREE.RepeatWrapping,
-    colorSpace: srgb ? THREE.SRGBColorSpace : THREE.NoColorSpace,
+    colorSpace: mode === 0 ? THREE.SRGBColorSpace : THREE.NoColorSpace,
     anisotropy: 8,
   });
+}
+
+/** Renders rows y0..y1 of a bake. Mipmaps are only rebuilt when `last` is set. */
+function bakeRows(renderer: THREE.WebGLRenderer, def: PlanetDef, mode: number, target: THREE.WebGLRenderTarget, hmap: THREE.Texture | null, y0: number, y1: number, last: boolean) {
+  bakeUniforms(def, mode, target.width, hmap);
   const prev = renderer.getRenderTarget();
+  const mips = mode !== 1;
+  // The first render allocates the mip chain; after that, skip rebuilding it until the end.
+  if (mips && target.texture.userData.started) target.texture.generateMipmaps = last;
+  target.texture.userData.started = true;
   renderer.setRenderTarget(target);
-  // Bake in strips, so no single draw runs long enough for the browser to reset the GPU.
-  const strips = 8, h = w / 2;
   target.scissorTest = true;
-  for (let i = 0; i < strips; i++) {
-    target.scissor.set(0, (i * h) / strips, w, h / strips);
-    renderer.render(bakeScene!, bakeCam);
-  }
+  target.scissor.set(0, y0, target.width, y1 - y0);
+  renderer.render(bakeScene!, bakeCam);
   target.scissorTest = false;
   renderer.setRenderTarget(prev);
-  u.hmap.value = null;
-  return target;
+  if (mips) target.texture.generateMipmaps = true;
+  bakeMat!.uniforms.hmap.value = null;
+}
+
+interface MapSet { surf: THREE.WebGLRenderTarget; norm: THREE.WebGLRenderTarget; cloud: THREE.WebGLRenderTarget | null }
+
+/** A whole set at once. Used for the small preview a planet shows while its full maps bake. */
+function bakeNow(renderer: THREE.WebGLRenderer, def: PlanetDef, w: number): MapSet {
+  const h = w / 2;
+  const height = bakeTarget(w, 1);
+  bakeRows(renderer, def, 1, height, null, 0, h, true);
+  const set: MapSet = { surf: bakeTarget(w, 0), norm: bakeTarget(w, 3), cloud: (def.clouds ?? 0) > 0 ? bakeTarget(w, 2) : null };
+  bakeRows(renderer, def, 0, set.surf, null, 0, h, true);
+  bakeRows(renderer, def, 3, set.norm, height.texture, 0, h, true);
+  if (set.cloud) bakeRows(renderer, def, 2, set.cloud, null, 0, h, true);
+  height.dispose();
+  return set;
+}
+
+function disposeSet(m: Partial<MapSet>) {
+  m.surf?.dispose();
+  m.norm?.dispose();
+  m.cloud?.dispose();
 }
 
 /*
- * Baked maps are kept for recently seen planets, so flying back and forth between two
- * systems does not bake them again. Entries in use are never evicted.
+ * Full-size maps are baked a few rows per frame after arrival, so entering a system
+ * does not stall; planets show a small preview until theirs are done. Finished maps
+ * are kept for recently seen planets, so flying back and forth does not bake again.
  */
-interface Baked { surf: THREE.WebGLRenderTarget; norm: THREE.WebGLRenderTarget; cloud: THREE.WebGLRenderTarget | null; users: number; used: number }
+interface Baked extends MapSet { users: number; used: number }
 const bakedCache = new Map<string, Baked>();
 const KEEP_UNUSED = 10;
 let useClock = 0;
 
-function bakedFor(renderer: THREE.WebGLRenderer, def: PlanetDef, size: number): Baked {
+interface Job {
+  def: PlanetDef;
+  key: string;
+  size: number;
+  priority: number;
+  stage: number;
+  row: number;
+  height: THREE.WebGLRenderTarget | null;
+  set: Partial<MapSet>;
+  cancelled: boolean;
+  done: (b: Baked) => void;
+}
+const jobs: Job[] = [];
+
+function keyOf(def: PlanetDef, size: number) {
   const { name: _n, pos: _p, ...look } = def;
-  const key = JSON.stringify(look) + size;
-  let b = bakedCache.get(key);
-  if (!b) {
-    const heightRT = bake(renderer, def, 1, size, false);
-    b = {
-      surf: bake(renderer, def, 0, size, true),
-      norm: bake(renderer, def, 3, size, false, heightRT.texture),
-      cloud: (def.clouds ?? 0) > 0 ? bake(renderer, def, 2, size, false) : null,
-      users: 0,
-      used: 0,
-    };
-    heightRT.dispose();
-    bakedCache.set(key, b);
-  }
+  return JSON.stringify(look) + size;
+}
+
+function take(b: Baked): Baked {
   b.users++;
   b.used = ++useClock;
   evictBaked();
   return b;
+}
+
+/**
+ * Spends about `budget` pixels of planet baking. Call once per frame. Returns true while work remains.
+ */
+export function pumpBakes(renderer: THREE.WebGLRenderer, budget = 100_000): boolean {
+  while (budget > 0 && jobs.length) {
+    const j = jobs[0];
+    if (j.cancelled) {
+      j.height?.dispose();
+      disposeSet(j.set);
+      jobs.shift();
+      continue;
+    }
+    const w = j.size, h = w / 2;
+    // Stages: 0 height, 1 albedo, 2 normal, 3 clouds.
+    if (j.stage === 3 && (j.def.clouds ?? 0) <= 0) j.stage = 4;
+    if (j.stage === 4) {
+      j.height?.dispose();
+      const b: Baked = { surf: j.set.surf!, norm: j.set.norm!, cloud: j.set.cloud ?? null, users: 0, used: 0 };
+      const existing = bakedCache.get(j.key);
+      if (existing) disposeSet(b);
+      else bakedCache.set(j.key, b);
+      jobs.shift();
+      j.done(take(existing ?? b));
+      continue;
+    }
+    const mode = [1, 0, 3, 2][j.stage];
+    let target: THREE.WebGLRenderTarget;
+    if (j.stage === 0) target = j.height ??= bakeTarget(w, 1);
+    else if (j.stage === 1) target = j.set.surf ??= bakeTarget(w, 0);
+    else if (j.stage === 2) target = j.set.norm ??= bakeTarget(w, 3);
+    else target = j.set.cloud ??= bakeTarget(w, 2);
+    const rows = Math.max(8, Math.min(h - j.row, Math.floor(budget / w)));
+    const y1 = Math.min(h, j.row + rows);
+    bakeRows(renderer, j.def, mode, target, j.stage === 2 ? j.height!.texture : null, j.row, y1, y1 >= h);
+    budget -= (y1 - j.row) * w;
+    j.row = y1;
+    if (j.row >= h) { j.stage++; j.row = 0; }
+  }
+  return jobs.length > 0;
 }
 
 function releaseBaked(b: Baked) {
@@ -307,9 +383,7 @@ function evictBaked() {
   const idle = [...bakedCache.entries()].filter(([, e]) => e.users <= 0).sort((x, y) => x[1].used - y[1].used);
   while (idle.length > KEEP_UNUSED) {
     const [key, e] = idle.shift()!;
-    e.surf.dispose();
-    e.norm.dispose();
-    e.cloud?.dispose();
+    disposeSet(e);
     bakedCache.delete(key);
   }
 }
@@ -343,7 +417,8 @@ function airBeta(hex: string): THREE.Vector3 {
   return new THREE.Vector3((c.r / m) ** 2, (c.g / m) ** 2, (c.b / m) ** 2);
 }
 
-export function buildPlanet(renderer: THREE.WebGLRenderer, def: PlanetDef, sunDir: THREE.Vector3, quality = 1): PlanetParts {
+/** `priority` orders the background bakes: bigger on screen first. */
+export function buildPlanet(renderer: THREE.WebGLRenderer, def: PlanetDef, sunDir: THREE.Vector3, quality = 1, priority = 0): PlanetParts {
   const group = new THREE.Group();
   group.position.set(...def.pos);
   const tilt = new THREE.Group();
@@ -352,8 +427,13 @@ export function buildPlanet(renderer: THREE.WebGLRenderer, def: PlanetDef, sunDi
   const R = def.radius;
   const size = quality >= 1 && R > 4000 ? 2048 : 1024;
 
-  const baked = bakedFor(renderer, def, size);
-  const surfRT = baked.surf, normRT = baked.norm;
+  // Full maps from the cache if we have them; otherwise a small preview now and the full bake queued.
+  const key = keyOf(def, size);
+  const cached = bakedCache.get(key);
+  let baked: Baked | null = cached ? take(cached) : null;
+  let preview: MapSet | null = baked ? null : bakeNow(renderer, def, 256);
+  const first = baked ?? preview!;
+  const surfRT = first.surf, normRT = first.norm;
   const glow = new THREE.Color(def.lights ?? '#000000');
 
   const ringWorldNormal = new THREE.Vector3(0, 1, 0);
@@ -416,7 +496,7 @@ export function buildPlanet(renderer: THREE.WebGLRenderer, def: PlanetDef, sunDi
   tilt.add(body);
 
   let clouds: THREE.Mesh | null = null;
-  const cloudRT = baked.cloud;
+  const cloudRT = first.cloud;
   if (cloudRT) {
     const cm = new THREE.MeshStandardMaterial({
       map: cloudRT.texture,
@@ -575,6 +655,24 @@ export function buildPlanet(renderer: THREE.WebGLRenderer, def: PlanetDef, sunDi
   tilt.updateMatrixWorld();
   ringWorldNormal.set(0, 1, 0).applyQuaternion(tilt.quaternion).normalize();
 
+  let job: Job | null = null;
+  if (preview) {
+    job = {
+      def, key, size, priority, stage: 0, row: 0, height: null, set: {}, cancelled: false,
+      done: (b) => {
+        baked = b;
+        job = null;
+        ground.map = b.surf.texture;
+        ground.normalMap = b.norm.texture;
+        if (clouds && b.cloud) (clouds.material as THREE.MeshStandardMaterial).map = b.cloud.texture;
+        disposeSet(preview!);
+        preview = null;
+      },
+    };
+    jobs.push(job);
+    jobs.sort((a, b) => b.priority - a.priority);
+  }
+
   const spin = 0.004 / Math.max(0.3, R / 4000);
   return {
     group,
@@ -590,7 +688,9 @@ export function buildPlanet(renderer: THREE.WebGLRenderer, def: PlanetDef, sunDi
         m.geometry?.dispose();
         (m.material as THREE.Material | undefined)?.dispose();
       });
-      releaseBaked(baked);
+      if (job) job.cancelled = true;
+      if (preview) disposeSet(preview);
+      if (baked) releaseBaked(baked);
     },
   };
 }
