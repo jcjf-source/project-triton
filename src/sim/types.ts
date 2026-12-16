@@ -6,7 +6,7 @@ export type GoodId =
   | 'rations' | 'water' | 'ore' | 'alloy' | 'coolant'
   | 'fuel' | 'machinery' | 'electronics' | 'medicine' | 'luxuries';
 /** What a station makes and needs. Drives prices for any good the station does not set itself. See economy.ts. */
-export type Economy = 'agri' | 'industrial' | 'refinery' | 'mining' | 'research' | 'medical' | 'frontier' | 'military' | 'tourism';
+export type Economy = 'agri' | 'industrial' | 'refinery' | 'mining' | 'research' | 'medical' | 'frontier' | 'military' | 'tourism' | 'capital';
 export type Tier = 1 | 2 | 3;
 
 export interface Rumor { who: string; text: string }

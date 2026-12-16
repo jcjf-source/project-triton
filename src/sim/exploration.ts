@@ -1,5 +1,7 @@
 import { career, type DataItem } from './career';
 import { cargoUsed, holdSize, type Pilot } from './pilot';
+import { hullOf } from './hulls';
+import { danger, remoteness } from './regions';
 import { hash, makeRng } from './rng';
 import { SYSTEMS } from './systems';
 import type { GoodId, SystemDef, Vec3 } from './types';
@@ -30,11 +32,25 @@ export interface Site {
 
 export interface Survey { id: string; system: string; name: string; pos: Vec3; radius: number; value: number }
 
-/** How far a scanner pulse reaches. */
+/** How far a scanner pulse reaches, before the hull's scanner is counted. */
 export const PULSE_RANGE = 14000;
 /** How close you must be to scan a site. */
 export const SCAN_RANGE = 600;
 export const SCAN_TIME = 4;
+
+/** Scanner suites by hull. Explorers see further and read faster; fighters and haulers make do. */
+const SCANNERS: Record<string, { range: number; time: number; name: string }> = {
+  wren: { range: 1, time: 1, name: 'Civilian scanner' },
+  kestrel: { range: 0.75, time: 1.25, name: 'Combat sensor' },
+  drayhorse: { range: 0.85, time: 1.1, name: 'Cargo sensor' },
+  lantern: { range: 1.7, time: 0.5, name: 'Deep-survey array' },
+};
+
+/** The pilot's scanner: pulse range in metres and seconds per close scan. */
+export function scannerOf(p: Pilot): { range: number; time: number; name: string } {
+  const s = SCANNERS[hullOf(p.ship).id] ?? SCANNERS.wren;
+  return { range: Math.round(PULSE_RANGE * s.range), time: SCAN_TIME * s.time, name: s.name };
+}
 /** Data sold outside the system it came from is worth this much more. */
 export const FAR_BONUS = 1.25;
 
@@ -134,9 +150,21 @@ export function sitesIn(sys: SystemDef): Site[] {
   if (hit) return hit;
   const rnd = makeRng(hash(`sites:${sys.id}`));
   const sites: Site[] = [];
-  const count = 4 + Math.floor(rnd() * 3);
+  const far = remoteness(sys), rough = danger(sys);
+  // The far end of the map hides more, and it is worth more back home.
+  const count = 4 + Math.floor(rnd() * 3) + (far >= 3 ? 1 : 0);
+  const worth = 1 + far * 0.15;
+  // Lawless systems leave wrecks and stashes; quiet, empty ones collect stranger things.
+  const strange = ['unclaimed', 'glasswing-institute', 'sol-directorate'].includes(sys.faction ?? '') ? 2 : 0;
+  const weights: Record<SiteKind, number> = { derelict: 1 + rough * 2, anomaly: 1 + strange, cache: 1 + rough * 2, beacon: 1, wake: 1 + strange / 2 };
+  const total = KINDS.reduce((a, k) => a + weights[k], 0);
+  const pickKind = (r: number): SiteKind => {
+    let acc = 0;
+    for (const k of KINDS) if ((acc += weights[k] / total) > r) return k;
+    return KINDS[KINDS.length - 1];
+  };
   for (let i = 0; i < count; i++) {
-    let kind = KINDS[Math.floor(rnd() * KINDS.length)];
+    let kind = pickKind(rnd());
     let pos: V;
     // Asteroid fields are where things get lost.
     const field = sys.fields[i];
@@ -146,14 +174,14 @@ export function sitesIn(sys: SystemDef): Site[] {
       pos = [Math.round(field.pos[0] + Math.cos(a) * d), Math.round(field.pos[1] + (rnd() - 0.5) * 400), Math.round(field.pos[2] + Math.sin(a) * d)];
     } else pos = randomSpot(sys, rnd);
     const info = KIND_INFO[kind];
-    const value = Math.round(info.value[0] + rnd() * (info.value[1] - info.value[0]));
+    const value = Math.round((info.value[0] + rnd() * (info.value[1] - info.value[0])) * worth);
     const site: Site = {
       id: `${sys.id}/site-${i}`, system: sys.id, kind, pos, value,
       name: `${info.label} ${sys.name} ${GREEK[i % GREEK.length]}`,
       text: info.lines[Math.floor(rnd() * info.lines.length)],
     };
     if (kind === 'derelict' || kind === 'cache') site.salvage = { good: SALVAGE[Math.floor(rnd() * SALVAGE.length)], units: 2 + Math.floor(rnd() * 5) };
-    if (kind === 'cache') site.credits = 100 + Math.floor(rnd() * 250);
+    if (kind === 'cache') site.credits = Math.round((100 + Math.floor(rnd() * 250)) * worth);
     sites.push(site);
   }
   cache.set(sys.id, sites);
@@ -164,7 +192,7 @@ export function sitesIn(sys: SystemDef): Site[] {
 export function surveysIn(sys: SystemDef): Survey[] {
   return sys.planets.map((pl, i) => ({
     id: `${sys.id}/planet-${i}`, system: sys.id, name: pl.name, pos: pl.pos, radius: pl.radius,
-    value: Math.round(120 + pl.radius * 0.05),
+    value: Math.round((120 + pl.radius * 0.05) * (1 + remoteness(sys) * 0.15)),
   }));
 }
 
@@ -174,7 +202,8 @@ export const surveyRange = (s: Survey) => s.radius + 3500;
 /** Pulse the scanner. Returns the sites newly picked up. */
 export function pulse(p: Pilot, system: string, at: V): Site[] {
   const c = career(p);
-  const fresh = sitesIn(SYSTEMS[system]).filter((s) => !c.found.includes(s.id) && !c.revealed.includes(s.id) && dist(s.pos, at) < PULSE_RANGE);
+  const range = scannerOf(p).range;
+  const fresh = sitesIn(SYSTEMS[system]).filter((s) => !c.found.includes(s.id) && !c.revealed.includes(s.id) && dist(s.pos, at) < range);
   c.revealed.push(...fresh.map((s) => s.id));
   return fresh;
 }
