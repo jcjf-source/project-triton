@@ -2,7 +2,8 @@ import { dps, hullOf, HULLS, SHIP_IDS, swapCost } from '../sim/hulls';
 import { cargoUsed, GUN_DAMAGE, HOLD_SIZE, holdSize, HULL_MAX, SHIELD_MAX, type Pilot } from '../sim/pilot';
 import type { Line } from '../sim/campaign';
 import type { Rumor } from '../sim/rumors';
-import { buyShip, repair, repairCost, shipRefusal, upgrade, UPGRADES } from '../sim/trade';
+import { buyShip, repair, repairCost, REPAINT_COST, repaint, shipRefusal, upgrade, UPGRADES } from '../sim/trade';
+import { hangar } from './hangar';
 import { cartographyTab, marketTab, missionsTab, newsItems } from './career-ui';
 import type { Loadout, StationDef, Tier } from '../sim/types';
 
@@ -111,13 +112,13 @@ export class Ui {
     ));
   }
 
-  private hullCard(p: Pilot, id: keyof typeof HULLS, onBuy: () => void): HTMLElement {
+  private hullCard(p: Pilot, id: keyof typeof HULLS, onBuy: () => void, onInspect: () => void, inspecting: boolean): HTMLElement {
     const hd = HULLS[id], mine = (p.ship ?? 'wren') === id;
     const cost = swapCost(p.ship ?? 'wren', id), why = shipRefusal(p, id);
     const stat = (label: string, value: string) => h('div', {}, h('dt', {}, label), h('dd', {}, value));
-    return h('div', { className: `hull${mine ? ' mine' : ''}` },
+    return h('div', { className: `hull${mine ? ' mine' : ''}${inspecting ? ' inspecting' : ''}` },
       h('div', { className: 'hull-head' },
-        h('div', {}, h('strong', {}, hd.name), h('span', {}, ` ${hd.role}`)),
+        h('button', { className: 'hull-name', title: 'Show in the hangar', onclick: onInspect }, h('strong', {}, hd.name), h('span', {}, ` ${hd.role}`)),
         mine ? h('span', { className: 'note' }, 'Your ship')
           : h('button', { disabled: !!why, title: why === 'cargo' ? 'Sell cargo first: it will not fit' : '', onclick: onBuy },
             why === 'cargo' ? 'Hold too small for your cargo' : cost >= 0 ? `Buy, ${cost.toLocaleString('en')} cr` : `Swap, get ${(-cost).toLocaleString('en')} cr`)),
@@ -135,6 +136,7 @@ export class Ui {
 
   station(st: StationDef, p: Pilot, rumors: Rumor[], hooks: { changed: () => void; launch: () => void; click: () => void; chart?: () => HTMLElement }, story?: StationStory): void {
     let tab: 'bar' | 'trade' | 'jobs' | 'carto' | 'ship' | 'dealer' | 'journal' | 'map' = 'bar';
+    let inspect: keyof typeof HULLS = p.ship ?? 'wren';
     const body = h('div', { className: 'body' });
     const status = h('p', { className: 'status' });
     const names = { bar: st.bar, trade: 'Market', jobs: 'Jobs', carto: 'Cartographer', ship: 'Shipyard', dealer: 'Ship dealer', journal: 'Journal', map: 'Star chart' };
@@ -188,9 +190,24 @@ export class Ui {
                 : h('button', { disabled: p.credits < u.cost[next], onclick: act(() => upgrade(p, slot)) }, `${u.tiers[next]}, ${u.cost[next].toLocaleString('en')} cr`));
           }));
       } else if (tab === 'dealer') {
+        const view = h('div', { className: 'hangar' });
+        const shown = HULLS[inspect];
+        const swatches = h('div', { className: 'swatches' }, ...PAINTS.map(([label, color]) => {
+          const b = h('button', {
+            type: 'button', title: `${label}, ${REPAINT_COST} cr`, ariaLabel: `Repaint ${label}`, className: p.paint === color ? 'on' : '',
+            disabled: p.paint !== color && p.credits < REPAINT_COST,
+            onclick: act(() => { repaint(p, color); inspect = p.ship ?? 'wren'; }),
+          });
+          b.style.background = color;
+          return b;
+        }));
         body.replaceChildren(
-          h('p', { className: 'blurb' }, 'Your guns, shield and hold upgrades move to the new hull. The dealer takes your old one in part exchange.'),
-          ...SHIP_IDS.map((id) => this.hullCard(p, id, act(() => buyShip(p, id)))));
+          view,
+          h('p', { className: 'hangar-caption' }, h('strong', {}, shown.name), ` ${shown.role}`),
+          h('div', { className: 'repaint' }, h('span', { className: 'note' }, `Repaint your ${hullOf(p.ship).name}, ${REPAINT_COST} cr`), swatches),
+          h('p', { className: 'blurb' }, 'Your guns, shield and hold upgrades move to the new hull. The dealer takes your old one in part exchange. Click a name to see it in the hangar.'),
+          ...SHIP_IDS.map((id) => this.hullCard(p, id, act(() => { if (buyShip(p, id)) inspect = id; }), () => { inspect = id; hooks.click(); render(); }, id === inspect)));
+        hangar.mount(view, shown.model, p.paint);
       }
     };
     render();

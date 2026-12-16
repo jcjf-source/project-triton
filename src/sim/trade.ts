@@ -261,3 +261,13 @@ export function buyShip(p: Pilot, to: ShipId): boolean {
   p.hull = HULL_MAX;
   return true;
 }
+
+export const REPAINT_COST = 150;
+
+/** New paint for the current hull. Returns false if it is the same colour or unaffordable. */
+export function repaint(p: Pilot, color: string): boolean {
+  if (p.paint === color || p.credits < REPAINT_COST) return false;
+  p.credits -= REPAINT_COST;
+  p.paint = color;
+  return true;
+}

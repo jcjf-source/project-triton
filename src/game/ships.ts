@@ -200,6 +200,23 @@ export function buildShip(kind: HullKind, paint: string): THREE.Group {
     const solar = new THREE.MeshPhysicalMaterial({ color: '#1c3354', roughness: 0.2, metalness: 0.8, clearcoat: 1, iridescence: 0.6, emissive: '#0a1830', flatShading: true });
     for (const s of [-1, 1]) add(new THREE.BoxGeometry(4.6, 0.12, 1.8), solar, [s * 3.2, 0, -1.4]);
     engine(0, 0, 6.4, 1.6, '#7affd6');
+  } else if (kind === 'gunship') {
+    // Bastion: a broad armoured wedge with two wing turrets, a dorsal turret and twin reactor engines.
+    add(new THREE.CylinderGeometry(0.6, 3.2, 10, 4), hull, [0, 0, -2.5], [nose, Math.PI / 4, 0], [1.4, 1, 0.55]);
+    add(new THREE.BoxGeometry(4.4, 2.4, 6), hull, [0, 0.3, 3.2]);
+    add(new THREE.BoxGeometry(2.2, 0.7, 2.6), glass, [0, 1.6, -0.6], [-0.2, 0, 0]);
+    add(new THREE.BoxGeometry(3.6, 0.5, 5), trim, [0, 1.6, 3.4]);
+    // Dorsal turret.
+    add(new THREE.CylinderGeometry(1, 1.2, 0.8, 10), dark, [0, 1.9, -3.4]);
+    add(new THREE.CylinderGeometry(0.16, 0.2, 2.8, 6), dark, [0, 1.95, -4.8], [Math.PI / 2, 0, 0]);
+    for (const s of [-1, 1]) {
+      add(new THREE.BoxGeometry(4, 0.5, 4.6), hull, [s * 3.6, -0.2, 1], [0, 0, s * -0.08]);
+      add(new THREE.BoxGeometry(1.4, 1.6, 5.2), trim, [s * 5.4, -0.2, 1.4]);
+      add(new THREE.CylinderGeometry(0.75, 0.9, 0.7, 10), dark, [s * 3.8, -0.2, -2.4]);
+      add(new THREE.CylinderGeometry(0.15, 0.18, 2.4, 6), dark, [s * 3.8, -0.2, -3.6], [Math.PI / 2, 0, 0]);
+      add(new THREE.BoxGeometry(0.3, 2.2, 2.4), hull, [s * 2, 1.6, 5.4], [0.3, 0, s * -0.25]);
+      engine(s * 1.25, 0.2, 6.6, 1.35, '#ff7a5a');
+    }
   } else {
     add(new THREE.BoxGeometry(3.4, 3, 5), hull, [0, 0.4, -9]);
     add(new THREE.BoxGeometry(2.6, 0.9, 0.4), glass, [0, 1, -11.6]);
@@ -215,6 +232,7 @@ export function buildShip(kind: HullKind, paint: string): THREE.Group {
     fighter: [[-6.4, -0.15, -0.6], [6.4, -0.15, -0.6], [0, 2.5, 4.4], 1],
     freighter: [[-4.4, 0, -3.4], [4.4, 0, -3.4], [0, 2.4, 10.5], 1.5],
     explorer: [[-5.5, 0, -1.4], [5.5, 0, -1.4], [0, 3.8, 5.2], 1.1],
+    gunship: [[-6.2, -0.2, 1], [6.2, -0.2, 1], [0, 2.9, 5.8], 1.2],
     raider: [[-3.2, -0.5, -4.8], [3.2, -0.5, -4.8], [0, 1.4, 3.6], 1],
     hauler: [[-5, 0, -3], [5, 0, -3], [0, 2.6, 12], 1.4],
   };

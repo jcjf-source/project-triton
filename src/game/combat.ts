@@ -10,7 +10,7 @@ const MAX_SHOTS = 240;
 export type Team = 'player' | 'pirate' | 'civil' | 'unknown';
 
 const VOICE_OF: Record<HullKind, EngineVoice> = {
-  scout: 'turbine', fighter: 'howler', freighter: 'diesel', explorer: 'ion', raider: 'snarl', hauler: 'diesel',
+  scout: 'turbine', fighter: 'howler', freighter: 'diesel', explorer: 'ion', gunship: 'reactor', raider: 'snarl', hauler: 'diesel',
 };
 
 /** Anything that flies, shoots or gets shot at, including the player. */
