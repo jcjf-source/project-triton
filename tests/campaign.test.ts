@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
-  ACTS, CAMPAIGN, currentObjective, fill, journal, objectiveGate, objectiveText, resolveSpot, resolveStation, resolveSystem,
-  route, storyChoose, TALK, choiceHere, shown, SHOWN, waveSize, storySoFar, cheapestNear, VOICE, storyDone, storyEvent, storyOf, storyTalk, type Note,
+  ACTS, CAMPAIGN, currentMission, currentObjective, fill, journal, objectiveGate, objectiveText, resolveSpot, resolveStation, resolveSystem,
+  route, storyChoose, TALK, storyPlace, choiceHere, shown, SHOWN, waveSize, storySoFar, cheapestNear, VOICE, storyDone, storyEvent, storyOf, storyTalk, type Note,
 } from '../src/sim/campaign';
 import { newPilot, recordJump, type Pilot } from '../src/sim/pilot';
 import { loadPilot, savePilot } from '../src/sim/save';
@@ -344,5 +344,35 @@ describe('what the gates have shown you', () => {
     expect(storyEvent(p, { type: 'jump', to: 'halden', wrong: 'twin' })).toEqual([]);
     storyEvent(p, { type: 'jump', to: 'verge', wrong: 'crowd' });
     expect(shown(p)).toEqual([SHOWN.twin, SHOWN.crowd]);
+  });
+});
+
+describe('saves across versions', () => {
+  it('finds its chapter by name if missions were added before it', () => {
+    const p = newPilot('T', '#fff', 1);
+    const s = storyOf(p);
+    s.mission = CAMPAIGN.findIndex((m) => m.id === 'plaque') - 2;
+    s.missionId = 'plaque';
+    expect(currentMission(p)!.id).toBe('plaque');
+  });
+
+  it('stays finished when chapters are added after the end', () => {
+    const p = newPilot('T', '#fff', 1);
+    playThrough(p, 'close');
+    storyOf(p).mission = 3;
+    expect(storyDone(p)).toBe(true);
+  });
+
+  it('never points past the last objective of a chapter', () => {
+    const p = newPilot('T', '#fff', 1);
+    storyOf(p).step = 99;
+    expect(currentObjective(p)).not.toBeNull();
+  });
+
+  it('says where you are for the title screen', () => {
+    const p = newPilot('T', '#fff', 1);
+    expect(storyPlace(p)).toBe('Act 1, Freight: Rations for the Yard');
+    playThrough(p, 'stay');
+    expect(storyPlace(p)).toContain('story is over');
   });
 });

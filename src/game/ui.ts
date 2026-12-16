@@ -1,6 +1,6 @@
 import { dps, hullOf, HULLS, SHIP_IDS, swapCost } from '../sim/hulls';
 import { cargoUsed, GUN_DAMAGE, HOLD_SIZE, holdSize, HULL_MAX, SHIELD_MAX, type Pilot } from '../sim/pilot';
-import type { Line } from '../sim/campaign';
+import { storyPlace, type Line } from '../sim/campaign';
 import type { Rumor } from '../sim/rumors';
 import { buyShip, repair, repairCost, REPAINT_COST, repaint, shipRefusal, upgrade, UPGRADES } from '../sim/trade';
 import { hangar } from './hangar';
@@ -93,6 +93,7 @@ export class Ui {
       h('h1', {}, 'Project Triton'),
       h('p', { className: 'lede' }, 'Haul freight. Dodge pirates. Take the gates.'),
       saved ? h('button', { className: 'main', onclick: onContinue }, `Continue as ${saved.callsign}`) : null,
+      saved ? h('p', { className: 'note story-place' }, storyPlace(saved)) : null,
       form,
     ));
   }
@@ -163,9 +164,12 @@ export class Ui {
         const quote = (r: Rumor) => h('blockquote', {}, h('cite', {}, r.who), h('p', {}, r.text));
         body.replaceChildren(
           h('p', { className: 'blurb' }, st.blurb),
-          ...(story?.scenes ?? []).map((sc) => h('div', { className: 'story' }, h('h3', {}, sc.title), ...sc.lines.map(quote))),
-          ...(story?.choices.length ? [h('div', { className: 'story' }, h('h3', {}, 'Your choice'),
-            h('div', { className: 'choices' }, ...story.choices.map((c) => h('button', { className: 'main', onclick: () => story.choose(c.id) }, c.label))))] : []),
+          ...(story?.scenes ?? []).map((sc) => h('div', { className: 'story' }, h('h3', {}, sc.title),
+            ...sc.lines.map((l) => {
+              const q = quote(l);
+              if (l.fx) q.classList.add('eerie');
+              return q;
+            }))),
           ...rumors.map(quote),
           ...newsItems(p, st));
       } else if (tab === 'journal') {
@@ -222,6 +226,9 @@ export class Ui {
     this.show(h('section', { className: 'station' },
       h('header', {}, h('h2', {}, st.name), status),
       h('nav', {}, ...tabs), body,
+      // A pending story choice sits above Launch on every tab, so it can't scroll out of sight.
+      story?.choices.length ? h('div', { className: 'choicebar' }, h('span', {}, 'Your choice'),
+        ...story.choices.map((c) => h('button', { className: 'main', onclick: () => story.choose(c.id) }, c.label))) : null,
       h('button', { className: 'main launch', onclick: hooks.launch }, 'Launch')));
   }
 }
