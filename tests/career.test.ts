@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { career, changeRep, rankOf, repLabel, repWith } from '../src/sim/career';
 import { danger, remoteness } from '../src/sim/regions';
 import { clearSpot, dataPrice, scannerOf, explored, pulse, scanSite, sellData, sitesIn, surveyPlanet, surveysIn } from '../src/sim/exploration';
-import { accept, boardAt, bountyKill, cannotAccept, complete, deliverCourier, deliverSupply, expire, jumpsBetween, MAX_ACTIVE, onDeath } from '../src/sim/missions';
+import { accept, boardAt, bountyKill, cannotAccept, complete, customs, missionTarget, pickUp, deliverCourier, deliverSupply, expire, jumpsBetween, MAX_ACTIVE, onDeath } from '../src/sim/missions';
 import { cargoUsed, HOLD_SIZE, holdSize, newPilot } from '../src/sim/pilot';
 import { loadPilot, savePilot } from '../src/sim/save';
 import { findStation, SYSTEMS } from '../src/sim/systems';
@@ -103,7 +103,7 @@ describe('missions', () => {
         }
       }
     }
-    expect([...kinds].sort()).toEqual(['bounty', 'courier', 'escort', 'supply', 'survey']);
+    expect([...kinds].sort()).toEqual(['bounty', 'courier', 'escort', 'recover', 'supply', 'survey']);
   });
 
   it('runs a courier job end to end, holding hold space until delivery', () => {
@@ -304,5 +304,52 @@ describe('broker tips', () => {
       expect(tip!.sell).toBeGreaterThan(tip!.buy);
       expect(tip!.jumps).toBeLessThanOrEqual(2);
     }
+  });
+});
+
+describe('smuggling and recovery', () => {
+  const hot = (to: string) => ({ id: 'c', kind: 'courier' as const, contraband: true, title: '', brief: '', from: 'rook-hollow', system: 'sol', to, units: 3, reward: 2000, risk: 2, faction: 'free-captains' });
+
+  it('frontier and Free Captain boards post smuggling runs', () => {
+    const p = newPilot('T', '#fff', 1);
+    let seen = 0;
+    for (let t = 0; t < 30000; t += 900) {
+      p.playSeconds = t;
+      seen += boardAt(p, findStation('rook-hollow')!.station).filter((m) => m.contraband).length;
+      expect(boardAt(p, harbor).some((m) => m.contraband)).toBe(false);
+    }
+    expect(seen).toBeGreaterThan(0);
+  });
+
+  it('customs seize contraband in patrolled space, never in lawless space', () => {
+    const p = newPilot('T', '#fff', 1);
+    p.credits = 5000;
+    accept(p, hot('triton-station'));
+    expect(customs(p, SYSTEMS.brackwater, 0)).toBeNull();
+    const s = customs(p, SYSTEMS.sol, 0.01)!;
+    expect(s.fine).toBe(800);
+    expect(p.credits).toBe(4200);
+    expect(career(p).missions).toEqual([]);
+    expect(repWith(p, 'sol-directorate')).toBeLessThan(0);
+  });
+
+  it('pays smugglers on delivery and pleases the Free Captains', () => {
+    const p = newPilot('T', '#fff', 1);
+    accept(p, hot('triton-station'));
+    expect(deliverCourier(p, findStation('triton-station')!.station)).toHaveLength(1);
+    expect(repWith(p, 'free-captains')).toBeGreaterThan(0);
+  });
+
+  it('recovers an item, holds it, and delivers it back', () => {
+    const p = newPilot('T', '#fff', 1);
+    const m = { id: 'r', kind: 'recover' as const, title: '', brief: '', from: harbor.id, to: harbor.id, system: 'halden', reward: 600, risk: 1, pos: [0, 0, 0] as [number, number, number], cargoName: 'log' };
+    accept(p, m);
+    const live = career(p).missions[0];
+    expect(deliverCourier(p, harbor)).toHaveLength(0);
+    expect(pickUp(p, live)).toBe(true);
+    expect(cargoUsed(p)).toBe(1);
+    expect(missionTarget(live)!.name).toBe('Low Harbor');
+    expect(deliverCourier(p, harbor)).toHaveLength(1);
+    expect(p.credits).toBe(800 + 600);
   });
 });

@@ -1,7 +1,7 @@
 import type { Pilot } from './pilot';
 import type { GoodId, Vec3 } from './types';
 
-export type MissionKind = 'courier' | 'supply' | 'bounty' | 'escort' | 'survey';
+export type MissionKind = 'courier' | 'supply' | 'bounty' | 'escort' | 'survey' | 'recover';
 
 /** A job from a station's board. Fields beyond the first block depend on the kind. */
 export interface Mission {
@@ -30,6 +30,10 @@ export interface Mission {
   /** bounty and survey: where. */
   pos?: Vec3;
   placeName?: string;
+  /** courier: illegal cargo. Customs in lawful systems may find it. */
+  contraband?: boolean;
+  /** recover: true once the item has been picked up and is in the hold. */
+  got?: boolean;
   /** Faction that posted it. Older saves may lack it. */
   faction?: string;
   /** bounty: how many and who. */
@@ -72,7 +76,7 @@ export function career(p: Pilot): CareerState {
 
 /** Hold space taken by sealed courier freight. */
 export function reservedCargo(p: Pilot): number {
-  return (p.career?.missions ?? []).reduce((a, m) => a + (m.kind === 'courier' ? m.units ?? 0 : 0), 0);
+  return (p.career?.missions ?? []).reduce((a, m) => a + (m.kind === 'courier' ? m.units ?? 0 : m.kind === 'recover' && m.got ? 1 : 0), 0);
 }
 
 export const RANKS = ['Unknown', 'Freelancer', 'Contractor', 'Trusted', 'Veteran', 'Legend'];
