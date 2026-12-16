@@ -34,6 +34,8 @@ export interface Mission {
   contraband?: boolean;
   /** recover: true once the item has been picked up and is in the hold. */
   got?: boolean;
+  /** Posted only for pilots the faction trusts, at better pay. */
+  priority?: boolean;
   /** Faction that posted it. Older saves may lack it. */
   faction?: string;
   /** bounty: how many and who. */
