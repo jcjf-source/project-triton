@@ -43,6 +43,8 @@ export interface SystemDef {
   id: string;
   name: string;
   sun: { pos: Vec3; radius: number; color: string };
+  /** A second star, for binary systems. */
+  companion?: { pos: Vec3; radius: number; color: string };
   nebula: [string, string];
   ambient: string;
   /** Sky, haze, light shafts and colour grade. See LOOKS in look.ts. Optional. */
