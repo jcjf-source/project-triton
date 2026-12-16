@@ -289,6 +289,9 @@ export class World {
   private light: THREE.DirectionalLight;
   private sunDir: THREE.Vector3;
   private shadowSweep = 0;
+  private lastT = 0;
+  private lastCam = new THREE.Vector3();
+  private camSpeed = 0;
 
   constructor(renderer: THREE.WebGLRenderer, def: SystemDef) {
     this.def = def;
@@ -451,6 +454,15 @@ export class World {
   }
 
   update(t: number, cam: THREE.Vector3) {
+    // Camera speed, smoothed, for the post stack's speed blur.
+    const dt = t - this.lastT;
+    if (dt > 0 && dt < 0.5) {
+      const v = cam.distanceTo(this.lastCam) / dt;
+      this.camSpeed += (Math.min(v, 6000) - this.camSpeed) * Math.min(1, dt * 4);
+    }
+    this.lastT = t;
+    this.lastCam.copy(cam);
+    this.scene.userData.camSpeed = this.camSpeed;
     for (const o of this.animated) o.userData.update?.(t);
     for (const s of this.suns) s.update(t, cam);
     for (const p of this.planets) p.update(t);
