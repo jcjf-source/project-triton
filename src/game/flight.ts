@@ -10,7 +10,11 @@ export interface Controls {
 }
 export const IDLE: Controls = { yaw: 0, pitch: 0, roll: 0, strafe: 0, boost: false };
 
-export interface FlightStats { speed: number; boost: number; cruise: number; turn: number; accel: number }
+export interface FlightStats {
+  speed: number; boost: number; cruise: number; turn: number; accel: number;
+  /** Roll rate in rad/s (default 2.2) and strafe thrust as a share of top speed (default 0.6). */
+  roll?: number; strafe?: number;
+}
 export const PLAYER_FLIGHT: FlightStats = { speed: 90, boost: 210, cruise: 420, turn: 1.5, accel: 2.2 };
 
 export const CRUISE_CHARGE = 2.5;
@@ -71,7 +75,7 @@ export class FlightBody {
     this.ang.y += (clamp(c.yaw, -1, 1) * turn - this.ang.y) * ease;
 
     // Level out gently when the pilot is not rolling, fading to nothing near vertical.
-    let roll = c.roll * 2.2;
+    let roll = c.roll * (this.stats.roll ?? 2.2);
     if (!c.roll) {
       _up.copy(UP).applyQuaternion(_q.copy(this.quat).invert());
       roll = clamp(-Math.atan2(_up.x, _up.y), -1, 1) * Math.hypot(_up.x, _up.y) * 1.2;
@@ -86,7 +90,7 @@ export class FlightBody {
     if (!this.drift) {
       const speed = this.cruise === 'on' ? this.stats.cruise : c.boost ? this.stats.boost : this.stats.speed * this.throttle;
       this.forward(_v).multiplyScalar(speed);
-      if (c.strafe) _v.add(_up.set(1, 0, 0).applyQuaternion(this.quat).multiplyScalar(c.strafe * this.stats.speed * 0.6));
+      if (c.strafe) _v.add(_up.set(1, 0, 0).applyQuaternion(this.quat).multiplyScalar(c.strafe * this.stats.speed * (this.stats.strafe ?? 0.6)));
       this.vel.lerp(_v, 1 - Math.exp(-this.stats.accel * (this.cruise === 'on' ? 0.5 : 1) * dt));
     }
     this.pos.addScaledVector(this.vel, dt);

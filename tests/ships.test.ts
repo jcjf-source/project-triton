@@ -43,6 +43,17 @@ describe('hulls', () => {
     expect(top('wren')).toBeGreaterThan(top('drayhorse'));
   });
 
+  it('roll and strafe to match their size', () => {
+    const rolled = (id: keyof typeof HULLS) => {
+      const b = new FlightBody(HULLS[id].flight);
+      for (let i = 0; i < 18; i++) b.step(1 / 60, { ...IDLE, roll: 1 });
+      return 1 - Math.abs(b.quat.w);
+    };
+    expect(rolled('kestrel')).toBeGreaterThan(rolled('wren'));
+    expect(rolled('wren')).toBeGreaterThan(rolled('drayhorse'));
+    expect(HULLS.kestrel.flight.strafe).toBeGreaterThan(HULLS.drayhorse.flight.strafe);
+  });
+
   it('each sound different', () => {
     expect(new Set(hulls.map((h) => h.engine)).size).toBe(hulls.length);
     expect(new Set(hulls.map((h) => h.gunPitch)).size).toBe(hulls.length);

@@ -7,6 +7,8 @@ export type GunKind = 'tack' | 'longnail' | 'sawtooth' | 'pirate';
 export interface Point { x: number; y: number; z: number }
 
 const NPC_VOICES = 3;
+/** Most spatial one-shots alive at once. Big fights drop the farthest extras instead of choking the mixer. */
+const MAX_SPATIAL = 18;
 
 /** A full engine: hum, turbine whine, exhaust, afterburner, cruise drive and thrusters. */
 class EngineSynth {
@@ -171,7 +173,9 @@ export class Sound {
   private noise!: AudioBuffer;
   private crackle!: AudioBuffer;
   private engine: EngineSynth | null = null;
-  private npcEngines: { synth: EngineSynth; panner: PannerNode; id: object | null }[] = [];
+  private npcEngines: { synth: EngineSynth; panner: PannerNode; id: object | null; closing: number }[] = [];
+  private ear: Point = { x: 0, y: 0, z: 0 };
+  private spatial = 0;
   private wind!: { filter: BiquadFilterNode; gain: GainNode };
   private drone!: { gain: GainNode };
   private gateHum: { gain: GainNode; sour: OscillatorNode; whisper: GainNode; breath: GainNode } | null = null;
@@ -236,7 +240,7 @@ export class Sound {
     for (let i = 0; i < NPC_VOICES; i++) {
       const panner = this.panner();
       panner.connect(this.master);
-      this.npcEngines.push({ synth: this.npcSynth('turbine', panner), panner, id: null });
+      this.npcEngines.push({ synth: this.npcSynth('turbine', panner), panner, id: null, closing: 0 });
     }
   }
 
@@ -367,6 +371,7 @@ export class Sound {
 
   /** Place the ears. Call every frame with the camera. */
   listen(pos: Point, forward: Point, up: Point): void {
+    this.ear = { x: pos.x, y: pos.y, z: pos.z };
     if (!(this.ctx instanceof AudioContext)) return;
     const l = this.ctx.listener, t = this.ctx.currentTime;
     if (l.positionX) {
@@ -398,6 +403,7 @@ export class Sound {
       if (!v) {
         v = free.shift()!;
         v.id = s.id;
+        v.closing = 0;
         if (v.synth.kind !== s.voice) {
           v.synth.stop();
           v.synth = this.npcSynth(s.voice, v.panner);
@@ -409,6 +415,9 @@ export class Sound {
       const d = Math.hypot(dx, dy, dz) || 1;
       const closing = ((earVel.x - s.vel.x) * dx + (earVel.y - s.vel.y) * dy + (earVel.z - s.vel.z) * dz) / d;
       const pitch = Math.min(1.6, Math.max(0.6, 1500 / (1500 - closing)));
+      // A close pass at speed gets a whoosh the moment it stops closing and starts receding.
+      if (v.closing > 90 && closing <= 0 && d < 220) this.whoosh(s.pos, Math.min(1, v.closing / 400));
+      v.closing = closing;
       const mix = engineMix(s.voice, { throttle: s.throttle, speed: s.throttle, boost: s.boost, cruise: 'off', charge: 0, turn: 0, drift: false, alive: true });
       // Other ships are mostly whine and roar at a distance; scale them so the player's own engine stays on top.
       for (const k of ['humGain', 'whineGain', 'rumbleGain', 'roarGain'] as const) mix[k] *= 2.2;
@@ -439,6 +448,18 @@ export class Sound {
   // ---------------------------------------------------------------- one-shot building blocks
 
   /** Where a one-shot goes: straight out (optionally panned), or into 3D space at a point. */
+  /**
+   * Whether a sound at `at` is worth playing: close enough to hear, and room in the mix.
+   * Reserves a spatial slot for about as long as a shot rings.
+   */
+  private room(at: Point, range: number, hold = 1.2): boolean {
+    const d = Math.hypot(at.x - this.ear.x, at.y - this.ear.y, at.z - this.ear.z);
+    if (d > range || this.spatial >= MAX_SPATIAL) return false;
+    this.spatial++;
+    setTimeout(() => this.spatial--, hold * 1000);
+    return true;
+  }
+
   private bus(at?: Point, pan = 0, verb = 0.15, vol = 1): { node: AudioNode; t: number } {
     const ctx = this.ctx!;
     const g = new GainNode(ctx, { gain: vol });
@@ -506,6 +527,7 @@ export class Sound {
    */
   fire(kind: GunKind, opts: { side?: number; at?: Point; vol?: number; pitch?: number } = {}): void {
     if (!this.ctx) return;
+    if (opts.at && !this.room(opts.at, 3200)) return;
     const v = opts.vol ?? 1, j = (opts.pitch ?? 1) * (1 + (Math.random() - 0.5) * 0.06);
     const pan = (opts.side ?? 0) * 0.25;
     if (kind === 'tack') {
@@ -574,6 +596,7 @@ export class Sound {
   /** Your shot landed. Shields ring, hulls clank. */
   impact(shield = true, at?: Point) {
     if (!this.ctx) return;
+    if (at && !this.room(at, 3200, 0.4)) return;
     const b = this.bus(at, 0, 0.25, at ? 2.5 : 0.8);
     if (shield) {
       this.voice(b.node, b.t, 'sine', 2300, 1500, 0.28, 0.07);
@@ -614,6 +637,14 @@ export class Sound {
       const f = 900 + Math.random() * 3500;
       this.burst(b.node, b.t + d, 'bandpass', f, f * 0.7, 0.02 + Math.random() * 0.05, 0.22 * (1 - d / 2), 3);
     }
+  }
+
+  /** Another ship tears past close by. */
+  whoosh(at: Point, strength: number) {
+    if (!this.ctx || !this.room(at, 600, 1)) return;
+    const b = this.bus(at, 0, 0.2, 1.2 + strength * 1.6);
+    this.burst(b.node, b.t, 'bandpass', 3200, 380, 0.7, 0.5, 1.4, 0.12);
+    this.voice(b.node, b.t, 'sine', 110, 45, 0.6, 0.3, 0.1);
   }
 
   /** Afterburner lights. */

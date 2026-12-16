@@ -48,7 +48,7 @@ export const VOICES: Record<EngineVoice, VoiceProfile> = {
   },
   // Bastion: a throbbing reactor drive, deep and slow-pulsing, with a heavy burner.
   reactor: {
-    base: 38, rise: 1.8, hum: 0.17, humType: 'square', whine: 16, whineAmt: 0.045, whineType: 'triangle',
+    base: 38, rise: 1.8, hum: 0.14, humType: 'square', whine: 16, whineAmt: 0.045, whineType: 'triangle',
     grit: 0.45, chug: 0.2, chugRate: [3, 7], noise: 0.2, roar: 0.38, roarColor: 600, crackle: 0.12, cruiseNote: 147, shimmer: 0.02,
   },
   // Pirate raiders: a rough, misfiring drive held together with tape. You hear them before you see them.

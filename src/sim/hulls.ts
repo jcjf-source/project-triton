@@ -16,7 +16,7 @@ export interface HullDef {
   price: number;
   model: HullModel;
   /** Flight model numbers, the same shape as FlightStats. */
-  flight: { speed: number; boost: number; cruise: number; turn: number; accel: number };
+  flight: { speed: number; boost: number; cruise: number; turn: number; accel: number; roll: number; strafe: number };
   /** Damage taken is divided by this, so 1.5 means 50% more punishment before the hull goes. */
   armor: number;
   /** Multiplies the shield generator's capacity. */
@@ -48,7 +48,7 @@ export const HULLS: Record<ShipId, HullDef> = {
     blurb: 'The ship everybody learns on. Forgiving, honest, a little slow to anger.',
     price: 0,
     model: 'scout',
-    flight: { speed: 90, boost: 210, cruise: 420, turn: 1.5, accel: 2.2 },
+    flight: { speed: 90, boost: 210, cruise: 420, turn: 1.5, accel: 2.2, roll: 2.2, strafe: 0.6 },
     armor: 1,
     shield: 1,
     hold: 1,
@@ -69,7 +69,7 @@ export const HULLS: Record<ShipId, HullDef> = {
     blurb: 'Four guns strapped to a reactor. Bounty hunters love it. Accountants do not.',
     price: 6400,
     model: 'fighter',
-    flight: { speed: 118, boost: 290, cruise: 440, turn: 2.25, accel: 3.4 },
+    flight: { speed: 118, boost: 290, cruise: 440, turn: 2.25, accel: 3.4, roll: 3.4, strafe: 0.85 },
     armor: 0.85,
     shield: 1.2,
     hold: 0.4,
@@ -90,7 +90,7 @@ export const HULLS: Record<ShipId, HullDef> = {
     blurb: 'A cargo spine with a cockpit bolted on. Hits nothing, gets hit by everything, shrugs it off.',
     price: 7800,
     model: 'freighter',
-    flight: { speed: 68, boost: 140, cruise: 380, turn: 0.95, accel: 1.3 },
+    flight: { speed: 68, boost: 140, cruise: 380, turn: 0.95, accel: 1.3, roll: 1.1, strafe: 0.35 },
     armor: 2.2,
     shield: 1.35,
     hold: 2.5,
@@ -111,7 +111,7 @@ export const HULLS: Record<ShipId, HullDef> = {
     blurb: 'Built for the dark between lanes. The fastest cruise drive money buys, and a shield to match.',
     price: 9200,
     model: 'explorer',
-    flight: { speed: 96, boost: 230, cruise: 620, turn: 1.6, accel: 2.4 },
+    flight: { speed: 96, boost: 230, cruise: 620, turn: 1.6, accel: 2.4, roll: 2.4, strafe: 0.7 },
     armor: 1.15,
     shield: 1.6,
     hold: 0.8,
@@ -132,7 +132,7 @@ export const HULLS: Record<ShipId, HullDef> = {
     blurb: 'Three turrets, a reactor you can feel through your boots, and armour plate where other ships have windows. For pilots who end fights rather than start them.',
     price: 14500,
     model: 'gunship',
-    flight: { speed: 84, boost: 190, cruise: 400, turn: 1.25, accel: 1.9 },
+    flight: { speed: 84, boost: 190, cruise: 400, turn: 1.25, accel: 1.9, roll: 1.6, strafe: 0.5 },
     armor: 1.8,
     shield: 1.4,
     hold: 0.6,
