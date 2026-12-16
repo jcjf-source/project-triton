@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { cargoUsed, newPilot, recordJump } from '../src/sim/pilot';
 import { loadPilot, savePilot } from '../src/sim/save';
-import { afterJump, crowdLine, crowdSize, dread, echoGap, echoLine, hailLine, skewLine, strayCargo, wrongClearance, wrongRumor, type Wrong } from '../src/sim/seepage';
+import { afterJump, closeCopy, crowdLine, crowdSize, dread, echoGap, echoLine, hailLine, pastSelf, returnLine, skewLine, strayCargo, wrongClearance, wrongRumor, type Wrong } from '../src/sim/seepage';
 import { SYSTEMS } from '../src/sim/systems';
 import { buy, buyPrice, GOOD_IDS, repair, sell, sellPrice, upgrade } from '../src/sim/trade';
 
@@ -178,6 +178,26 @@ describe('the gates get worse', () => {
     expect(echoGap(p, () => 0)).toBe(150);
     expect(echoLine(p, 'Verge system. Jump 7 logged.', () => 0.9)).toBe('Verge system. Jump 8 logged.');
     expect(echoLine(p, 'Low Harbor: Clear skies, Ash.', () => 0.9)).toBe('Low Harbor: Clear skies, the other Ash.');
+  });
+
+  it('closes a copy you destroy, salvages its cargo, and never sends it again', () => {
+    const p = newPilot('Ash', '#fff', 4);
+    p.cargo.alloy = 5;
+    recordJump(p, 'halden', 'verge');
+    p.cargo = {};
+    p.paint = '#000';
+    recordJump(p, 'verge', 'halden');
+    p.seep.halden = 0.5;
+    expect(returnLine(p, p.jumps[0])).toMatch(/^Ash: /);
+    const r = closeCopy(p, 1, 'halden');
+    expect(r.line).toBe('Gate log: jump 1 closed.');
+    expect(r.salvage).toBe('Salvage: 5 alloy, seals dated jump 1.');
+    expect(p.cargo.alloy).toBe(5);
+    expect(p.seep.halden).toBeCloseTo(0.46);
+    for (let i = 0; i < 20; i++) expect(pastSelf(p).n).toBe(2);
+    closeCopy(p, 2, 'halden');
+    // Every copy closed: something still answers.
+    expect([1, 2]).toContain(pastSelf(p).n);
   });
 
   it('lets the clock drift from seconds to years', () => {

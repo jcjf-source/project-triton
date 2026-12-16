@@ -9,7 +9,7 @@ import {
 import { routeGate, visitedSystems } from '../sim/route';
 import { rumorsAt, type Rumor } from '../sim/rumors';
 import { loadPilot, savePilot } from '../sim/save';
-import { afterJump, crowdLine, crowdSize, dread, echoGap, echoLine, hailLine, pastSelf, seepOf, skewLine, strayCargo, takeArmed, wrongClearance, wrongRumor, type Wrong } from '../sim/seepage';
+import { afterJump, closeCopy, crowdLine, crowdSize, dread, echoGap, echoLine, hailLine, returnLine, pastSelf, seepOf, skewLine, strayCargo, takeArmed, wrongClearance, wrongRumor, type Wrong } from '../sim/seepage';
 import { findStation, START_STATION, SYSTEMS } from '../sim/systems';
 import { notePrices } from '../sim/trade';
 import type { GateDef, StationDef } from '../sim/types';
@@ -86,6 +86,8 @@ export class Game {
   private laneRide: { lane: Lane; s: number; sign: number; speed: number; ambush: number } | null = null;
   private transit: { gate: GateDef; t: number; length: number; wrong: Wrong | null; knocks: number; seep: number } | null = null;
   private counterSlip = 0;
+  /** Returned copies still flying, and which jump each one is. */
+  private copies = new Map<Npc, number>();
   /** Seconds until the gates play something back, once dread is high enough. */
   private echoT = 0;
   /** Story: the objective's nav entry, which fight has been spawned, and what to say after a jump. */
@@ -221,6 +223,7 @@ export class Game {
   private enterSystem(id: string): void {
     this.world?.dispose();
     this.npcs = [];
+    this.copies.clear();
     this.target = null;
     this.shots.clear();
     const def = SYSTEMS[id];
@@ -503,12 +506,24 @@ export class Game {
       this.save();
     }
     if (wrong === 'return') {
-      const was = pastSelf(this.pilot);
-      const n = new Pirate(at, at.clone().addScaledVector(inward, 2300), { name: was.callsign, kind: hullOf(was.ship).model, paint: was.paint });
-      n.shield = n.shieldMax = Math.round(SHIELD_MAX[was.loadout.shield] * hullOf(was.ship).shield);
-      n.damage = GUN_DAMAGE[was.loadout.gun] * 0.6;
-      n.bounty = 0;
-      this.addNpc(n);
+      // Late on they come through in pairs.
+      const pair = dread(this.pilot) >= 3 && this.pilot.jumps.length > 2;
+      const seen = new Set<number>();
+      for (let i = 0; i < (pair ? 2 : 1); i++) {
+        const was = pastSelf(this.pilot);
+        if (seen.has(was.n)) continue;
+        seen.add(was.n);
+        const n = new Pirate(at, at.clone().addScaledVector(inward, 2300).addScaledVector(right, i * 300), { name: was.callsign, kind: hullOf(was.ship).model, paint: was.paint });
+        n.shield = n.shieldMax = Math.round(SHIELD_MAX[was.loadout.shield] * hullOf(was.ship).shield);
+        n.damage = GUN_DAMAGE[was.loadout.gun] * 0.6;
+        n.bounty = 0;
+        this.copies.set(n, was.n);
+        this.addNpc(n);
+        if (i === 0) {
+          this.hud.say(returnLine(this.pilot, was), 'warn');
+          this.sound.ghostVoice(0.7);
+        }
+      }
     }
   }
 
@@ -852,6 +867,14 @@ export class Game {
       this.pilot.credits += n.bounty;
       if (n.bounty) this.hud.say(`${n.name} destroyed. Bounty: ${n.bounty} cr.`, 'good');
       this.tell(storyEvent(this.pilot, { type: 'kill', name: n.name }));
+    }
+    const copy = this.copies.get(n);
+    if (copy !== undefined) {
+      this.copies.delete(n);
+      const r = closeCopy(this.pilot, copy, this.world.def.id);
+      this.hud.say(r.line, 'warn');
+      if (r.salvage) this.hud.say(r.salvage, 'good');
+      this.save();
     }
     this.career.killed(n);
     n.remove();

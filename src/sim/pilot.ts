@@ -25,6 +25,8 @@ export interface Pilot {
   firstWrong: number;
   lastWrong: number;
   armed: string[];
+  /** Jump numbers whose copies you have destroyed. Missing in older saves. See seepage.ts. */
+  closed?: number[];
   /** Missions, market memory and exploration. Created on first use; see career.ts. */
   career?: CareerState;
   /** Story campaign progress. Missing in saves from before the campaign; see campaign.ts. */
