@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { cargoUsed, newPilot, recordJump } from '../src/sim/pilot';
 import { loadPilot, savePilot } from '../src/sim/save';
-import { afterJump, crowdLine, crowdSize, dread, hailLine, skewLine, strayCargo, wrongClearance, wrongRumor, type Wrong } from '../src/sim/seepage';
+import { afterJump, crowdLine, crowdSize, dread, echoGap, echoLine, hailLine, skewLine, strayCargo, wrongClearance, wrongRumor, type Wrong } from '../src/sim/seepage';
 import { SYSTEMS } from '../src/sim/systems';
 import { buy, buyPrice, GOOD_IDS, repair, sell, sellPrice, upgrade } from '../src/sim/trade';
 
@@ -165,6 +165,19 @@ describe('the gates get worse', () => {
     expect(late).toBeGreaterThan(early);
     expect(late).toBeLessThanOrEqual(14);
     expect(crowdLine(p, late)).toContain('reads Ash');
+  });
+
+  it('plays things back between gates once it is bad, and bends them once it is worse', () => {
+    const p = newPilot('Ash', '#fff', 2);
+    expect(echoGap(p)).toBeNull();
+    p.lastWrong = 6;
+    p.seep.verge = 0.3;
+    expect(echoGap(p, () => 0)).toBe(260);
+    expect(echoLine(p, 'Verge system. Jump 7 logged.', () => 0)).toBe('Verge system. Jump 7 logged.');
+    p.seep.verge = 0.6;
+    expect(echoGap(p, () => 0)).toBe(150);
+    expect(echoLine(p, 'Verge system. Jump 7 logged.', () => 0.9)).toBe('Verge system. Jump 8 logged.');
+    expect(echoLine(p, 'Low Harbor: Clear skies, Ash.', () => 0.9)).toBe('Low Harbor: Clear skies, the other Ash.');
   });
 
   it('lets the clock drift from seconds to years', () => {

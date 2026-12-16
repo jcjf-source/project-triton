@@ -165,3 +165,21 @@ export function crowdSize(p: Pilot): number {
 export function crowdLine(p: Pilot, n: number): string {
   return `Scanner: ${n} contacts holding still around the gate. Every transponder reads ${p.callsign}.`;
 }
+
+/** Seconds until the next echo in flight, or null if things are not that bad yet. */
+export function echoGap(p: Pilot, random: () => number = Math.random): number | null {
+  const d = dread(p);
+  if (d < 2) return null;
+  return (d === 3 ? 150 : 260) + random() * 180;
+}
+
+/**
+ * Something you heard earlier, played back. Late on it is not quite what you heard: it counts a
+ * jump you have not made yet, or it is about you but not addressed to you.
+ */
+export function echoLine(p: Pilot, heard: string, random: () => number = Math.random): string {
+  if (dread(p) < 3 || random() < 0.5) return heard;
+  const ahead = heard.replace(/\b(Jump|jump) (\d+)/, (_, w: string, n: string) => `${w} ${Number(n) + 1}`);
+  if (ahead !== heard) return ahead;
+  return heard.split(p.callsign).join(`the other ${p.callsign}`);
+}

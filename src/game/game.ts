@@ -8,7 +8,7 @@ import {
 } from '../sim/campaign';
 import { rumorsAt, type Rumor } from '../sim/rumors';
 import { loadPilot, savePilot } from '../sim/save';
-import { afterJump, crowdLine, crowdSize, dread, hailLine, pastSelf, seepOf, skewLine, strayCargo, takeArmed, wrongClearance, wrongRumor, type Wrong } from '../sim/seepage';
+import { afterJump, crowdLine, crowdSize, dread, echoGap, echoLine, hailLine, pastSelf, seepOf, skewLine, strayCargo, takeArmed, wrongClearance, wrongRumor, type Wrong } from '../sim/seepage';
 import { findStation, START_STATION, SYSTEMS } from '../sim/systems';
 import { notePrices } from '../sim/trade';
 import type { GateDef, StationDef } from '../sim/types';
@@ -80,6 +80,8 @@ export class Game {
   private laneRide: { lane: Lane; s: number; sign: number; speed: number; ambush: number } | null = null;
   private transit: { gate: GateDef; t: number; length: number; wrong: Wrong | null; knocks: number; seep: number } | null = null;
   private counterSlip = 0;
+  /** Seconds until the gates play something back, once dread is high enough. */
+  private echoT = 0;
   /** Story: the objective's nav entry, which fight has been spawned, and what to say after a jump. */
   private storyNav: Nav | null = null;
   private storyKey = '';
@@ -454,6 +456,31 @@ export class Game {
       n.damage = GUN_DAMAGE[was.loadout.gun] * 0.6;
       n.bounty = 0;
       this.addNpc(n);
+    }
+  }
+
+  /**
+   * Between gates, late on: a comms line you heard a while ago comes round again, or a contact with
+   * your callsign blinks onto the scanner far behind you and is gone.
+   */
+  private echo(dt: number): void {
+    if (this.echoT <= 0) {
+      const gap = echoGap(this.pilot);
+      if (gap === null) return;
+      this.echoT = gap;
+    }
+    if ((this.echoT -= dt) > 0) return;
+    const now = performance.now();
+    const old = this.hud.heard.filter((h) => now - h.at > 60_000);
+    if (old.length && Math.random() < 0.65) {
+      const pick = old[Math.floor(Math.random() * old.length)];
+      this.hud.say(echoLine(this.pilot, pick.text), 'echo');
+      this.sound.ghostVoice(0.25);
+    } else {
+      const b = this.player.body;
+      const behind = b.pos.clone().addScaledVector(b.forward(), -(3200 + Math.random() * 800))
+        .add(new THREE.Vector3().randomDirection().multiplyScalar(400));
+      this.addNpc(new Witness(this.pilot.callsign, behind, 3 + Math.random() * 2));
     }
   }
 
@@ -878,6 +905,7 @@ export class Game {
     const scanPrompt = this.mode === 'flying' ? this.career.prompt(b.pos) : '';
     this.hud.prompt(this.mode === 'lane' ? 'F  Leave the lane' : [this.use?.label, scanPrompt].filter(Boolean).join('     '));
     this.counterSlip = Math.max(0, this.counterSlip - dt);
+    if (this.mode === 'flying') this.echo(dt);
     // Klaxon while the hull is critical, faster as it gets worse.
     if (s.hull / HULL_MAX < 0.3 && (this.klaxon -= dt) <= 0) {
       this.klaxon = 0.9 + (s.hull / HULL_MAX) * 4;
