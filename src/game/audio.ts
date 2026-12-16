@@ -640,6 +640,15 @@ export class Sound {
     this.burst(b.node, b.t, 'bandpass', 6000, 400, 0.5, 0.25, 2);
   }
 
+  /** Shield back online after collapsing: a rising, glassy sweep. */
+  shieldUp() {
+    if (!this.ctx) return;
+    const b = this.bus(undefined, 0, 0.3, 0.8);
+    this.voice(b.node, b.t, 'sine', 300, 1400, 0.5, 0.08, 0.15);
+    this.voice(b.node, b.t + 0.05, 'triangle', 450, 2100, 0.45, 0.04, 0.15);
+    this.burst(b.node, b.t, 'bandpass', 1500, 7000, 0.5, 0.06, 4, 0.2);
+  }
+
   /** Hull critical: a two-tone cockpit klaxon. Call every second or two while it applies. */
   warning() {
     if (!this.ctx) return;

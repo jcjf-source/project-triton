@@ -88,6 +88,7 @@ lab.append(
     el('button', 'Explosion', () => sound.boom()),
     el('button', 'Out of energy', () => sound.dry()),
     el('button', 'Shield down', () => sound.shieldDown()),
+    el('button', 'Shield up', () => sound.shieldUp()),
     el('button', 'Hull klaxon', () => sound.warning()),
     el('button', 'Target lock', () => sound.lock(true)),
     el('button', 'Dock clamps', () => sound.clamp()),

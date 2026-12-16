@@ -740,7 +740,7 @@ export class Game {
     this.deadT = 3.5;
     this.autopilot = false;
     s.mesh.visible = false;
-    this.sparks.explode(s.body.pos);
+    this.sparks.explode(s.body.pos, s.radius / 9);
     this.sound.boom();
     this.hud.clear();
   }
@@ -834,11 +834,13 @@ export class Game {
       });
       if (n.gone) continue;
       n.regen(dt);
-      n.syncMesh();
+      n.syncMesh(dt);
+      this.smoke(n, dt);
     }
     this.shots.update(dt, reachable ? [this.player, ...this.npcs] : this.npcs, (ship, shot) => {
       const shielded = ship.shield > 0;
       this.sparks.burst(shot.pos, shielded ? '#8fd8ff' : '#ffb36a', 4, 7, 40, 0.35);
+      if (shielded) ship.flashShield(shot.pos);
       if (ship === this.player) return this.damagePlayer(shot.damage);
       ship.hit(shot.damage);
       if (shot.from === this.player) this.sound.impact(shielded, shot.pos);
@@ -859,8 +861,16 @@ export class Game {
     }
   }
 
+  /** Damaged hulls trail smoke and sparks, thicker the worse they are. */
+  private smoke(s: Ship, dt: number): void {
+    const hurt = 1 - s.hull / s.hullMax;
+    if (hurt < 0.45 || !s.mesh.visible || Math.random() > (hurt - 0.4) * dt * 30) return;
+    const back = s.body.forward().multiplyScalar(-s.radius * 0.5).add(s.body.pos);
+    this.sparks.smoke(back, s.body.vel, s.radius * 0.9);
+  }
+
   private killed(n: Npc): void {
-    this.sparks.explode(n.body.pos);
+    this.sparks.explode(n.body.pos, n.radius / 9);
     this.sound.boom(1, n.body.pos);
     if (n instanceof Pirate) {
       this.pilot.kills++;
@@ -957,8 +967,11 @@ export class Game {
       this.collide();
     } else if ((this.deadT -= dt) <= 0) return this.respawn();
 
+    const hadShield = s.shield > 0;
     s.regen(dt);
-    s.syncMesh();
+    if (!hadShield && s.shield > 0 && this.mode !== 'dead') this.sound.shieldUp();
+    s.syncMesh(dt);
+    if (this.mode !== 'dead') this.smoke(s, dt);
     // Bank into turns. Looks only, the flight model does not know about it.
     s.mesh.rotateZ(THREE.MathUtils.clamp(b.ang.y * 0.38, -0.7, 0.7));
     this.updateCamera(dt);
