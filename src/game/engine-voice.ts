@@ -46,6 +46,11 @@ export const VOICES: Record<EngineVoice, VoiceProfile> = {
     base: 31, rise: 1.6, hum: 0.15, humType: 'square', whine: 9, whineAmt: 0.025, whineType: 'triangle',
     grit: 0.35, chug: 0.45, chugRate: [5, 13], noise: 0.2, roar: 0.36, roarColor: 420, crackle: 0.05, cruiseNote: 131, shimmer: 0,
   },
+  // Bastion: a throbbing reactor drive, deep and slow-pulsing, with a heavy burner.
+  reactor: {
+    base: 38, rise: 1.8, hum: 0.17, humType: 'square', whine: 16, whineAmt: 0.045, whineType: 'triangle',
+    grit: 0.45, chug: 0.2, chugRate: [3, 7], noise: 0.2, roar: 0.38, roarColor: 600, crackle: 0.12, cruiseNote: 147, shimmer: 0.02,
+  },
   // Pirate raiders: a rough, misfiring drive held together with tape. You hear them before you see them.
   snarl: {
     base: 44, rise: 2.1, hum: 0.15, humType: 'sawtooth', whine: 12, whineAmt: 0.045, whineType: 'square',

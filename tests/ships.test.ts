@@ -4,7 +4,7 @@ import { FlightBody, IDLE } from '../src/game/flight';
 import { dps, HULLS, SHIP_IDS, swapCost } from '../src/sim/hulls';
 import { cargoUsed, GUN_DAMAGE, holdSize, newPilot, recordJump, shieldMax } from '../src/sim/pilot';
 import { loadPilot, savePilot } from '../src/sim/save';
-import { buyShip, shipRefusal } from '../src/sim/trade';
+import { buyShip, REPAINT_COST, repaint, shipRefusal } from '../src/sim/trade';
 
 const memory = () => {
   const m = new Map<string, string>();
@@ -76,6 +76,25 @@ describe('shipyard', () => {
     p.cargo.alloy = 4;
     expect(buyShip(p, 'kestrel')).toBe(true);
     expect(cargoUsed(p)).toBe(4);
+  });
+
+  it('repaints for a fee, and not for nothing', () => {
+    const p = newPilot('T', '#e0762f', 1);
+    const before = p.credits;
+    expect(repaint(p, '#e0762f')).toBe(false);
+    expect(repaint(p, '#3f6fd0')).toBe(true);
+    expect(p.paint).toBe('#3f6fd0');
+    expect(p.credits).toBe(before - REPAINT_COST);
+    p.credits = 10;
+    expect(repaint(p, '#d9d4c5')).toBe(false);
+  });
+
+  it('sells a heavy gunship that out-armours everything but the hauler', () => {
+    const b = HULLS.bastion;
+    expect(b.armor).toBeGreaterThan(HULLS.kestrel.armor);
+    expect(b.armor).toBeLessThan(HULLS.drayhorse.armor);
+    expect(b.guns.length).toBe(3);
+    expect(b.price).toBe(Math.max(...Object.values(HULLS).map((h) => h.price)));
   });
 
   it('repairs the new hull', () => {

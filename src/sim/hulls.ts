@@ -3,10 +3,10 @@
  * Each hull trades something away: nothing is best at everything.
  */
 
-export type ShipId = 'wren' | 'kestrel' | 'drayhorse' | 'lantern';
-export type HullModel = 'scout' | 'fighter' | 'freighter' | 'explorer';
+export type ShipId = 'wren' | 'kestrel' | 'drayhorse' | 'lantern' | 'bastion';
+export type HullModel = 'scout' | 'fighter' | 'freighter' | 'explorer' | 'gunship';
 /** 'snarl' is the pirates' own raider drive, not sold to players. */
-export type EngineVoice = 'turbine' | 'howler' | 'diesel' | 'ion' | 'snarl';
+export type EngineVoice = 'turbine' | 'howler' | 'diesel' | 'ion' | 'snarl' | 'reactor';
 
 export interface HullDef {
   id: ShipId;
@@ -124,6 +124,27 @@ export const HULLS: Record<ShipId, HullDef> = {
     camera: 22,
     engine: 'ion',
     gunPitch: 0.74,
+  },
+  bastion: {
+    id: 'bastion',
+    name: 'Bastion',
+    role: 'Heavy gunship',
+    blurb: 'Three turrets, a reactor you can feel through your boots, and armour plate where other ships have windows. For pilots who end fights rather than start them.',
+    price: 14500,
+    model: 'gunship',
+    flight: { speed: 84, boost: 190, cruise: 400, turn: 1.25, accel: 1.9 },
+    armor: 1.8,
+    shield: 1.4,
+    hold: 0.6,
+    guns: [[-3.8, -0.2, -3.2], [3.8, -0.2, -3.2], [0, 1.9, -4.6]],
+    fireGap: 0.15,
+    gunDamage: 1.2,
+    boostDrain: 0.26,
+    recharge: 0.19,
+    radius: 11,
+    camera: 24,
+    engine: 'reactor',
+    gunPitch: 0.92,
   },
 };
 

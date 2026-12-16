@@ -79,6 +79,7 @@ export class Game {
   private wasCruising = false;
   private klaxon = 0;
   private kick = 0;
+  private builtPaint = '';
   private orbit = new THREE.Vector3();
   private flash = 0;
   private hurt = 0;
@@ -321,6 +322,7 @@ export class Game {
     const old = this.player;
     if (old) dispose(old.mesh);
     const s = (this.player = new Ship(p.callsign, 'player', { ...h.flight }, h.model, p.paint));
+    this.builtPaint = p.paint;
     s.radius = h.radius;
     s.armor = h.armor;
     if (old) {
@@ -396,7 +398,7 @@ export class Game {
   private launch(st: StationDef): void {
     this.save();
     this.ui.close();
-    if (this.hullDef.id !== hullOf(this.pilot.ship).id) this.makePlayer();
+    if (this.hullDef.id !== hullOf(this.pilot.ship).id || this.builtPaint !== this.pilot.paint) this.makePlayer();
     const s = this.player, b = s.body;
     s.hull = this.pilot.hull;
     this.fitShip();

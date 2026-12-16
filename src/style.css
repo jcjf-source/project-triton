@@ -132,3 +132,13 @@ h3 { font-size: 19px; font-weight: 600; margin: 22px 0 6px; }
 .banner strong { display: block; font-size: 64px; font-weight: 600; letter-spacing: 0.02em; }
 .banner.show { animation: banner 6s ease-in-out forwards; }
 @keyframes banner { 0% { opacity: 0; transform: translateY(8px); } 15%, 70% { opacity: 1; transform: none; } 100% { opacity: 0; } }
+
+.hangar { width: 100%; border: 1px solid var(--line); background: radial-gradient(ellipse at 50% 70%, #1b2836, #0a1017); }
+.hangar-view { display: block; width: 100%; }
+.hangar-caption { margin: 8px 0 4px; color: var(--dim); }
+.hangar-caption strong { color: var(--ink); font-size: 20px; }
+.repaint { display: flex; justify-content: space-between; align-items: center; gap: 12px; margin-bottom: 14px; flex-wrap: wrap; }
+.repaint .swatches button { width: 28px; height: 28px; }
+.hull-name { background: none; border: 0; padding: 0; text-align: left; }
+.hull-name:hover strong { text-decoration: underline; }
+.hull.inspecting { border-left: 2px solid var(--amber); padding-left: 10px; }
