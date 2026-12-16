@@ -21,6 +21,9 @@ export interface Line {
   text: string;
   /** A sound and a shiver on the lens when this line plays. Lines from the open channel always get 'ghost'. */
   fx?: 'ghost' | 'knock';
+  /** Only said if this story flag is set (`if`) or not set (`unless`), for lines that depend on an earlier choice. */
+  if?: string;
+  unless?: string;
 }
 
 /** A point in space, given relative to a station or gate so it survives map edits. */
@@ -40,7 +43,16 @@ export type Objective =
   | { kind: 'destroy'; system: string; spot: Spot; label: string; name: string; count: number; mirror?: boolean; waves?: number; between?: Line[]; hint: string; say?: Line[] }
   | { kind: 'choose'; station: string; hint: string; say: Line[]; options: Choice[] };
 
-export interface Choice { id: string; label: string; flag: string; say: Line[]; seep: number }
+export interface Choice {
+  id: string;
+  label: string;
+  flag: string;
+  say: Line[];
+  /** Credits paid when you choose it. */
+  credits?: number;
+  /** An ending sets every system's seepage to this, and writes its ending into the journal. */
+  ending?: { seep: number };
+}
 
 export interface Mission {
   id: string;
@@ -71,6 +83,8 @@ export interface StoryState {
   kills: number;
   flags: string[];
   journal: string[];
+  /** Kinds of gate anomaly you have seen at least once. Missing in older saves. */
+  seen?: Wrong[];
 }
 
 export type Note =
@@ -354,8 +368,24 @@ export const CAMPAIGN: Mission[] = [
         kind: 'dock', station: 'cutters-yard', hint: "Someone from Concourse is waiting for you at Cutter's Yard.",
         say: [
           { who: TELLER, text: "{callsign}. Thank you for coming. Concourse Transit, on behalf of the Isolde Combine, values its independent haulers. You've done {jumps} jumps with us. That's loyalty." },
-          { who: TELLER, text: "There's been some talk. Hospital ships, old women, relay gossip. We'd like it to stop. There's a bonus in it, and a lifetime transit pass." },
-          { who: TELLER, text: "No? That's fine. I'll let the auditors know you prefer to fly. Safe travels." },
+          { who: TELLER, text: "There's been some talk. Hospital ships, old women, relay gossip. We'd like it to stop. Three thousand credits, and a lifetime transit pass. All you have to do is stop asking." },
+        ],
+      },
+      {
+        kind: 'choose', station: 'cutters-yard', hint: "Answer Mr. Teller's offer at Cutter's Yard.",
+        say: [],
+        options: [
+          {
+            id: 'refuse', label: 'Refuse', flag: 'refused-teller',
+            say: [{ who: TELLER, text: "No? That's fine. I'll let the auditors know you prefer to fly. Safe travels." }],
+          },
+          {
+            id: 'take', label: 'Take the money (3,000 cr)', flag: 'took-bribe', credits: 3000,
+            say: [
+              { who: TELLER, text: "Wise. Here's the pass. Concourse thanks you for your discretion." },
+              { who: TELLER, text: "Of course, the auditors will still want a word. Purely procedural. Everyone gets audited eventually, {callsign}. Especially people who count." },
+            ],
+          },
         ],
       },
       {
@@ -367,6 +397,7 @@ export const CAMPAIGN: Mission[] = [
         kind: 'dock', station: 'farrow-relay', hint: 'Lie low at Farrow Relay and tell Ines.',
         say: [
           { who: INES, text: "Auditors. They sent auditors. That means we're right." },
+          { who: INES, text: "You took their money? ...Keep it. Buy better guns. You'll need them more than the Company needs its money back.", if: 'took-bribe' },
           { who: INES, text: "Talk to Pell. He inspects the gates for the Company and he drinks here because nobody else will drink with him." },
         ],
       },
@@ -402,7 +433,8 @@ export const CAMPAIGN: Mission[] = [
         kind: 'dock', station: 'concord-spire', hint: 'Stop at Concord Spire in Isolde, on the way to Sol.',
         say: [
           { who: VEY, text: "{callsign}. Come up. Not that lift. This one. It has no buttons. It knows where you're going." },
-          { who: VEY, text: "Teller was clumsy, and I apologise for the auditors. Let me be clearer than he was. This is the gate records department." },
+          { who: VEY, text: "Teller was clumsy, and I apologise for the auditors. Let me be clearer than he was. This is the gate records department.", unless: 'took-bribe' },
+          { who: VEY, text: "You took Teller's money and kept asking anyway. I almost admire it. Let me show you what you were paid not to see. This is the gate records department.", if: 'took-bribe' },
           { who: VEY, text: "Every jump ever made, filed. Yours too: {jumps} entries. We bill the Directorate for storage, per pattern, per year. Do you know what that's worth? Nobody can afford to switch it off. Nobody." },
           { who: VEY, text: "You'll go to Sol anyway. Everyone who gets this far does. Take the Aurelian Gate. My enforcers will be waiting there, and they'll have read your file." },
         ],
@@ -532,27 +564,28 @@ export const CAMPAIGN: Mission[] = [
         kind: 'choose', station: 'the-lantern', hint: 'Decide what to do with the First Gate.',
         say: [
           { who: HASK, text: "Three ways this ends. I've thought about it for a long time. Longer than you'd believe." },
+          { who: HASK, text: "The Combine paid you once, I hear. They'll offer again, whatever you choose. They always do. It changes nothing in here.", if: 'took-bribe' },
           { who: HASK, text: "Close the first gate, and the gap goes quiet. Every copy in here finally stops. The Company will relight the network within a day, but it'll be clean for a while, and the counting will stop." },
           { who: HASK, text: "Or open it. Let everyone in the ledger out, all of them, all at once. They're people. They think they're people. They'd like to go home." },
           { who: HASK, text: "Or take my chair. Somebody has to count. I'm tired, {callsign}. Your copy will fly out of here and never know the difference. It's not as bad as it sounds. It's worse, but not by much." },
         ],
         options: [
           {
-            id: 'close', label: 'Close the First Gate', flag: 'ending-close', seep: 0,
+            id: 'close', label: 'Close the First Gate', flag: 'ending-close', ending: { seep: 0 },
             say: [
               { who: HASK, text: "Then it's quiet. Listen. ...Do you hear that? Nothing. Nobody counting. Thank you." },
               { who: ADA, text: "Heard the gates went dark for a day. Concourse says it was maintenance. Get comfortable, {callsign}. I've got eleven years of stories." },
             ],
           },
           {
-            id: 'open', label: 'Open the ledger', flag: 'ending-open', seep: 1,
+            id: 'open', label: 'Open the ledger', flag: 'ending-open', ending: { seep: 1 },
             say: [
               { who: HASK, text: "Then they're coming home. All of them. All of you." },
               { who: MORAINE, text: "{callsign}, every gate in the network just started emptying ships. They all have names we know. Some of them have yours. What did you do?" },
             ],
           },
           {
-            id: 'stay', label: 'Take the count', flag: 'ending-stay', seep: 0.35,
+            id: 'stay', label: 'Take the count', flag: 'ending-stay', ending: { seep: 0.35 },
             say: [
               { who: HASK, text: "Sit here. Listen. Count. It gets easier after the first thousand. Goodbye, {callsign}. Goodbye, {callsign}." },
               { who: VOICE, text: "...{jumps}. {jumps}. You're doing fine. We have you." },
@@ -746,7 +779,14 @@ export type StoryEvent =
   | { type: 'kill'; name: string };
 
 function lines(p: Pilot, title: string, say: Line[] | undefined): Note[] {
-  return say?.length ? [{ kind: 'lines', title, lines: say.map((l) => fillLine(p, l)) }] : [];
+  const said = (say ?? []).filter((l) => heard(p, l));
+  return said.length ? [{ kind: 'lines', title, lines: said.map((l) => fillLine(p, l)) }] : [];
+}
+
+/** Whether a line applies, given the choices you've made. */
+function heard(p: Pilot, l: Line): boolean {
+  const flags = storyOf(p).flags;
+  return (!l.if || flags.includes(l.if)) && (!l.unless || !flags.includes(l.unless));
 }
 
 function fillLine(p: Pilot, l: Line): Line {
@@ -769,7 +809,8 @@ export function storySoFar(p: Pilot): { title: string; lines: Line[] }[] {
         if (picked) said.push(...picked.say);
       }
     });
-    if (said.length) out.push({ title: m.title, lines: said.map((l) => fillLine(p, l)) });
+    const kept = said.filter((l) => heard(p, l));
+    if (kept.length) out.push({ title: m.title, lines: kept.map((l) => fillLine(p, l)) });
   });
   return out;
 }
@@ -827,6 +868,7 @@ function advance(p: Pilot, notes: Note[]): void {
 /** Tells the story what just happened. Returns what to show, in order. */
 export function storyEvent(p: Pilot, ev: StoryEvent): Note[] {
   const notes: Note[] = [];
+  if (ev.type === 'jump' && ev.wrong) notes.push(...noticeWrong(p, ev.wrong));
   // A dock can finish several steps at once (talk, then hand over cargo).
   for (let guard = 0; guard < 8; guard++) {
     const m = currentMission(p);
@@ -864,7 +906,18 @@ export function storyEvent(p: Pilot, ev: StoryEvent): Note[] {
   return notes;
 }
 
-/** The final choice. Returns what to show, or nothing if no choice is waiting here. */
+/** The choice waiting at this station, if any: what's said before it, and the options. */
+export function choiceHere(p: Pilot, station: string): { title: string; lines: Line[]; options: { id: string; label: string }[] } | null {
+  const o = currentObjective(p);
+  if (!o || o.kind !== 'choose' || !sameStation(o.station, station)) return null;
+  return {
+    title: currentMission(p)!.title,
+    lines: o.say.filter((l) => heard(p, l)).map((l) => fillLine(p, l)),
+    options: o.options.map((c) => ({ id: c.id, label: c.label })),
+  };
+}
+
+/** Makes a choice. Returns what to show, or nothing if no choice is waiting here. */
 export function storyChoose(p: Pilot, station: string, option: string): Note[] {
   const o = currentObjective(p);
   if (!o || o.kind !== 'choose' || !sameStation(o.station, station)) return [];
@@ -872,14 +925,19 @@ export function storyChoose(p: Pilot, station: string, option: string): Note[] {
   if (!c) return [];
   const s = storyOf(p);
   s.flags.push(c.flag);
-  // The ending changes how loud the gates are from now on.
-  for (const id of Object.keys(SYSTEMS)) p.seep[id] = c.seep;
-  // Closing the gate buys a few calm jumps (see CALM_JUMPS in seepage.ts).
-  if (c.seep === 0) p.lastWrong = p.jumps.length + 8;
+  if (c.credits) p.credits += c.credits;
+  if (c.ending) {
+    // The ending changes how loud the gates are from now on.
+    for (const id of Object.keys(SYSTEMS)) p.seep[id] = c.ending.seep;
+    // Closing the gate buys a few calm jumps (see CALM_JUMPS in seepage.ts).
+    if (c.ending.seep === 0) p.lastWrong = p.jumps.length + 8;
+  }
   const notes = lines(p, currentMission(p)!.title, c.say);
   advance(p, notes);
-  notes.push({ kind: 'secret', text: ENDINGS[c.id] });
-  s.journal.push(`ending:${c.id}`);
+  if (c.ending) {
+    notes.push({ kind: 'secret', text: ENDINGS[c.id] });
+    s.journal.push(`ending:${c.id}`);
+  }
   return notes;
 }
 
@@ -953,4 +1011,34 @@ export function storyTalk(p: Pilot, station: string): Line[] {
     && (!t.ending || s.flags.includes(`ending-${t.ending}`)))
     .reverse()
     .map((t) => ({ who: t.line.who, text: fill(p, t.line.text) }));
+}
+
+// ---------------------------------------------------------------- what the gates have shown you
+
+/** Journal entries for each kind of gate anomaly, written the first time you see one. */
+export const SHOWN: Record<Wrong, string> = {
+  phantom: 'A ship with your callsign followed you out of a gate, and was gone when you turned.',
+  twin: 'You passed yourself near a gate, flying the paint you had weeks ago.',
+  'long-transit': 'A jump took far too long. Something knocked on the hull from outside.',
+  dock: 'A station cleared you to dock, and said you were already docked.',
+  bar: 'Someone in a bar remembered a visit you never made.',
+  counter: 'Your jump counter showed more jumps than you have made, then corrected itself.',
+  return: 'An earlier you came through a gate and opened fire. It wanted its ship back.',
+  hail: 'An earlier jump of yours hailed you on comms, as if it were still happening.',
+  skew: 'A gate beacon logged your arrival before you left.',
+  manifest: 'Your hold held cargo you never bought, sealed in a jump you had already made.',
+  crowd: 'You came out of a gate into a crowd of ships, and every one of them was you.',
+};
+
+function noticeWrong(p: Pilot, wrong: Wrong): Note[] {
+  const s = storyOf(p);
+  s.seen ??= [];
+  if (s.seen.includes(wrong)) return [];
+  s.seen.push(wrong);
+  return [{ kind: 'secret', text: SHOWN[wrong] }];
+}
+
+/** Every kind of anomaly seen so far, in the order you saw them. */
+export function shown(p: Pilot): string[] {
+  return (storyOf(p).seen ?? []).map((w) => SHOWN[w]).filter(Boolean);
 }

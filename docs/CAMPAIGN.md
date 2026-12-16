@@ -28,7 +28,7 @@ Each act moves the gates from "odd" to "personal" to "everyone".
 6. **Ward Six**: destroy the escaped copy of you (flies your old ship, paint and loadout). Its recorder matches yours.
 7. **Weighing Ghosts** (Glasswing): Dr. Okon at the Parallax Observatory weighs ships by how the ice rings. Every ship leaves a gate 0.4 g lighter. A reading at the Hush Gate picks up the counting voice through her instruments.
 8. **Eleven Years**: medicine for Ada Wren, who explains what a gate really does.
-9. **Company Business**: Mr. Teller from Concourse offers a bribe. You refuse. Three Concourse auditors.
+9. **Company Business**: Mr. Teller from Concourse offers 3,000 cr to stop asking. Take it or refuse; the auditors come either way, and Ines, Director Vey and Hask all remember which you chose.
 10. **The Plaque**: Pell the gate inspector traces the carrier signal to Triton. The road to Sol runs through Isolde.
 11. **The Floor With No Button** (Isolde): Director Vey shows you the gate records department in Concord Spire and explains the storage billing. Combine enforcers at the Aurelian Gate. Then on to Sol and the archive at Meridian Ring.
 12. **Day One**: the recorder buoy above Earth. Hask's log: forty went through, forty-one came back.

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   ACTS, CAMPAIGN, currentObjective, fill, journal, objectiveGate, objectiveText, resolveSpot, resolveStation, resolveSystem,
-  route, storyChoose, TALK, waveSize, storySoFar, cheapestNear, VOICE, storyDone, storyEvent, storyOf, storyTalk, type Note,
+  route, storyChoose, TALK, choiceHere, shown, SHOWN, waveSize, storySoFar, cheapestNear, VOICE, storyDone, storyEvent, storyOf, storyTalk, type Note,
 } from '../src/sim/campaign';
 import { newPilot, recordJump, type Pilot } from '../src/sim/pilot';
 import { loadPilot, savePilot } from '../src/sim/save';
@@ -54,7 +54,7 @@ describe('campaign data', () => {
 });
 
 /** Plays the campaign by doing exactly what each objective asks. */
-function playThrough(p: Pilot, ending: string): Note[] {
+function playThrough(p: Pilot, ending: string, sideChoice = 'refuse'): Note[] {
   const all: Note[] = [];
   let here = 'halden';
   for (let guard = 0; guard < 200 && !storyDone(p); guard++) {
@@ -72,7 +72,10 @@ function playThrough(p: Pilot, ending: string): Note[] {
     }
     if (o.kind === 'reach') all.push(...storyEvent(p, { type: 'reach', system: resolveSystem(o.system)!.id, pos: resolveSpot(o.system, o.spot)! }));
     if (o.kind === 'destroy') for (let i = 0; i < o.count; i++) all.push(...storyEvent(p, { type: 'kill', name: fill(p, o.name) }));
-    if (o.kind === 'choose') all.push(...storyChoose(p, resolveStation(o.station)!.station.id, ending));
+    if (o.kind === 'choose') {
+      const pick = o.options.find((c) => c.id === ending || c.id === sideChoice) ?? o.options[0];
+      all.push(...storyChoose(p, resolveStation(o.station)!.station.id, pick.id));
+    }
   }
   return all;
 }
@@ -84,7 +87,7 @@ describe('playing the campaign', () => {
       const before = p.credits;
       const notes = playThrough(p, ending);
       expect(storyDone(p)).toBe(true);
-      expect(storyOf(p).flags).toEqual([`ending-${ending}`]);
+      expect(storyOf(p).flags).toEqual(['refused-teller', `ending-${ending}`]);
       const played = CAMPAIGN.filter((m) => !m.requires || m.requires === `ending-${ending}`);
       expect(p.credits).toBe(before + played.reduce((a, m) => a + m.reward, 0));
       expect(journal(p)).toHaveLength(played.filter((m) => m.secret).length + 1);
@@ -155,13 +158,13 @@ describe('objectives', () => {
     const p = newPilot('T', '#fff', 1);
     const s = storyOf(p);
     s.mission = CAMPAIGN.findIndex((m) => m.id === 'company-business');
-    s.step = 1;
+    s.step = CAMPAIGN[s.mission].objectives.findIndex((o) => o.kind === 'destroy');
     storyEvent(p, { type: 'kill', name: 'Some Pirate' });
     storyEvent(p, { type: 'kill', name: 'Concourse Auditor' });
     expect(objectiveText(p)).toContain('(1/3)');
     storyEvent(p, { type: 'kill', name: 'Concourse Auditor' });
     storyEvent(p, { type: 'kill', name: 'Concourse Auditor' });
-    expect(s.step).toBe(2);
+    expect(currentObjective(p)?.kind).toBe('dock');
   });
 });
 
@@ -307,5 +310,39 @@ describe('set pieces', () => {
     expect(played).toContain('The Count');
     expect(played).not.toContain('Homecoming');
     expect(played).not.toContain('Eleven Years of Stories');
+  });
+});
+
+describe('choices along the way', () => {
+  it('lets you take the Company money, and people remember', () => {
+    const honest = newPilot('A', '#fff', 1), bought = newPilot('B', '#fff', 1);
+    const a = playThrough(honest, 'close', 'refuse'), b = playThrough(bought, 'close', 'take');
+    expect(bought.credits - honest.credits).toBe(3000);
+    expect(storyOf(bought).flags).toContain('took-bribe');
+    const text = (notes: Note[]) => notes.flatMap((n) => (n.kind === 'lines' ? n.lines.map((l) => l.text) : [])).join('\n');
+    expect(text(b)).toContain("You took Teller's money");
+    expect(text(a)).not.toContain("You took Teller's money");
+    expect(text(a)).toContain('Teller was clumsy');
+    expect(text(b)).not.toContain('Teller was clumsy');
+  });
+
+  it('shows what leads up to a choice before the buttons', () => {
+    const p = newPilot('T', '#fff', 1);
+    storyOf(p).mission = CAMPAIGN.findIndex((m) => m.id === 'ledger');
+    const c = choiceHere(p, 'the-lantern')!;
+    expect(c.lines.length).toBeGreaterThan(2);
+    expect(c.options.map((o) => o.id)).toEqual(['close', 'open', 'stay']);
+    expect(choiceHere(p, 'low-harbor')).toBeNull();
+  });
+});
+
+describe('what the gates have shown you', () => {
+  it('writes each kind of anomaly into the journal the first time only', () => {
+    const p = newPilot('T', '#fff', 1);
+    const first = storyEvent(p, { type: 'jump', to: 'verge', wrong: 'twin' });
+    expect(first).toContainEqual({ kind: 'secret', text: SHOWN.twin });
+    expect(storyEvent(p, { type: 'jump', to: 'halden', wrong: 'twin' })).toEqual([]);
+    storyEvent(p, { type: 'jump', to: 'verge', wrong: 'crowd' });
+    expect(shown(p)).toEqual([SHOWN.twin, SHOWN.crowd]);
   });
 });
