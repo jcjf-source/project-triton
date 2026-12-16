@@ -43,7 +43,7 @@ Then open the address it prints. You need a desktop browser with WebGL 2, a mous
 
 Architecture overview: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
 
-**Spoilers:** [docs/GATES.md](docs/GATES.md) and `src/sim/seepage.ts` decide what goes wrong and when. Skip them, and the parts of `src/game/game.ts` that use it, if you want to be surprised.
+**Spoilers:** [docs/GATES.md](docs/GATES.md) and `src/sim/seepage.ts` decide what goes wrong and when, and `src/sim/campaign.ts` (outline in [docs/CAMPAIGN.md](docs/CAMPAIGN.md)) is the story that explains it. Skip them, and the parts of `src/game/game.ts` that use it, if you want to be surprised.
 
 To add a star system, write it as a file in `src/sim/starmap/` (copy one of the others), add it to `SYSTEMS` in `src/sim/systems.ts`, and link it with a pair of gates. Give each station an `economy`; any good it does not price itself is priced from that. Job boards and exploration sites are generated from the system data, so they need nothing extra. Give it a faction from `src/sim/factions.ts`, a `look` from `src/sim/look.ts` and planets from `PLANET_STYLES` in `src/sim/planets.ts`. The tests check that gates connect both ways, every system can be reached, every gate and station sits at the end of a lane, and nothing is buried in a planet, a ring or a sun.
 

@@ -2,6 +2,7 @@ import { reservedCargo, type CareerState } from './career';
 import { hullOf, START_SHIP, type ShipId } from './hulls';
 import { step } from './rng';
 import { START_STATION } from './systems';
+import type { StoryState } from './campaign';
 import type { GoodId, JumpRecord, Loadout, Tier } from './types';
 
 export interface Pilot {
@@ -26,6 +27,8 @@ export interface Pilot {
   armed: string[];
   /** Missions, market memory and exploration. Created on first use; see career.ts. */
   career?: CareerState;
+  /** Story campaign progress. Missing in saves from before the campaign; see campaign.ts. */
+  story?: StoryState;
 }
 
 export const HULL_MAX = 100;

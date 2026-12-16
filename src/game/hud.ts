@@ -33,6 +33,7 @@ export class Hud {
   private g = this.canvas.getContext('2d')!;
   private comms = document.createElement('div');
   private promptEl = document.createElement('div');
+  private objectiveEl = document.createElement('div');
   private w = 0;
   private h = 0;
 
@@ -40,7 +41,8 @@ export class Hud {
     this.canvas.className = 'hud';
     this.comms.className = 'comms';
     this.promptEl.className = 'prompt';
-    root.append(this.canvas, this.comms, this.promptEl);
+    this.objectiveEl.className = 'objective';
+    root.append(this.canvas, this.comms, this.promptEl, this.objectiveEl);
     this.resize();
   }
 
@@ -67,9 +69,15 @@ export class Hud {
     if (this.promptEl.textContent !== text) this.promptEl.textContent = text;
   }
 
+  /** The current story objective, shown under the system name. Empty hides it. */
+  objective(text: string): void {
+    if (this.objectiveEl.textContent !== text) this.objectiveEl.textContent = text;
+  }
+
   clear(): void {
     this.g.clearRect(0, 0, this.w, this.h);
     this.prompt('');
+    this.objective('');
   }
 
   private text(s: string, x: number, y: number, size: number, color: string, align: CanvasTextAlign = 'left', weight = 400): void {
