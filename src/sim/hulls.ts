@@ -5,7 +5,8 @@
 
 export type ShipId = 'wren' | 'kestrel' | 'drayhorse' | 'lantern';
 export type HullModel = 'scout' | 'fighter' | 'freighter' | 'explorer';
-export type EngineVoice = 'turbine' | 'howler' | 'diesel' | 'ion';
+/** 'snarl' is the pirates' own raider drive, not sold to players. */
+export type EngineVoice = 'turbine' | 'howler' | 'diesel' | 'ion' | 'snarl';
 
 export interface HullDef {
   id: ShipId;

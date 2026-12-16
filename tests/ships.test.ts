@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { engineMix, type EngineState } from '../src/game/engine-voice';
+import { engineMix, VOICES, type EngineState } from '../src/game/engine-voice';
 import { FlightBody, IDLE } from '../src/game/flight';
 import { dps, HULLS, SHIP_IDS, swapCost } from '../src/sim/hulls';
 import { cargoUsed, GUN_DAMAGE, holdSize, newPilot, recordJump, shieldMax } from '../src/sim/pilot';
@@ -138,6 +138,12 @@ describe('engine sound', () => {
   it('goes quiet when the ship is gone', () => {
     const m = engineMix('diesel', at({ throttle: 1, boost: true, alive: false }));
     for (const k of ['humGain', 'whineGain', 'rumbleGain', 'roarGain', 'crackleGain', 'cruiseGain', 'rcsGain'] as const) expect(m[k]).toBe(0);
+  });
+
+  it('gives pirates a drive of their own', () => {
+    const bases = Object.values(VOICES).map((v) => v.base);
+    expect(new Set(bases).size).toBe(bases.length);
+    expect(SHIP_IDS.map((id) => HULLS[id].engine)).not.toContain('snarl');
   });
 
   it('puts each engine in its own register', () => {

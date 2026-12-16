@@ -14,7 +14,7 @@ import { notePrices } from '../sim/trade';
 import type { GateDef, StationDef } from '../sim/types';
 import { Sound, type GunKind } from './audio';
 import { CareerControl } from './career';
-import { Follower, Hauler, Passerby, Pirate, Ship, Shots, SHOT_SPEED, Sparks, Witness, type Npc } from './combat';
+import { BOLTS, Follower, Hauler, Passerby, Pirate, Ship, Shots, SHOT_SPEED, Sparks, Witness, type Npc } from './combat';
 import { CRUISE_CHARGE, IDLE, lead, type Controls } from './flight';
 import { Hud, type Marker } from './hud';
 import { Input } from './input';
@@ -72,6 +72,7 @@ export class Game {
   private wasBoosting = false;
   private wasCruising = false;
   private klaxon = 0;
+  private kick = 0;
   private orbit = new THREE.Vector3();
   private flash = 0;
   private hurt = 0;
@@ -685,8 +686,12 @@ export class Game {
       const dir = aim.sub(muzzle).normalize(), fwd = b.forward();
       const off = dir.angleTo(fwd);
       if (off > GIMBAL) dir.lerpVectors(fwd, dir, GIMBAL / off).normalize();
-      this.shots.fire(s, muzzle, dir);
-      this.sound.fire(GUN_SOUND[this.pilot.loadout.gun], { side: Math.sign(mount[0]), pitch: h.gunPitch, vol: h.guns.length === 1 ? 1.3 : 1 });
+      const gun = GUN_SOUND[this.pilot.loadout.gun], style = BOLTS[gun];
+      this.shots.fire(s, muzzle, dir, style);
+      this.sparks.burst(muzzle.addScaledVector(dir, 1.5), style.color, 1, style.flash * (h.guns.length === 1 ? 1.5 : 1), 0, 0.07);
+      this.sound.fire(gun, { side: Math.sign(mount[0]), pitch: h.gunPitch, vol: h.guns.length === 1 ? 1.3 : 1 });
+      // Heavy guns shove the camera back a little.
+      this.kick = Math.min(1, this.kick + (gun === 'sawtooth' ? 0.5 : gun === 'longnail' ? 0.25 : 0.1) * (h.guns.length === 1 ? 1.6 : 1));
     }
     return leadPoint;
   }
@@ -722,8 +727,9 @@ export class Game {
         player: this.player,
         playerReachable: reachable,
         fire: (from, muzzle, dir) => {
-          this.shots.fire(from, muzzle, dir);
-          this.sound.fire('pirate', { at: muzzle, vol: 1.3 });
+          this.shots.fire(from, muzzle, dir, BOLTS.pirate);
+          this.sparks.burst(muzzle, BOLTS.pirate.color, 1, BOLTS.pirate.flash, 0, 0.07);
+          this.sound.fire('pirate', { at: muzzle, vol: 1.3, pitch: from.gunPitch });
         },
       });
       if (n.gone) continue;
@@ -947,6 +953,8 @@ export class Game {
     cam.position.set(0, back * 0.24, back + rush * 5).applyQuaternion(this.camQuat).add(b.pos);
     cam.quaternion.copy(this.camQuat);
     if (this.hurt > 0.05) cam.position.add(new THREE.Vector3().randomDirection().multiplyScalar(this.hurt * 0.35));
+    this.kick = Math.max(0, this.kick - dt * 6);
+    if (this.kick > 0) cam.position.add(new THREE.Vector3(0, 0, this.kick * 0.6).applyQuaternion(this.camQuat));
     const fov = 62 + rush * 8 + lane * 16;
     cam.fov += (fov - cam.fov) * (1 - Math.exp(-3 * dt));
     cam.updateProjectionMatrix();
