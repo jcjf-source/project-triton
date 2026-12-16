@@ -5,7 +5,7 @@ Nothing is broken. The gates are meant to be wrong, and to get worse the more yo
 ## What the repo establishes
 
 - **Every jump is a copy.** A gate takes a full snapshot of the ship on the way through (`JumpRecord`: callsign, paint, loadout, hull, cargo, time) and keeps every one, forever (`Pilot.jumps`). The player is the latest copy. The earlier ones are not gone.
-- **The wound widens.** Each jump adds seepage to both the origin and destination systems (`Pilot.seep`, 0 to 1, never heals). Seepage drives how often things go wrong there, how far the lens distorts (`Lens.wrong`), and how loud the low drone gets.
+- **The wound widens.** Each jump adds seepage to both the origin and destination systems (`Pilot.seep`, 0 to 1, never heals on its own). Seepage drives how often things go wrong there, how far the lens distorts (`Lens.wrong`), and how loud the low drone gets.
 - **It starts calm.** Nothing happens until jump `firstWrong` (5 to 10, per pilot). The first event is always a mild one. After that there are always at least two quiet jumps between events, and the chance rises with the destination's seepage.
 - **The lore points at the same thing.** Bar talk at the stations: the gate company constantly replacing an inner ring "nothing touches", the relay logging more hails than ships, a sublight pilot who took eleven years rather than a gate, a hospital that only admits frequent travellers, and the first gate test at Neptune: *Project Triton*, all hands lost.
 
@@ -26,6 +26,12 @@ Nothing is broken. The gates are meant to be wrong, and to get worse the more yo
 | `manifest` | destination seepage > 0.2 | A cargo scan finds one crate you never bought, sealed by an earlier jump. It is added to the hold if there is room. |
 | `crowd` | destination seepage > 0.5 (dread 3) | The scanner fills with 4 to 14 still contacts spread ahead of the gate, every one reading your callsign. They are gone before you reach them. A broken voice on the open channel. The crowd grows with your jump count. |
 | `return` | destination seepage > 0.3 | An earlier you, in its old paint and loadout, comes out of the gate behind you and attacks. No bounty. |
+
+### Fighting back
+
+A returned copy announces itself on comms as it comes out ("That is my ship."). At dread 3 they come through in pairs. Destroying one **closes** its jump (`Pilot.closed`): that copy never comes back, the wound in that system narrows by 0.04, and whatever the copy was carrying on its jump is still sealed in the wreck, so as much as fits goes into your hold. At dread 3 the gate log tells you how many jumps are still open. If every copy is closed, something else still answers to their numbers.
+
+This is the one way the player can push the seepage back without the campaign ending, and it pays.
 
 ### The gates themselves
 
@@ -49,7 +55,7 @@ From dread 2 the gates reach you in open space too, every few minutes (more ofte
 
 ### Dread stages
 
-`dread(p)` summarises how far gone things are, from the worst seepage anywhere. It only ever rises.
+`dread(p)` summarises how far gone things are, from the worst seepage anywhere. It only rises, unless you destroy returned copies (see below) or the campaign ends it.
 
 | Stage | When | Effect today |
 |---|---|---|
@@ -70,9 +76,10 @@ All in `src/sim/seepage.ts`, all deterministic from the pilot's own `rng`:
 - Line builders: `wrongClearance`, `wrongRumor`, `hailLine`, `skewLine`.
 - `echoGap(p)`, `echoLine(p, heard)`: pacing and wording for echoes between gates.
 - `crowdSize(p)`, `crowdLine(p, n)`: the `crowd` event.
+- `returnLine(p, was)`, `closeCopy(p, n, system)`: a returned copy's taunt, and what happens when you destroy it.
 - `strayCargo(p)`: plays the `manifest` event (may add one unit of cargo) and returns the scan line.
 
-Pilot fields used: `jumps`, `seep`, `firstWrong`, `lastWrong`, `armed`, `rng`. Keep them stable; they are in players' saves.
+Pilot fields used: `jumps`, `seep`, `firstWrong`, `lastWrong`, `armed`, `rng`, `closed` (optional). Keep them stable; they are in players' saves.
 
 If the campaign wants to end or cure the seepage, do it with a story flag in the campaign layer (for example after the Triton relay shutdown) rather than removing anything here.
 

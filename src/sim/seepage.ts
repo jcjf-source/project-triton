@@ -9,7 +9,7 @@ import type { GoodId, JumpRecord } from './types';
 
 export type Wrong = 'phantom' | 'twin' | 'long-transit' | 'dock' | 'bar' | 'counter' | 'return' | 'hail' | 'skew' | 'manifest' | 'crowd';
 
-/** How far gone things are: 0 nothing yet, 1 uneasy, 2 wrong, 3 much worse. Only ever rises. */
+/** How far gone things are: 0 nothing yet, 1 uneasy, 2 wrong, 3 much worse. */
 export type Dread = 0 | 1 | 2 | 3;
 
 const CALM_JUMPS = 2;
@@ -51,7 +51,7 @@ export function seepOf(p: Pilot, system: string): number {
   return p.seep[system] ?? 0;
 }
 
-/** The worst any system has got. Seepage never heals, so neither does this. */
+/** The worst any system has got. Only closing copies or the campaign ending pushes it back. */
 export function dread(p: Pilot): Dread {
   if (p.lastWrong === 0) return 0;
   const worst = Math.max(0, ...Object.values(p.seep));
@@ -77,8 +77,11 @@ export function takeArmed(p: Pilot, what: Wrong): boolean {
 /** An earlier you, preferring one that differs from how you look today. */
 export function pastSelf(p: Pilot): JumpRecord {
   const now = JSON.stringify([p.paint, p.loadout]);
-  const different = p.jumps.filter((j) => JSON.stringify([j.paint, j.loadout]) !== now);
-  const pool = different.length ? different : p.jumps;
+  // Closed copies are gone. Unless every one is, then something else answers to their numbers.
+  const open = p.jumps.filter((j) => !p.closed?.includes(j.n));
+  const jumps = open.length ? open : p.jumps;
+  const different = jumps.filter((j) => JSON.stringify([j.paint, j.loadout]) !== now);
+  const pool = different.length ? different : jumps;
   return pool[Math.floor(roll(p) * pool.length)];
 }
 
@@ -182,4 +185,36 @@ export function echoLine(p: Pilot, heard: string, random: () => number = Math.ra
   const ahead = heard.replace(/\b(Jump|jump) (\d+)/, (_, w: string, n: string) => `${w} ${Number(n) + 1}`);
   if (ahead !== heard) return ahead;
   return heard.split(p.callsign).join(`the other ${p.callsign}`);
+}
+
+/** What a returning copy says as it comes out of the gate at you. */
+export function returnLine(p: Pilot, was: JumpRecord): string {
+  const lines = [
+    `${was.callsign}: That is my ship.`,
+    `${was.callsign}: You went on without me. Jump ${was.n}. I counted.`,
+    `${was.callsign}: Give it back.`,
+  ];
+  if (dread(p) >= 3) lines.push(`${was.callsign}: There is no room in there. There is no room in there. There is no room in there.`);
+  return oneOf(p, lines);
+}
+
+/**
+ * You destroyed the copy from jump `n` in `system`. Its record is closed, the wound there narrows a
+ * little, and whatever it was carrying is still sealed in the wreck: as much as fits goes in your hold.
+ */
+export function closeCopy(p: Pilot, n: number, system: string): { line: string; salvage: string | null } {
+  const was = p.jumps.find((j) => j.n === n);
+  p.closed = [...new Set([...(p.closed ?? []), n])];
+  p.seep[system] = Math.max(0, seepOf(p, system) - 0.04);
+  const open = p.jumps.length - p.closed.length;
+  const line = dread(p) >= 3 ? `Gate log: jump ${n} closed. ${open} still open.` : `Gate log: jump ${n} closed.`;
+  if (!was) return { line, salvage: null };
+  const got: string[] = [];
+  for (const g of Object.keys(was.cargo) as GoodId[]) {
+    const take = Math.min(was.cargo[g] ?? 0, holdSize(p) - cargoUsed(p));
+    if (take <= 0) continue;
+    p.cargo[g] = (p.cargo[g] ?? 0) + take;
+    got.push(`${take} ${g}`);
+  }
+  return { line, salvage: got.length ? `Salvage: ${got.join(', ')}, seals dated jump ${n}.` : null };
 }
