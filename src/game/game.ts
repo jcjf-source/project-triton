@@ -22,6 +22,7 @@ import { Input } from './input';
 import { Post, Tunnel } from './post';
 import { dispose } from './ships';
 import { starChart, type ChartOptions } from './starchart-ui';
+import { SystemCard } from './system-card';
 import { Ui } from './ui';
 import { v3, World, type Lane } from './world';
 
@@ -43,6 +44,7 @@ export class Game {
   private input: Input;
   private hud: Hud;
   private ui: Ui;
+  private card: SystemCard;
   private sound = new Sound();
   private canvas: HTMLCanvasElement;
 
@@ -114,6 +116,7 @@ export class Game {
     this.input.onKey = (k) => this.key(k);
     this.hud = new Hud(uiRoot);
     this.ui = new Ui(uiRoot);
+    this.card = new SystemCard(uiRoot);
     this.career = new CareerControl({ hud: this.hud, sound: this.sound, pilot: () => this.pilot, addNpc: (n) => this.addNpc(n) });
     addEventListener('resize', () => this.resize());
     addEventListener('blur', () => { if (this.mode === 'flying' || this.mode === 'lane') this.pause(); });
@@ -295,6 +298,11 @@ export class Game {
       this.sighted.add(l.id);
       this.hud.say(`${l.name}. ${l.blurb}`);
     }
+  }
+
+  /** How many times the pilot has arrived in a system by gate. */
+  private visits(id: string): number {
+    return this.pilot.jumps.filter((j) => j.to === id).length;
   }
 
   private chartOptions(): ChartOptions {
@@ -491,6 +499,7 @@ export class Game {
     this.nav = this.navs.findIndex((n) => n.pos === mouth);
     const next = this.plotted ? routeGate(this.world.def.id, this.plotted) : null;
     if (next) this.hud.say(`Route to ${SYSTEMS[this.plotted!].name}: take the ${next.name}.`);
+    this.card.show(this.world.def, this.visits(this.world.def.id) <= 1 ? 'First visit.' : '');
     const whisper = arrivalWhisper(this.pilot);
     if (whisper) this.hud.say(whisper, 'warn');
     this.tell(this.storyAfterJump);
