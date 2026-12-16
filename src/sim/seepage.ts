@@ -13,6 +13,14 @@ export type Wrong = 'phantom' | 'twin' | 'long-transit' | 'dock' | 'bar' | 'coun
 export type Dread = 0 | 1 | 2 | 3;
 
 const CALM_JUMPS = 2;
+/**
+ * Seepage per jump: a little to every system you have been to, more to both ends of the jump.
+ * Tuned on the real map so dread 2 lands around jump 15 to 20 and dread 3 around 40 to 50,
+ * whether the player runs one trade loop or roams. See the pacing test.
+ */
+const SEEP_BASE = 0.004;
+const SEEP_SPREAD = 0.008;
+const SEEP_NETWORK = 0.006;
 /** Destination seepage at which each kind of wrong joins the pool. */
 const HAIL_AT = 0.15;
 const MANIFEST_AT = 0.2;
@@ -22,8 +30,11 @@ const DREAD_AT = [0.2, 0.45];
 
 /** Call after recordJump. Widens the wound a little, then decides what (if anything) comes of it. */
 export function afterJump(p: Pilot, rec: JumpRecord): Wrong | null {
+  // The whole network sickens a little with every jump, wherever you have been...
+  for (const id of Object.keys(p.seep)) p.seep[id] = Math.min(1, p.seep[id] + SEEP_NETWORK);
+  // ...and the two ends of this one most of all.
   for (const id of [rec.from, rec.to]) {
-    p.seep[id] = Math.min(1, (p.seep[id] ?? 0) + 0.012 + roll(p) * 0.016);
+    p.seep[id] = Math.min(1, (p.seep[id] ?? 0) + SEEP_BASE + roll(p) * SEEP_SPREAD);
   }
   const luck = roll(p);
   const pick = roll(p);

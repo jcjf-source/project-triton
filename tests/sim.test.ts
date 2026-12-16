@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { cargoUsed, newPilot, recordJump } from '../src/sim/pilot';
 import { loadPilot, savePilot } from '../src/sim/save';
 import { afterJump, closeCopy, crowdLine, crowdSize, dread, echoGap, echoLine, hailLine, pastSelf, returnLine, skewLine, strayCargo, wrongClearance, wrongRumor, type Wrong } from '../src/sim/seepage';
+import { makeRng } from '../src/sim/rng';
 import { SYSTEMS } from '../src/sim/systems';
 import { buy, buyPrice, GOOD_IDS, repair, sell, sellPrice, upgrade } from '../src/sim/trade';
 
@@ -101,6 +102,35 @@ describe('the gates get worse', () => {
     }
     return { p, seen };
   };
+
+  it('builds steadily on the real map, for traders and roamers alike', () => {
+    const median = (a: number[]) => a.sort((x, y) => x - y)[a.length >> 1];
+    for (const loyal of [0.7, 0]) {
+      const d2: number[] = [], d3: number[] = [];
+      for (let seed = 1; seed <= 150; seed++) {
+        const p = newPilot('T', '#fff', seed);
+        const rnd = makeRng(seed);
+        let at = 'halden', prev = '', g2 = 999, g3 = 999;
+        for (let i = 1; i <= 150; i++) {
+          const gates = SYSTEMS[at].gates;
+          // A trader mostly turns round and goes back. A roamer picks any gate.
+          let next = gates[Math.floor(rnd() * gates.length)].to;
+          if (prev && rnd() < loyal) next = prev;
+          afterJump(p, recordJump(p, at, next));
+          prev = at;
+          at = next;
+          if (g2 === 999 && dread(p) >= 2) g2 = i;
+          if (g3 === 999 && dread(p) >= 3) g3 = i;
+        }
+        d2.push(g2);
+        d3.push(g3);
+      }
+      expect(median(d2)).toBeGreaterThanOrEqual(12);
+      expect(median(d2)).toBeLessThanOrEqual(28);
+      expect(median(d3)).toBeGreaterThanOrEqual(32);
+      expect(median(d3)).toBeLessThanOrEqual(62);
+    }
+  });
 
   it('never eases off', () => {
     for (let seed = 1; seed <= 50; seed++) {
