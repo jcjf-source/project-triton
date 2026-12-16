@@ -59,4 +59,5 @@ export const isolde: SystemDef = {
   ],
   fields: [],
   pirates: [{ pos: [12000, 800, 7500], count: 2 }],
+  landmarks: [{ id: 'isolde-concord-mirror', name: 'Concord Mirror', kind: 'array', pos: [-4000, 7000, 14000], blurb: 'The Combine\'s orbital mirror, aimed so the Spire is never in shadow. It cost more than most systems.' }],
 };

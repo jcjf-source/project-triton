@@ -63,6 +63,8 @@ export class Game {
   private baseNavs: Nav[] = [];
   /** Gate entries on the nav list, so the one on a plotted route can be flagged. */
   private gateNavs = new Map<Nav, GateDef>();
+  /** Landmarks whose line has already been shown this session. */
+  private sighted = new Set<string>();
   /** Where the plotted route ends. Not saved. */
   private plotted: string | null = null;
   private career: CareerControl;
@@ -254,6 +256,7 @@ export class Game {
     this.baseNavs = [
       ...def.stations.map((o) => ({ name: o.name, pos: v3(o.pos) })),
       ...this.gateNavs.keys(),
+      ...(def.landmarks ?? []).map((l) => ({ name: l.name, pos: v3(l.pos) })),
       ...this.world.lanes.flatMap((l) => [
         { name: `${l.def.name}, near end`, pos: l.from },
         { name: `${l.def.name}, far end`, pos: l.to },
@@ -282,6 +285,16 @@ export class Game {
       if (g === next) flagged = nav;
     }
     return flagged;
+  }
+
+  /** The first time you come within 2 km of a landmark, the comms log says what it is. */
+  private sightLandmarks(): void {
+    const at = this.player.body.pos;
+    for (const l of this.world.def.landmarks ?? []) {
+      if (this.sighted.has(l.id) || at.distanceTo(v3(l.pos)) > 2000) continue;
+      this.sighted.add(l.id);
+      this.hud.say(`${l.name}. ${l.blurb}`);
+    }
   }
 
   private chartOptions(): ChartOptions {
@@ -1044,6 +1057,7 @@ export class Game {
     if (!alive) return;
 
     this.use = this.mode === 'flying' ? this.findUse() : null;
+    this.sightLandmarks();
     this.hud.objective(objectiveText(this.pilot, this.world.def.id));
     const spot = this.mode === 'flying' ? objectiveSpot(this.pilot) : null;
     if (spot?.radius && spot.system === this.world.def.id && b.pos.distanceTo(v3(spot.pos)) < spot.radius) {

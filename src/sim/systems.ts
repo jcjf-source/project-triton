@@ -66,6 +66,7 @@ export const SYSTEMS: Record<string, SystemDef> = {
       { pos: [2600, 500, -15000], count: 2 },
       { pos: [-15500, 300, -17200], count: 3 },
     ],
+    landmarks: [{ id: 'halden-old-lane', name: 'The Old Lane', kind: 'ring', pos: [8000, -1500, 9000], blurb: 'The first lane ring in Halden, left behind when the lanes were rerouted. It still hums when a ship passes through it.' }],
   },
   verge: {
     id: 'verge',
@@ -118,6 +119,7 @@ export const SYSTEMS: Record<string, SystemDef> = {
       { pos: [-4200, 600, -11500], count: 3 },
       { pos: [3800, 900, -12500], count: 3 },
     ],
+    landmarks: [{ id: 'verge-beacon-field', name: 'Beacon Field', kind: 'buoys', pos: [-12000, 3000, -6000], blurb: 'Buoys set out by the first surveyors. Their callsigns belong to ships that never came back to collect them.' }],
   },
   hearth,
   corvane,

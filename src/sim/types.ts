@@ -53,6 +53,9 @@ export interface PlanetDef {
   /** Axial tilt in radians. */
   tilt?: number;
 }
+/** A big, visible point of interest. Shown on the nav list, with a line of text when you first get close. */
+export type LandmarkKind = 'wreck' | 'buoys' | 'array' | 'rig' | 'ring';
+export interface LandmarkDef { id: string; name: string; kind: LandmarkKind; pos: Vec3; blurb: string }
 export interface FieldDef { name: string; pos: Vec3; radius: number; count: number }
 export interface PirateZone { pos: Vec3; count: number }
 
@@ -78,6 +81,8 @@ export interface SystemDef {
   planets: PlanetDef[];
   fields: FieldDef[];
   pirates: PirateZone[];
+  /** Sights worth flying out to. Optional. */
+  landmarks?: LandmarkDef[];
 }
 
 export interface Loadout { gun: Tier; shield: Tier; hold: Tier }

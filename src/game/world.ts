@@ -7,6 +7,7 @@ import { buildPlanet, type PlanetParts } from './render/planet';
 import { bakeSky, buildStars, releaseSky, type Sky } from './render/sky';
 import { buildStar, type StarParts } from './render/star';
 import { dispose, glow } from './ships';
+import { buildLandmark, LANDMARK_RADIUS } from './landmarks';
 import { buildStyledStation } from './stations';
 
 export const v3 = (p: Vec3) => new THREE.Vector3(...p);
@@ -269,6 +270,10 @@ export class World {
     for (const s of def.stations) {
       this.animate(buildStation(s));
       this.solids.push({ pos: v3(s.pos), r: 95 });
+    }
+    for (const l of def.landmarks ?? []) {
+      this.animate(buildLandmark(l));
+      this.solids.push({ pos: v3(l.pos), r: LANDMARK_RADIUS[l.kind] });
     }
     for (const g of def.gates) this.animate(buildGate(g, v3(def.stations[0].pos), this.gateSeep));
     for (const l of def.lanes) this.buildLane(l);
