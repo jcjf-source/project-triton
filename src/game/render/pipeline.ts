@@ -1,0 +1,333 @@
+import * as THREE from 'three';
+import { FullScreenQuad } from 'three/addons/postprocessing/Pass.js';
+import type { SystemLook } from '../../sim/look';
+
+/*
+ * The HDR post stack, in order:
+ *
+ *   1. The scene renders into a 4x MSAA half-float target, with a depth texture.
+ *   2. Light shafts: a radial blur of the bright, unblocked sky around the sun (half size).
+ *   3. Bloom: a 6-level mip chain, 13-tap downsample with a firefly guard, tent upsample.
+ *   4. Composite: in-scattering haze from depth, shafts, bloom, lens flare,
+ *      exposure, colour grade, ACES tone mapping, sRGB.
+ *
+ * The scene says what it wants through `scene.userData.look` (a SystemLook) and
+ * `scene.userData.sun` ({ pos, radius, color }). A scene without them, like the gate
+ * tunnel, gets bloom and tone mapping only.
+ */
+
+export interface SunInfo { pos: THREE.Vector3; radius: number; color: THREE.Color }
+
+const VERT = 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = vec4(position.xy, 0., 1.); }';
+
+const LOG_DEPTH = /* glsl */ `
+uniform float logFar;
+// Undo three.js's logarithmic depth: returns the view distance along the camera axis.
+float viewW(float d){ return exp2(d*logFar) - 1.; }
+`;
+
+function rt(w: number, h: number, type: THREE.TextureDataType = THREE.HalfFloatType) {
+  return new THREE.WebGLRenderTarget(Math.max(1, w), Math.max(1, h), {
+    type,
+    depthBuffer: false,
+    minFilter: THREE.LinearFilter,
+    magFilter: THREE.LinearFilter,
+    wrapS: THREE.ClampToEdgeWrapping,
+    wrapT: THREE.ClampToEdgeWrapping,
+  });
+}
+
+const shaftsMat = new THREE.ShaderMaterial({
+  vertexShader: VERT,
+  uniforms: {
+    tColor: { value: null }, tDepth: { value: null }, sunUv: { value: new THREE.Vector2() },
+    aspect: { value: 1 }, strength: { value: 0 }, logFar: { value: 1 }, sunW: { value: 0 },
+  },
+  fragmentShader: /* glsl */ `
+    varying vec2 vUv;
+    uniform sampler2D tColor, tDepth;
+    uniform vec2 sunUv; uniform float aspect, strength, sunW;
+    ${LOG_DEPTH}
+    vec3 source(vec2 uv){
+      if (uv.x < 0. || uv.y < 0. || uv.x > 1. || uv.y > 1.) return vec3(0.);
+      float w = viewW(texture2D(tDepth, uv).r);
+      // Only open sky and the star itself let light through.
+      if (w < sunW*.97) return vec3(0.);
+      vec3 c = texture2D(tColor, uv).rgb;
+      vec2 o = (uv - sunUv)*vec2(aspect, 1.);
+      return min(c, vec3(8.))*exp(-dot(o, o)*14.);
+    }
+    void main(){
+      const int N = 48;
+      vec2 step = (vUv - sunUv)/float(N)*.95;
+      vec2 uv = vUv;
+      float decay = 1.;
+      vec3 sum = vec3(0.);
+      float jitter = fract(sin(dot(vUv, vec2(12.9898, 78.233)))*43758.5453);
+      uv -= step*jitter;
+      for (int i = 0; i < N; i++) {
+        sum += source(uv)*decay;
+        decay *= .965;
+        uv -= step;
+      }
+      gl_FragColor = vec4(sum/float(N)*strength, 1.);
+    }`,
+});
+
+const downMat = new THREE.ShaderMaterial({
+  vertexShader: VERT,
+  uniforms: { tSrc: { value: null }, texel: { value: new THREE.Vector2() }, first: { value: 0 } },
+  fragmentShader: /* glsl */ `
+    varying vec2 vUv; uniform sampler2D tSrc; uniform vec2 texel; uniform float first;
+    vec3 s(vec2 o){ return texture2D(tSrc, vUv + o*texel).rgb; }
+    float w(vec3 c){ return first > .5 ? 1./(1. + dot(c, vec3(.2126, .7152, .0722))) : 1.; }
+    void main(){
+      vec3 a = s(vec2(-2, 2)), b = s(vec2(0, 2)), c = s(vec2(2, 2));
+      vec3 d = s(vec2(-2, 0)), e = s(vec2(0, 0)), f = s(vec2(2, 0));
+      vec3 g = s(vec2(-2, -2)), h = s(vec2(0, -2)), i = s(vec2(2, -2));
+      vec3 j = s(vec2(-1, 1)), k = s(vec2(1, 1)), l = s(vec2(-1, -1)), m = s(vec2(1, -1));
+      // Karis average on the first step stops single bright pixels from flickering.
+      vec3 g0 = (a + b + d + e)*.25, g1 = (b + c + e + f)*.25, g2 = (d + e + g + h)*.25, g3 = (e + f + h + i)*.25, g4 = (j + k + l + m)*.25;
+      float w0 = w(g0), w1 = w(g1), w2 = w(g2), w3 = w(g3), w4 = w(g4);
+      vec3 o = (g0*w0 + g1*w1 + g2*w2 + g3*w3)*.125 + g4*w4*.5;
+      o /= (w0 + w1 + w2 + w3)*.125 + w4*.5;
+      gl_FragColor = vec4(max(o, 0.), 1.);
+    }`,
+});
+
+const upMat = new THREE.ShaderMaterial({
+  vertexShader: VERT,
+  blending: THREE.AdditiveBlending,
+  depthTest: false,
+  depthWrite: false,
+  transparent: true,
+  uniforms: { tSrc: { value: null }, texel: { value: new THREE.Vector2() }, radius: { value: 1 } },
+  fragmentShader: /* glsl */ `
+    varying vec2 vUv; uniform sampler2D tSrc; uniform vec2 texel; uniform float radius;
+    vec3 s(vec2 o){ return texture2D(tSrc, vUv + o*texel*radius).rgb; }
+    void main(){
+      vec3 c = s(vec2(0))*4. + (s(vec2(-1, 0)) + s(vec2(1, 0)) + s(vec2(0, -1)) + s(vec2(0, 1)))*2.
+             + s(vec2(-1, -1)) + s(vec2(1, -1)) + s(vec2(-1, 1)) + s(vec2(1, 1));
+      gl_FragColor = vec4(c/16., 1.);
+    }`,
+});
+
+const compositeMat = new THREE.ShaderMaterial({
+  vertexShader: VERT,
+  uniforms: {
+    tColor: { value: null }, tDepth: { value: null }, tBloom: { value: null }, tShafts: { value: null },
+    logFar: { value: 1 }, projInv: { value: new THREE.Matrix4() },
+    hasLook: { value: 0 }, sunView: { value: new THREE.Vector3() }, sunUv: { value: new THREE.Vector2() },
+    sunOn: { value: 0 }, sunW: { value: 0 }, sunColor: { value: new THREE.Color() }, sunSize: { value: 0.01 },
+    hazeColor: { value: new THREE.Color() }, hazeDensity: { value: 0 }, hazeGlow: { value: 0 },
+    bloom: { value: 0.05 }, flare: { value: 1 }, aspect: { value: 1 },
+    exposure: { value: 1 }, tint: { value: new THREE.Color(1, 1, 1) }, shadows: { value: new THREE.Color(0, 0, 0) },
+    saturation: { value: 1 }, contrast: { value: 1 },
+  },
+  fragmentShader: /* glsl */ `
+    varying vec2 vUv;
+    uniform sampler2D tColor, tDepth, tBloom, tShafts;
+    uniform mat4 projInv;
+    uniform float hasLook, sunOn, sunW, sunSize, hazeDensity, hazeGlow, bloom, flare, aspect, exposure, saturation, contrast;
+    uniform vec3 sunView, sunColor, hazeColor, tint, shadows;
+    uniform vec2 sunUv;
+    ${LOG_DEPTH}
+
+    vec3 aces(vec3 x){
+      // Stephen Hill's fit of the ACES RRT + ODT.
+      const mat3 i = mat3(.59719, .07600, .02840, .35458, .90834, .13383, .04823, .01566, .83777);
+      const mat3 o = mat3(1.60475, -.10208, -.00327, -.53108, 1.10813, -.07276, -.07367, -.00605, 1.07602);
+      x = i*x;
+      x = (x*(x + .0245786) - .000090537)/(x*(.983729*x + .4329510) + .238081);
+      return clamp(o*x, 0., 1.);
+    }
+    vec3 toSrgb(vec3 c){ return mix(c*12.92, 1.055*pow(c, vec3(1./2.4)) - .055, step(.0031308, c)); }
+    float hg(float mu, float g){ float gg = g*g; return (1. - gg)/(4.*3.14159*pow(1. + gg - 2.*g*mu, 1.5)); }
+
+    // Ghosts and a halo opposite the sun, plus a soft horizontal streak.
+    vec3 lensFlare(vec2 uv){
+      vec2 c = vec2(.5);
+      vec2 axis = c - sunUv;
+      vec3 col = vec3(0.);
+      for (int i = 0; i < 6; i++) {
+        float f = float(i);
+        float t = -.4 + f*.42 + .08*sin(f*3.7);
+        vec2 p = sunUv + axis*t*2.;
+        float r = .015 + .05*fract(f*.618 + .2);
+        vec2 d = (uv - p)*vec2(aspect, 1.);
+        float disc = smoothstep(r, r*.7, length(d))*.25 + smoothstep(r, r*.92, length(d))*smoothstep(r*.85, r, length(d))*.4;
+        vec3 tintG = mix(vec3(.5, .8, 1.), vec3(1., .6, .35), fract(f*.37));
+        col += disc*tintG*.12;
+      }
+      vec2 hd = (uv - (c + axis*.45))*vec2(aspect, 1.);
+      float halo = smoothstep(.06, 0., abs(length(hd) - .32));
+      col += halo*vec3(.6, .7, 1.)*.035;
+      vec2 sd = (uv - sunUv)*vec2(aspect, 1.);
+      col += exp(-abs(sd.y)*160.)*exp(-abs(sd.x)*2.5)*vec3(.6, .75, 1.)*.4;
+      return col*sunColor;
+    }
+
+    void main(){
+      vec3 col = texture2D(tColor, vUv).rgb;
+      if (hasLook > .5) {
+        float w = viewW(texture2D(tDepth, vUv).r);
+        vec4 vp = projInv*vec4(vUv*2. - 1., 1., 1.);
+        vec3 ray = normalize(vp.xyz/vp.w);
+        float dist = min(w/max(-ray.z, 1e-3), 60000.);
+        // Haze between the camera and whatever is there: dims it, and scatters sunlight toward us.
+        float T = exp(-hazeDensity*dist/1000.);
+        float mu = dot(ray, normalize(sunView));
+        vec3 inscatter = hazeColor*(.06 + hazeGlow*(hg(mu, .75)*2.5 + hg(mu, .2)*.6))*sunColor;
+        col = col*T + inscatter*(1. - T);
+        col += texture2D(tShafts, vUv).rgb*sunColor;
+      }
+      col = mix(col, texture2D(tBloom, vUv).rgb/6., bloom);
+      if (hasLook > .5 && sunOn > 0.) {
+        // How much of the sun is visible, from a few depth taps around its centre.
+        float vis = 0.;
+        for (int x = -2; x <= 2; x++) for (int y = -2; y <= 2; y++) {
+          vec2 q = sunUv + vec2(float(x), float(y))*sunSize*.35/vec2(aspect, 1.);
+          bool inside = q.x > 0. && q.y > 0. && q.x < 1. && q.y < 1.;
+          vis += inside && viewW(texture2D(tDepth, q).r) > sunW*.97 ? 1. : 0.;
+        }
+        col += lensFlare(vUv)*flare*sunOn*vis/25.;
+      }
+      col *= exposure*tint;
+      col += shadows*(1. - smoothstep(0., .25, dot(col, vec3(.3333))))*.5;
+      col = aces(col);
+      float l = dot(col, vec3(.2126, .7152, .0722));
+      col = max(mix(vec3(l), col, saturation), 0.);
+      col = clamp((col - .5)*contrast + .5, 0., 1.);
+      gl_FragColor = vec4(toSrgb(col), 1.);
+    }`,
+});
+
+const LEVELS = 6;
+
+export class Pipeline {
+  readonly renderer: THREE.WebGLRenderer;
+  private hdr!: THREE.WebGLRenderTarget;
+  private shafts!: THREE.WebGLRenderTarget;
+  private mips: THREE.WebGLRenderTarget[] = [];
+  readonly output: THREE.WebGLRenderTarget;
+  private quad = new FullScreenQuad();
+  private size = new THREE.Vector2();
+
+  constructor(renderer: THREE.WebGLRenderer) {
+    this.renderer = renderer;
+    renderer.shadowMap.enabled = true;
+    renderer.shadowMap.type = THREE.PCFShadowMap;
+    this.output = rt(1, 1, THREE.UnsignedByteType);
+    this.resize();
+  }
+
+  resize() {
+    const s = this.renderer.getDrawingBufferSize(this.size);
+    const w = Math.floor(s.x), h = Math.floor(s.y);
+    this.hdr?.dispose();
+    this.shafts?.dispose();
+    for (const m of this.mips) m.dispose();
+    const depth = new THREE.DepthTexture(w, h, THREE.FloatType);
+    this.hdr = new THREE.WebGLRenderTarget(w, h, { type: THREE.HalfFloatType, samples: 4, depthTexture: depth, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter });
+    this.shafts = rt(w >> 1, h >> 1);
+    this.mips = Array.from({ length: LEVELS }, (_, i) => rt(w >> (i + 1), h >> (i + 1)));
+    this.output.setSize(w, h);
+  }
+
+  private pass(mat: THREE.Material, target: THREE.WebGLRenderTarget | null) {
+    this.quad.material = mat;
+    this.renderer.setRenderTarget(target);
+    this.quad.render(this.renderer);
+  }
+
+  render(scene: THREE.Scene, camera: THREE.PerspectiveCamera) {
+    const r = this.renderer;
+    const look = scene.userData.look as SystemLook | undefined;
+    const sun = scene.userData.sun as SunInfo | undefined;
+    const logFar = Math.log2(camera.far + 1);
+
+    r.setRenderTarget(this.hdr);
+    r.render(scene, camera);
+
+    // Where the sun is on screen, and whether it is in front of us at all.
+    const sunUv = new THREE.Vector2(-9, -9);
+    let sunOn = 0, sunW = 0, sunSize = 0.01;
+    const sunView = new THREE.Vector3(0, 0, -1);
+    if (look && sun) {
+      sunView.copy(sun.pos).applyMatrix4(camera.matrixWorldInverse);
+      sunW = -sunView.z;
+      const ndc = sun.pos.clone().project(camera);
+      if (sunW > 0) {
+        sunUv.set(ndc.x * 0.5 + 0.5, ndc.y * 0.5 + 0.5);
+        const off = Math.max(0, Math.max(Math.abs(ndc.x), Math.abs(ndc.y)) - 1);
+        sunOn = Math.exp(-off * 3);
+        sunSize = Math.min(0.2, (sun.radius / sunView.length()) / Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)));
+      }
+      const su = shaftsMat.uniforms;
+      su.tColor.value = this.hdr.texture;
+      su.tDepth.value = this.hdr.depthTexture;
+      su.sunUv.value.copy(sunUv);
+      su.aspect.value = camera.aspect;
+      su.strength.value = look.rays * sunOn * 0.6;
+      su.logFar.value = logFar;
+      su.sunW.value = sunW;
+      if (sunOn > 0.001) this.pass(shaftsMat, this.shafts);
+      else { r.setRenderTarget(this.shafts); r.setClearColor(0x000000, 1); r.clear(); }
+    }
+
+    // Bloom chain.
+    let src: THREE.WebGLRenderTarget = this.hdr;
+    for (let i = 0; i < LEVELS; i++) {
+      const m = this.mips[i];
+      downMat.uniforms.tSrc.value = src.texture;
+      downMat.uniforms.texel.value.set(1 / src.width, 1 / src.height);
+      downMat.uniforms.first.value = i === 0 ? 1 : 0;
+      this.pass(downMat, m);
+      src = m;
+    }
+    for (let i = LEVELS - 1; i > 0; i--) {
+      const from = this.mips[i], to = this.mips[i - 1];
+      upMat.uniforms.tSrc.value = from.texture;
+      upMat.uniforms.texel.value.set(1 / from.width, 1 / from.height);
+      r.autoClear = false;
+      this.pass(upMat, to);
+      r.autoClear = true;
+    }
+
+    const u = compositeMat.uniforms;
+    u.tColor.value = this.hdr.texture;
+    u.tDepth.value = this.hdr.depthTexture;
+    u.tBloom.value = this.mips[0].texture;
+    u.tShafts.value = this.shafts.texture;
+    u.logFar.value = logFar;
+    u.projInv.value.copy(camera.projectionMatrixInverse);
+    u.aspect.value = camera.aspect;
+    u.hasLook.value = look && sun ? 1 : 0;
+    if (look && sun) {
+      u.sunView.value.copy(sunView);
+      u.sunUv.value.copy(sunUv);
+      u.sunOn.value = sunOn;
+      u.sunW.value = sunW;
+      u.sunSize.value = sunSize;
+      u.sunColor.value.copy(sun.color);
+      u.hazeColor.value.set(look.haze.color);
+      u.hazeDensity.value = look.haze.density;
+      u.hazeGlow.value = look.haze.glow;
+      u.flare.value = look.flare;
+      u.bloom.value = 0.12 * look.bloom;
+      u.exposure.value = look.exposure * 1.35;
+      u.tint.value.set(look.grade.tint);
+      u.shadows.value.set(look.grade.shadows);
+      u.saturation.value = look.grade.saturation;
+      u.contrast.value = look.grade.contrast;
+    } else {
+      u.bloom.value = 0.15;
+      u.exposure.value = 1;
+      u.tint.value.setRGB(1, 1, 1);
+      u.shadows.value.setRGB(0, 0, 0);
+      u.saturation.value = 1;
+      u.contrast.value = 1;
+    }
+    this.pass(compositeMat, this.output);
+  }
+}
