@@ -30,6 +30,8 @@ export interface Mission {
   /** bounty and survey: where. */
   pos?: Vec3;
   placeName?: string;
+  /** Faction that posted it. Older saves may lack it. */
+  faction?: string;
   /** bounty: how many and who. */
   targets?: number;
   killed?: number;
@@ -56,6 +58,8 @@ export interface CareerState {
   found: string[];
   data: DataItem[];
   earned: { trade: number; missions: number; exploration: number };
+  /** Reputation with each faction, -100 to 100. Missing in older saves. */
+  rep?: Record<string, number>;
 }
 
 /** The pilot's career record, created on first use so older saves keep working. */
@@ -81,4 +85,35 @@ export function standing(p: Pilot): number {
 
 export function rankOf(p: Pilot): string {
   return RANKS[Math.min(RANKS.length - 1, Math.floor(Math.sqrt(standing(p) / 1.5)))];
+}
+
+// ---------------------------------------------------------------- faction reputation
+
+export const REP_MIN = -100, REP_MAX = 100;
+/** Below this a faction's boards will not deal with you. */
+export const REP_HOSTILE = -40;
+
+export function repWith(p: Pilot, faction: string | undefined): number {
+  return faction ? career(p).rep?.[faction] ?? 0 : 0;
+}
+
+export function changeRep(p: Pilot, faction: string | undefined, by: number): void {
+  if (!faction) return;
+  const c = career(p);
+  const r = (c.rep ??= {});
+  r[faction] = Math.max(REP_MIN, Math.min(REP_MAX, Math.round((r[faction] ?? 0) + by)));
+}
+
+export function repLabel(v: number): string {
+  if (v <= REP_HOSTILE) return 'Hostile';
+  if (v < -10) return 'Wary';
+  if (v < 10) return 'Neutral';
+  if (v < 40) return 'Friendly';
+  if (v < 75) return 'Trusted';
+  return 'Allied';
+}
+
+/** Pay multiplier from reputation: up to a quarter more from friends, less from people who distrust you. */
+export function repPay(v: number): number {
+  return 1 + v / 400;
 }

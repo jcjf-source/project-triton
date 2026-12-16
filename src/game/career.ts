@@ -1,7 +1,7 @@
 import * as THREE from 'three';
-import { career, type Mission } from '../sim/career';
+import { career, changeRep, type Mission } from '../sim/career';
 import {
-  knownSignals, pulse, SCAN_RANGE, scanSite, scannerOf, sitesIn, surveyPlanet, surveyRange, surveysIn,
+  explored, knownSignals, pulse, SCAN_RANGE, scanSite, scannerOf, sitesIn, surveyPlanet, surveyRange, surveysIn,
   type Site, type Survey,
 } from '../sim/exploration';
 import { danger } from '../sim/regions';
@@ -156,7 +156,12 @@ export class CareerControl {
   /** Call when an NPC is destroyed by anyone. */
   killed(n: Npc): void {
     const id = this.bounty.get(n);
-    if (!id) return;
+    if (!id) {
+      // Clearing pirates out of someone's space earns a little goodwill.
+      const f = this.world?.def.faction;
+      if (n instanceof Pirate && f && f !== 'free-captains') changeRep(this.p, f, 1);
+      return;
+    }
     this.bounty.delete(n);
     const m = career(this.p).missions.find((o) => o.id === id);
     if (!m) return;
@@ -415,6 +420,10 @@ export class CareerControl {
       if (m.kind === 'escort') what = this.escort?.mission === m ? `${m.title}  hull ${Math.round((this.escort.npc.hull / this.escort.npc.hullMax) * 100)}%` : `${m.title}  (launch from ${findStation(m.from)?.station.name})`;
       return `${what}${away}${clock}`;
     });
+    if (c.found.length && this.world) {
+      const left = knownSignals(p, this.system).length;
+      lines.push(`${this.world.def.name} charted ${Math.round(explored(p, this.system) * 100)}%${left ? `, ${left} signal${left > 1 ? 's' : ''} unscanned` : ''}`);
+    }
     if (c.data.length) lines.push(`Survey data: ${c.data.length} finding${c.data.length > 1 ? 's' : ''}, ~${c.data.reduce((a, d) => a + d.value, 0).toLocaleString('en')} cr`);
     return lines;
   }

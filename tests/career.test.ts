@@ -1,12 +1,12 @@
 import { describe, expect, it } from 'vitest';
-import { career, rankOf } from '../src/sim/career';
+import { career, changeRep, rankOf, repLabel, repWith } from '../src/sim/career';
 import { danger, remoteness } from '../src/sim/regions';
 import { clearSpot, dataPrice, scannerOf, explored, pulse, scanSite, sellData, sitesIn, surveyPlanet, surveysIn } from '../src/sim/exploration';
-import { accept, boardAt, bountyKill, cannotAccept, deliverCourier, deliverSupply, expire, jumpsBetween, MAX_ACTIVE, onDeath } from '../src/sim/missions';
+import { accept, boardAt, bountyKill, cannotAccept, complete, deliverCourier, deliverSupply, expire, jumpsBetween, MAX_ACTIVE, onDeath } from '../src/sim/missions';
 import { cargoUsed, HOLD_SIZE, holdSize, newPilot } from '../src/sim/pilot';
 import { loadPilot, savePilot } from '../src/sim/save';
 import { findStation, SYSTEMS } from '../src/sim/systems';
-import { bestKnownSale, economyChosen, buy, buyPrice, economyOf, GOOD_IDS, marketEvents, notePrices, pressure, sell, sellPrice } from '../src/sim/trade';
+import { bestKnownSale, economyChosen, tradeTip, buy, buyPrice, economyOf, GOOD_IDS, marketEvents, notePrices, pressure, sell, sellPrice } from '../src/sim/trade';
 import type { StationDef } from '../src/sim/types';
 
 const stations = Object.values(SYSTEMS).flatMap((s) => s.stations);
@@ -254,5 +254,55 @@ describe('balance across the map', () => {
   it('pays hazard money for rough destinations', () => {
     const rough = Object.values(SYSTEMS).map((s) => danger(s));
     expect(Math.max(...rough)).toBeGreaterThan(Math.min(...rough));
+  });
+});
+
+describe('faction reputation', () => {
+  it('rises with finished jobs, falls with failed ones, and changes pay', () => {
+    const p = newPilot('T', '#fff', 5);
+    const board = boardAt(p, harbor);
+    const m = board.find((o) => o.kind === 'survey' || o.kind === 'supply' || o.kind === 'courier')!;
+    expect(m.faction).toBe('halden-compact');
+    accept(p, m);
+    complete(p, career(p).missions[0]);
+    expect(repWith(p, 'halden-compact')).toBeGreaterThan(0);
+    for (let i = 0; i < 20; i++) changeRep(p, 'halden-compact', 10);
+    expect(repWith(p, 'halden-compact')).toBe(100);
+    const rich = boardAt(newPilotWithRep(100), harbor)[0].reward;
+    const poor = boardAt(newPilotWithRep(-30), harbor)[0].reward;
+    expect(rich).toBeGreaterThan(poor);
+  });
+
+  it('closes a faction\'s boards to pilots it hates', () => {
+    const p = newPilotWithRep(-60);
+    const m = boardAt(p, harbor)[0];
+    expect(cannotAccept(p, m)).toMatch(/will not deal/);
+    expect(repLabel(-60)).toBe('Hostile');
+  });
+
+  it('makes outlaws dislike bounty hunters', () => {
+    const p = newPilot('T', '#fff', 1);
+    const b = { id: 'b', kind: 'bounty' as const, title: '', brief: '', from: harbor.id, system: 'halden', reward: 100, risk: 1, targets: 1, killed: 0, faction: 'halden-compact', pos: [0, 0, 0] as [number, number, number] };
+    accept(p, b);
+    bountyKill(p, career(p).missions[0]);
+    expect(repWith(p, 'free-captains')).toBeLessThan(0);
+  });
+});
+
+function newPilotWithRep(v: number) {
+  const p = newPilot('T', '#fff', 5);
+  changeRep(p, 'halden-compact', v);
+  return p;
+}
+
+describe('broker tips', () => {
+  it('points every station at a real, profitable run nearby', () => {
+    for (const st of stations) {
+      const p = newPilot('T', '#fff', 1);
+      const tip = tradeTip(p, st);
+      expect(tip, st.id).not.toBeNull();
+      expect(tip!.sell).toBeGreaterThan(tip!.buy);
+      expect(tip!.jumps).toBeLessThanOrEqual(2);
+    }
   });
 });

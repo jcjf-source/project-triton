@@ -1,4 +1,5 @@
 import { career } from './career';
+import { jumpsBetween } from './regions';
 import { hash, makeRng } from './rng';
 import { HULLS, swapCost, type ShipId } from './hulls';
 import { cargoUsed, holdSize, HULL_MAX, type Pilot } from './pilot';
@@ -211,6 +212,27 @@ export function bestKnownSale(p: Pilot, good: GoodId, except: string): { station
     const price = s.sell[good];
     if (id === except || price === undefined) continue;
     if (!best || price > best.price) best = { station: id, price, age: p.playSeconds - s.t };
+  }
+  return best;
+}
+
+/** The broker's tip: the best run from this station to somewhere within two jumps, at today's prices. */
+export function tradeTip(p: Pilot, st: StationDef): { good: GoodId; to: StationDef; buy: number; sell: number; jumps: number } | null {
+  const here = Object.values(SYSTEMS).find((s) => s.stations.includes(st));
+  if (!here) return null;
+  let best: { good: GoodId; to: StationDef; buy: number; sell: number; jumps: number; score: number } | null = null;
+  for (const sys of Object.values(SYSTEMS)) {
+    const jumps = jumpsBetween(here.id, sys.id);
+    if (jumps > 2) continue;
+    for (const to of sys.stations) {
+      if (to === st) continue;
+      for (const g of GOOD_IDS) {
+        const b = buyPrice(st, g, p.playSeconds, p), s2 = sellPrice(to, g, p.playSeconds, p);
+        // Margin per trip, for a modest hold, per jump flown.
+        const score = ((s2 - b) * Math.min(20, GOODS[g].depth / 3)) / (1 + jumps);
+        if (s2 > b && (!best || score > best.score)) best = { good: g, to, buy: b, sell: s2, jumps, score };
+      }
+    }
   }
   return best;
 }
