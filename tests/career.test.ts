@@ -1,12 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import { career, changeRep, rankOf, repLabel, repWith } from '../src/sim/career';
 import { danger, remoteness } from '../src/sim/regions';
-import { clearSpot, dataPrice, scannerOf, explored, pulse, scanSite, sellData, sitesIn, surveyPlanet, surveysIn } from '../src/sim/exploration';
+import { clearSpot, completeChart, dataPrice, scannerOf, explored, pulse, scanSite, sellData, sitesIn, surveyPlanet, surveysIn } from '../src/sim/exploration';
 import { accept, boardAt, bountyKill, cannotAccept, complete, customs, missionTarget, pickUp, deliverCourier, deliverSupply, expire, jumpsBetween, MAX_ACTIVE, onDeath } from '../src/sim/missions';
 import { cargoUsed, HOLD_SIZE, holdSize, newPilot } from '../src/sim/pilot';
 import { loadPilot, savePilot } from '../src/sim/save';
 import { findStation, SYSTEMS } from '../src/sim/systems';
-import { bestKnownSale, economyChosen, tradeTip, buy, buyPrice, economyOf, GOOD_IDS, marketEvents, notePrices, pressure, sell, sellPrice } from '../src/sim/trade';
+import { addBasis, bestKnownSale, economyChosen, paidFor, tradeTip, buy, buyPrice, economyOf, GOOD_IDS, marketEvents, notePrices, pressure, sell, sellPrice } from '../src/sim/trade';
 import type { StationDef } from '../src/sim/types';
 
 const stations = Object.values(SYSTEMS).flatMap((s) => s.stations);
@@ -351,5 +351,36 @@ describe('smuggling and recovery', () => {
     expect(missionTarget(live)!.name).toBe('Low Harbor');
     expect(deliverCourier(p, harbor)).toHaveLength(1);
     expect(p.credits).toBe(800 + 600);
+  });
+});
+
+describe('round 4: cost basis and complete charts', () => {
+  it('tracks the average price paid, including free salvage', () => {
+    const p = newPilot('T', '#fff', 1);
+    p.credits = 10000;
+    buy(p, harbor, 'alloy', 4);
+    const first = paidFor(p, 'alloy')!;
+    expect(first).toBeGreaterThan(0);
+    addBasis(p, 'alloy', 4, 0);
+    p.cargo.alloy = 8;
+    expect(paidFor(p, 'alloy')).toBe(Math.round(first / 2));
+    sell(p, harbor, 'alloy', 8);
+    expect(paidFor(p, 'alloy')).toBeNull();
+    const price = buyPrice(harbor, 'alloy', 0, p);
+    buy(p, harbor, 'alloy', 1);
+    expect(paidFor(p, 'alloy')).toBe(price);
+  });
+
+  it('pays a one-time bonus for charting a whole system', () => {
+    const p = newPilot('T', '#fff', 1);
+    p.loadout.hold = 3;
+    const sys = SYSTEMS.verge;
+    expect(completeChart(p, 'verge')).toBeNull();
+    for (const s of sitesIn(sys)) scanSite(p, s);
+    for (const s of surveysIn(sys)) surveyPlanet(p, s);
+    const bonus = completeChart(p, 'verge')!;
+    expect(bonus.value).toBeGreaterThan(0);
+    expect(completeChart(p, 'verge')).toBeNull();
+    expect(explored(p, 'verge')).toBe(1);
   });
 });

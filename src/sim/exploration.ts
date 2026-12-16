@@ -4,6 +4,7 @@ import { hullOf } from './hulls';
 import { danger, remoteness } from './regions';
 import { hash, makeRng } from './rng';
 import { SYSTEMS } from './systems';
+import { addBasis } from './trade';
 import type { GoodId, SystemDef, Vec3 } from './types';
 
 /*
@@ -228,6 +229,7 @@ export function scanSite(p: Pilot, site: Site): ScanResult {
   if (site.salvage) {
     const n = Math.min(site.salvage.units, holdSize(p) - cargoUsed(p));
     if (n > 0) {
+      addBasis(p, site.salvage.good, n, 0);
       p.cargo[site.salvage.good] = (p.cargo[site.salvage.good] ?? 0) + n;
       lines.push(`Salvaged ${n} ${site.salvage.good}.`);
     } else lines.push('Salvage left behind: no room in the hold.');
@@ -260,6 +262,23 @@ export function sellData(p: Pilot, system: string): number {
   c.earned.exploration += total;
   c.data = [];
   return total;
+}
+
+/**
+ * Once every site and planet in a system is scanned, the cartographers pay a
+ * bonus for the complete chart: a third of what the pieces were worth.
+ * Returns the bonus data the first time only.
+ */
+export function completeChart(p: Pilot, system: string): DataItem | null {
+  const c = career(p);
+  const id = `${system}/complete`;
+  if (c.found.includes(id) || explored(p, system) < 1) return null;
+  const sys = SYSTEMS[system];
+  const worth = [...sitesIn(sys), ...surveysIn(sys)].reduce((a, s) => a + s.value, 0);
+  const data: DataItem = { id, name: `Complete chart: ${sys.name}`, system, value: Math.round(worth / 3) };
+  c.found.push(id);
+  c.data.push(data);
+  return data;
 }
 
 /** Share of a system's sites and planets you have scanned, 0 to 1. */

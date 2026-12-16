@@ -291,6 +291,7 @@ export class Game {
       visited: visitedSystems(p),
       plotted: this.plotted,
       marked: objectiveSpot(p)?.system ?? findStation(objectiveStation(p) ?? '')?.system.id ?? null,
+      ...this.career.chartInfo(),
       click: () => this.sound.click(),
       onPlot: (to) => {
         this.plotted = to;

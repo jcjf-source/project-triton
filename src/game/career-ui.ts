@@ -3,7 +3,7 @@ import { FACTIONS } from '../sim/factions';
 import { dataPrice, explored, scannerOf, sellData } from '../sim/exploration';
 import { abandon, accept, boardAt, jumpsBetween, cannotAccept, canSupply, deliverSupply, MAX_ACTIVE } from '../sim/missions';
 import { findStation, SYSTEMS } from '../sim/systems';
-import { bestKnownSale, buy, buyPrice, ECONOMIES, economyOf, GOOD_IDS, GOODS, marketEvents, sell, sellPrice, tradeTip } from '../sim/trade';
+import { bestKnownSale, buy, buyPrice, ECONOMIES, economyOf, GOOD_IDS, GOODS, marketEvents, paidFor, sell, sellPrice, tradeTip } from '../sim/trade';
 import { cargoUsed, holdSize, type Pilot } from '../sim/pilot';
 import type { StationDef } from '../sim/types';
 import { h } from './ui';
@@ -26,7 +26,7 @@ export function marketTab(st: StationDef, p: Pilot, act: Act): Node[] {
   const events = marketEvents(t).filter((e) => e.station === st.id);
   const room = holdSize(p) - cargoUsed(p);
   return [
-    h('p', { className: 'note' }, `${ECONOMIES[economyOf(st)].name} economy. Prices move as you trade and recover over time.`),
+    h('p', { className: 'note' }, `${ECONOMIES[economyOf(st)].name} economy. Prices move as you trade and recover over time. Green and red sell prices compare with what you paid.`),
     ...events.map((e) => h('p', { className: e.kind === 'shortage' ? 'news up' : 'news down' }, e.text)),
     h('table', { className: 'market' },
       h('thead', {}, h('tr', {}, ...['Goods', 'Buy', 'Sell', 'Aboard', 'Best known sale', ''].map((x) => h('th', {}, x)))),
@@ -38,17 +38,21 @@ export function marketTab(st: StationDef, p: Pilot, act: Act): Node[] {
         const canBuy = p.credits >= price && room > 0;
         const profit = best ? best.price - price : 0;
         const ev = events.find((e) => e.good === g);
+        const paid = paidFor(p, g);
+        const pnl = paid !== null ? sale - paid : 0;
         return h('tr', { className: ev ? `event ${ev.kind}` : '' },
           h('td', {}, GOODS[g].name),
           h('td', {}, String(price)),
-          h('td', {}, String(sale)),
-          h('td', {}, have ? String(have) : ''),
+          h('td', { className: paid === null ? '' : pnl >= 0 ? 'gain' : 'loss', title: paid === null ? '' : `${pnl >= 0 ? '+' : ''}${pnl} a unit on what you paid` }, String(sale)),
+          h('td', { className: 'aboard' }, have ? String(have) : '', paid !== null ? h('span', {}, ` @ ${paid}`) : null),
           h('td', { className: 'best', title: best ? `Seen ${ago(best.age)}` : '' },
             best ? `${best.price} at ${findStation(best.station)?.station.name ?? best.station}` : '',
             best && profit > 0 ? h('span', { className: 'gain' }, ` +${profit}`) : null),
           h('td', { className: 'row' },
-            h('button', { disabled: !canBuy, onclick: act(() => buy(p, st, g, 1)) }, 'Buy 1'),
+            h('button', { disabled: !canBuy, onclick: act(() => buy(p, st, g, 1)) }, '+1'),
+            h('button', { disabled: !canBuy, onclick: act(() => buy(p, st, g, 10)) }, '+10'),
             h('button', { disabled: !canBuy, onclick: act(() => buy(p, st, g, 999)) }, 'Fill'),
+            h('button', { disabled: !have, onclick: act(() => sell(p, st, g, 1)) }, '\u22121'),
             h('button', { disabled: !have, onclick: act(() => sell(p, st, g, 999)) }, 'Sell all')));
       }))),
   ];

@@ -25,6 +25,14 @@ export interface ChartOptions {
   marked?: string | null;
   /** Plot a route to a system, or clear it with null. */
   onPlot: (to: string | null) => void;
+  /** Titles of your active jobs, by the system where each one needs you next. */
+  jobs?: Record<string, string[]>;
+  /** Share of each system you have charted, 0 to 1. */
+  charted?: Record<string, number>;
+  /** Your reputation label with each system's faction, by system id. */
+  standing?: Record<string, string>;
+  /** A note on customs, by system id. */
+  customs?: Record<string, string>;
   click?: () => void;
 }
 
@@ -58,6 +66,7 @@ export function starChart(o: ChartOptions): HTMLElement {
         svg('circle', { cx: x, cy: y, r: 1.5, fill: known ? color : 'none', stroke: color, 'stroke-width': 0.45 }),
         ...(sys.id === o.here ? [svg('circle', { cx: x, cy: y, r: 2.7, class: 'here' })] : []),
         ...(sys.id === o.marked ? [svg('text', { x: x + 2.2, y: y - 1.6, class: 'mark' }, '\u25C6')] : []),
+        ...(o.jobs?.[sys.id]?.length ? [svg('circle', { cx: x - 2.3, cy: y - 2.1, r: 0.75, class: 'job' })] : []),
         svg('text', { x, y: y + 4.2, class: 'name' }, sys.name));
       const pick = () => { selected = sys.id; o.click?.(); render(); };
       g.addEventListener('click', pick);
@@ -77,6 +86,9 @@ export function starChart(o: ChartOptions): HTMLElement {
       h('p', { className: 'note' }, sys.id === o.here ? 'You are here.' : `${jumps} jump${jumps === 1 ? '' : 's'} away${o.visited.has(sys.id) ? '' : ', never visited'}.`),
       route.length > 1 && plotted === sys.id ? h('p', { className: 'note' }, `Route: ${route.map((id) => SYSTEMS[id].name).join(' \u203A ')}`) : null,
       h('ul', {}, ...sys.stations.map((st) => h('li', {}, h('strong', {}, st.name), ` ${ECONOMIES[economyOf(st)].name}`))),
+      o.standing?.[sys.id] || o.customs?.[sys.id] ? h('p', { className: 'note' }, [o.standing?.[sys.id] && `Standing: ${o.standing[sys.id]}.`, o.customs?.[sys.id]].filter(Boolean).join(' ')) : null,
+      o.charted ? h('p', { className: 'note' }, `Charted ${Math.round((o.charted[sys.id] ?? 0) * 100)}%.`) : null,
+      o.jobs?.[sys.id]?.length ? h('div', { className: 'chart-jobs' }, h('strong', {}, 'Your jobs here'), h('ul', {}, ...o.jobs[sys.id].map((t) => h('li', {}, t)))) : null,
       sys.id === o.here ? null
         : plotted === sys.id ? h('button', { onclick: plot(null) }, 'Clear route')
         : h('button', { className: 'main', onclick: plot(sys.id) }, 'Plot route'),
