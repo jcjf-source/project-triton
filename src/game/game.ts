@@ -1,0 +1,700 @@
+import * as THREE from 'three';
+import { GUN_DAMAGE, HULL_MAX, newPilot, recordJump, SHIELD_MAX, type Pilot } from '../sim/pilot';
+import { rumorsAt } from '../sim/rumors';
+import { loadPilot, savePilot } from '../sim/save';
+import { afterJump, pastSelf, seepOf, takeArmed, wrongClearance, wrongRumor, type Wrong } from '../sim/seepage';
+import { findStation, START_STATION, SYSTEMS } from '../sim/systems';
+import type { GateDef, StationDef } from '../sim/types';
+import { Sound } from './audio';
+import { Follower, Hauler, Passerby, Pirate, Ship, Shots, SHOT_SPEED, Sparks, type Npc } from './combat';
+import { IDLE, lead, PLAYER_FLIGHT, type Controls } from './flight';
+import { Hud, type Marker } from './hud';
+import { Input } from './input';
+import { Post, Tunnel } from './post';
+import { dispose } from './ships';
+import { Ui } from './ui';
+import { v3, World, type Lane } from './world';
+
+type Mode = 'title' | 'docked' | 'flying' | 'lane' | 'transit' | 'dead';
+interface Nav { name: string; pos: THREE.Vector3 }
+interface Use { label: string; go: () => void }
+
+const LANE_SPEED = 2600;
+const FIRE_GAP = 0.16;
+const GIMBAL = 0.55;
+const RESPAWN = 100;
+
+export class Game {
+  private renderer: THREE.WebGLRenderer;
+  private camera = new THREE.PerspectiveCamera(62, 1, 0.5, 400000);
+  private camQuat = new THREE.Quaternion();
+  private post: Post;
+  private tunnel = new Tunnel();
+  private input: Input;
+  private hud: Hud;
+  private ui: Ui;
+  private sound = new Sound();
+  private canvas: HTMLCanvasElement;
+
+  private mode: Mode = 'title';
+  private paused = false;
+  private time = 0;
+  private last = 0;
+
+  private pilot!: Pilot;
+  private world!: World;
+  private player!: Ship;
+  private npcs: Npc[] = [];
+  private zones: { pos: THREE.Vector3; count: number; wait: number }[] = [];
+  private shots = new Shots();
+  private sparks = new Sparks();
+
+  private navs: Nav[] = [];
+  private nav = 0;
+  private target: Npc | null = null;
+  private use: Use | null = null;
+  private autopilot = false;
+  private mouseFlight = true;
+  private energy = 1;
+  private cool = 0;
+  private gunSide = 1;
+  private orbit = new THREE.Vector3();
+  private flash = 0;
+  private hurt = 0;
+  private deadT = 0;
+  private laneRide: { lane: Lane; s: number; sign: number; speed: number; ambush: number } | null = null;
+  private transit: { gate: GateDef; t: number; length: number; wrong: Wrong | null; knocks: number } | null = null;
+  private counterSlip = 0;
+
+  constructor(canvas: HTMLCanvasElement, uiRoot: HTMLElement) {
+    this.canvas = canvas;
+    this.renderer = new THREE.WebGLRenderer({ canvas, logarithmicDepthBuffer: true, powerPreference: 'high-performance' });
+    this.renderer.setPixelRatio(Math.min(devicePixelRatio, 1.5));
+    this.renderer.setSize(innerWidth, innerHeight);
+    this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    this.post = new Post(this.renderer, this.camera);
+    this.input = new Input(canvas);
+    this.input.onKey = (k) => this.key(k);
+    this.hud = new Hud(uiRoot);
+    this.ui = new Ui(uiRoot);
+    addEventListener('resize', () => this.resize());
+    addEventListener('blur', () => { if (this.mode === 'flying' || this.mode === 'lane') this.pause(); });
+    this.resize();
+  }
+
+  start(): void {
+    this.toTitle();
+    this.renderer.setAnimationLoop((ms) => {
+      const dt = Math.min(0.05, (ms - this.last) / 1000);
+      this.last = ms;
+      if (dt > 0) this.frame(dt);
+    });
+  }
+
+  private resize(): void {
+    this.camera.aspect = innerWidth / innerHeight;
+    this.camera.updateProjectionMatrix();
+    this.renderer.setSize(innerWidth, innerHeight);
+    this.post.resize(innerWidth, innerHeight);
+    this.hud.resize();
+    this.tunnel.mat.uniforms.aspect.value = this.camera.aspect;
+  }
+
+  private setMode(m: Mode): void {
+    this.mode = m;
+    this.canvas.classList.toggle('flying', !['title', 'docked'].includes(m));
+  }
+
+  // ---------------------------------------------------------------- title, saving, pausing
+
+  private toTitle(): void {
+    this.paused = false;
+    const saved = loadPilot(localStorage);
+    this.pilot = saved ?? newPilot('', '#e0762f', 1);
+    const at = findStation(this.pilot.lastStation)!;
+    this.enterSystem(at.system.id);
+    this.orbit.copy(v3(at.station.pos));
+    this.player.mesh.visible = false;
+    this.setMode('title');
+    this.hud.clear();
+    const begin = (p: Pilot) => {
+      this.sound.start();
+      this.pilot = p;
+      const home = findStation(p.lastStation)!;
+      this.enterSystem(home.system.id);
+      this.dock(home.station, true);
+    };
+    this.ui.title(saved, () => begin(saved!), (name, paint) => begin(newPilot(name, paint, crypto.getRandomValues(new Int32Array(1))[0])));
+  }
+
+  private save(): void {
+    savePilot(localStorage, this.pilot);
+  }
+
+  private pause(): void {
+    if (this.paused) return;
+    this.paused = true;
+    this.input.release();
+    this.canvas.classList.remove('flying');
+    this.sound.ambience(0, 0, 0);
+    this.ui.pause(() => this.resume(), () => this.toTitle());
+  }
+
+  private resume(): void {
+    this.paused = false;
+    this.ui.close();
+    this.setMode(this.mode);
+  }
+
+  private key(k: string): void {
+    if (k === 'KeyM') this.hud.say(this.sound.toggleMute() ? 'Sound off' : 'Sound on');
+    if (this.paused) {
+      if (k === 'KeyP' || k === 'Escape' || k === 'KeyH') this.resume();
+      return;
+    }
+    if (this.mode !== 'flying' && this.mode !== 'lane') return;
+    if (k === 'KeyP' || k === 'Escape' || k === 'KeyH') return this.pause();
+    if (k === 'KeyN') {
+      this.nav = (this.nav + 1) % this.navs.length;
+      this.sound.click();
+    }
+    if (k === 'KeyT') this.nextTarget();
+    if (this.mode === 'lane') {
+      if (k === 'KeyF') this.leaveLane();
+      return;
+    }
+    const b = this.player.body;
+    if (k === 'KeyF') this.use?.go();
+    if (k === 'KeyC') {
+      b.toggleCruise();
+      this.autopilot = false;
+      if (b.cruise === 'charging') this.sound.surge();
+    }
+    if (k === 'KeyZ') {
+      b.drift = !b.drift;
+      if (b.drift) b.dropCruise();
+    }
+    if (k === 'KeyG') {
+      this.autopilot = !this.autopilot;
+      b.drift = false;
+      this.hud.say(this.autopilot ? `Autopilot to ${this.navs[this.nav].name}` : 'Autopilot off');
+    }
+    if (k === 'Space') {
+      this.mouseFlight = !this.mouseFlight;
+      this.hud.say(this.mouseFlight ? 'Mouse steering on' : 'Mouse steering off');
+    }
+  }
+
+  // ---------------------------------------------------------------- systems, docking, gates
+
+  private enterSystem(id: string): void {
+    this.world?.dispose();
+    this.npcs = [];
+    this.target = null;
+    this.shots.clear();
+    const def = SYSTEMS[id];
+    this.world = new World(this.renderer, def);
+
+    if (this.player) dispose(this.player.mesh);
+    const p = this.pilot;
+    const s = (this.player = new Ship(p.callsign, 'player', PLAYER_FLIGHT, 'scout', p.paint));
+    s.hull = p.hull;
+    this.fitShip();
+    s.shield = s.shieldMax;
+    // World.dispose empties the old scene, so shared effects must be re-created with the new one.
+    this.shots = new Shots();
+    this.sparks = new Sparks();
+    this.world.scene.add(s.mesh, this.shots.mesh, this.sparks.group);
+
+    this.zones = def.pirates.map((z) => ({ pos: v3(z.pos), count: z.count, wait: 0 }));
+    for (const z of this.zones) this.fillZone(z);
+    for (const l of this.world.lanes) {
+      const side = new THREE.Vector3(0, -220, 0);
+      this.addNpc(new Hauler(l.from.clone().add(side), l.to.clone().add(side), Math.random() * 0.3));
+    }
+    this.navs = [
+      ...def.stations.map((o) => ({ name: o.name, pos: v3(o.pos) })),
+      ...def.gates.map((o) => ({ name: o.name, pos: v3(o.pos) })),
+      ...this.world.lanes.flatMap((l) => [
+        { name: `${l.def.name}, near end`, pos: l.from },
+        { name: `${l.def.name}, far end`, pos: l.to },
+      ]),
+    ];
+    this.nav = 0;
+  }
+
+  private fitShip(): void {
+    this.player.damage = GUN_DAMAGE[this.pilot.loadout.gun];
+    this.player.shieldMax = SHIELD_MAX[this.pilot.loadout.shield];
+  }
+
+  private addNpc(n: Npc): void {
+    this.npcs.push(n);
+    this.world.scene.add(n.mesh);
+  }
+
+  private fillZone(z: { pos: THREE.Vector3; count: number }): void {
+    for (let i = 0; i < z.count; i++) {
+      this.addNpc(new Pirate(z.pos, z.pos.clone().add(new THREE.Vector3().randomDirection().multiplyScalar(500))));
+    }
+  }
+
+  private dock(st: StationDef, quiet = false): void {
+    const p = this.pilot;
+    if (!quiet) {
+      const line = takeArmed(p, 'dock') ? wrongClearance(p, st.name) : `${st.name}: ${p.callsign}, cleared for bay ${1 + Math.floor(Math.random() * 12)}.`;
+      this.hud.say(line);
+      this.sound.comm();
+    }
+    const rumors = [...rumorsAt(st.id)];
+    if (!quiet && takeArmed(p, 'bar')) rumors.unshift(wrongRumor(p));
+    p.lastStation = st.id;
+    p.hull = this.player.hull;
+    this.save();
+    this.setMode('docked');
+    this.autopilot = false;
+    this.orbit.copy(v3(st.pos));
+    this.player.mesh.visible = false;
+    this.hud.clear();
+    this.ui.station(st, p, rumors, { changed: () => this.save(), click: () => this.sound.click(), launch: () => this.launch(st) });
+  }
+
+  private launch(st: StationDef): void {
+    this.save();
+    this.ui.close();
+    const s = this.player, b = s.body;
+    s.hull = this.pilot.hull;
+    this.fitShip();
+    s.shield = s.shieldMax;
+    this.energy = 1;
+    // Leave facing the way most traffic goes: the lane mouth nearest this station.
+    const here = v3(st.pos);
+    const mouth = this.world.lanes.flatMap((l) => [l.from, l.to]).sort((a, c) => a.distanceTo(here) - c.distanceTo(here))[0];
+    const dir = mouth.clone().sub(here).setY(0).normalize();
+    b.pos.copy(here).addScaledVector(dir, 330);
+    b.face(dir);
+    b.vel.copy(dir).multiplyScalar(40);
+    b.throttle = 0.6;
+    b.drift = false;
+    b.dropCruise();
+    s.mesh.visible = true;
+    this.camQuat.copy(b.quat);
+    this.nav = this.navs.findIndex((n) => n.pos === mouth);
+    this.setMode('flying');
+    this.sound.release();
+    this.hud.say(`${st.name}: Clear skies, ${this.pilot.callsign}.`);
+  }
+
+  private enterGate(gate: GateDef): void {
+    const p = this.pilot;
+    p.hull = this.player.hull;
+    const rec = recordJump(p, this.world.def.id, gate.to);
+    const wrong = afterJump(p, rec);
+    this.save();
+    this.setMode('transit');
+    this.autopilot = false;
+    this.hud.clear();
+    this.sound.surge();
+    this.flash = 1;
+    this.transit = { gate, t: 0, length: wrong === 'long-transit' ? 17 : 4.5, wrong, knocks: 0 };
+    // Building the next system takes a moment, so do it behind the flash.
+    this.enterSystem(gate.to);
+  }
+
+  private arrive(): void {
+    const { gate, wrong } = this.transit!;
+    this.transit = null;
+    const def = this.world.def.gates.find((g) => g.id === gate.toGate)!;
+    const at = v3(def.pos);
+    const inward = v3(this.world.def.stations[0].pos).sub(at).normalize();
+    const b = this.player.body;
+    b.pos.copy(at).addScaledVector(inward, 420);
+    b.face(inward);
+    b.vel.copy(inward).multiplyScalar(180);
+    b.throttle = 1;
+    b.dropCruise();
+    this.camQuat.copy(b.quat);
+    this.flash = 1;
+    this.sound.release();
+    this.setMode('flying');
+    this.hud.say(`${this.world.def.name} system. Jump ${this.pilot.jumps.length} logged.`);
+    const mouth = this.world.lanes.flatMap((l) => [l.from, l.to]).sort((m, n) => m.distanceTo(at) - n.distanceTo(at))[0];
+    this.nav = this.navs.findIndex((n) => n.pos === mouth);
+
+    const right = new THREE.Vector3(1, 0, 0).applyQuaternion(b.quat);
+    if (wrong === 'phantom') this.addNpc(new Follower(this.pilot.callsign, at.clone()));
+    if (wrong === 'counter') this.counterSlip = 9;
+    if (wrong === 'twin') {
+      const from = at.clone().addScaledVector(inward, 1900).addScaledVector(right, 55);
+      this.addNpc(new Passerby(pastSelf(this.pilot).paint, from, at.clone().addScaledVector(right, 40)));
+    }
+    if (wrong === 'return') {
+      const was = pastSelf(this.pilot);
+      const n = new Pirate(at, at.clone().addScaledVector(inward, 2300), { name: was.callsign, kind: 'scout', paint: was.paint });
+      n.shield = n.shieldMax = SHIELD_MAX[was.loadout.shield];
+      n.damage = GUN_DAMAGE[was.loadout.gun] * 0.6;
+      n.bounty = 0;
+      this.addNpc(n);
+    }
+  }
+
+  // ---------------------------------------------------------------- lanes
+
+  private enterLane(lane: Lane, s: number): void {
+    const b = this.player.body;
+    const part = s / lane.length;
+    const sign = part < 0.15 ? 1 : part > 0.85 ? -1 : b.forward().dot(lane.dir) >= 0 ? 1 : -1;
+    const ambush = this.pilot.jumps.length > 0 && Math.random() < 0.22 ? lane.length * (0.35 + Math.random() * 0.3) : -1;
+    this.laneRide = { lane, s: THREE.MathUtils.clamp(s, 0, lane.length), sign, speed: b.vel.length(), ambush };
+    this.autopilot = false;
+    b.drift = false;
+    b.dropCruise();
+    this.setMode('lane');
+    this.sound.surge();
+  }
+
+  private leaveLane(): void {
+    const b = this.player.body;
+    b.vel.copy(b.forward()).multiplyScalar(140);
+    b.throttle = 1;
+    this.laneRide = null;
+    this.setMode('flying');
+    this.sound.release();
+  }
+
+  private rideLane(dt: number): void {
+    const r = this.laneRide!, b = this.player.body;
+    const left = r.sign > 0 ? r.lane.length - r.s : r.s;
+    r.speed = Math.min(r.speed + 1500 * dt, LANE_SPEED, 160 + left * 1.4);
+    const before = r.s;
+    r.s += r.sign * r.speed * dt;
+    const dir = r.lane.dir.clone().multiplyScalar(r.sign);
+    const want = r.lane.from.clone().addScaledVector(r.lane.dir, r.s);
+    // Ease onto the centre line instead of snapping to it.
+    const off = b.pos.clone().sub(r.lane.from);
+    off.addScaledVector(r.lane.dir, -off.dot(r.lane.dir)).multiplyScalar(Math.exp(-3 * dt));
+    b.pos.copy(want).add(off);
+    b.vel.copy(dir).multiplyScalar(r.speed);
+    const face = b.quat.clone();
+    b.face(dir);
+    b.quat.copy(face.slerp(b.quat, 1 - Math.exp(-4 * dt)));
+    if (r.ambush > 0 && (before - r.ambush) * (r.s - r.ambush) <= 0) {
+      const ahead = b.pos.clone().addScaledVector(dir, 900);
+      for (let i = 0; i < 2 + Math.floor(Math.random() * 2); i++) {
+        this.addNpc(new Pirate(ahead, ahead.clone().add(new THREE.Vector3().randomDirection().multiplyScalar(260))));
+      }
+      b.face(dir);
+      this.leaveLane();
+      this.hud.say('Lane disrupted. Hostiles ahead.', 'warn');
+      this.sound.alarm();
+    } else if (left < 25) {
+      b.face(dir);
+      this.leaveLane();
+    }
+  }
+
+  // ---------------------------------------------------------------- flight
+
+  private controls(dt: number): Controls {
+    const { input } = this, b = this.player.body;
+    const thrust = input.axis('KeyS', 'KeyW'), strafe = input.axis('KeyA', 'KeyD');
+    if (thrust || strafe) this.autopilot = false;
+    if (thrust < 0 && b.cruise !== 'off') b.dropCruise();
+    b.throttle = THREE.MathUtils.clamp(b.throttle + thrust * dt * 0.9, 0, 1);
+    const boost = (input.down('ShiftLeft') || input.down('ShiftRight')) && this.energy > 0.02 && b.cruise === 'off' && !b.drift;
+
+    if (this.autopilot) {
+      const to = this.navs[this.nav].pos, d = b.pos.distanceTo(to), s = b.steer(to);
+      if (d > 2600 && b.cruise === 'off' && s.off < 0.3) b.toggleCruise();
+      if (d < 1500 && b.cruise !== 'off') b.dropCruise();
+      b.throttle = d < 420 ? 0 : 1;
+      if (d < 420) {
+        this.autopilot = false;
+        this.hud.say(`Arrived at ${this.navs[this.nav].name}`);
+      }
+      return { ...IDLE, yaw: s.yaw, pitch: s.pitch, boost };
+    }
+    const curve = (v: number) => {
+      const a = Math.max(0, Math.abs(v) - 0.05) / 0.75;
+      return Math.sign(v) * Math.min(1, Math.pow(a, 1.25));
+    };
+    return {
+      yaw: this.mouseFlight ? -curve(input.x * Math.min(1.5, this.camera.aspect)) : 0,
+      pitch: this.mouseFlight ? curve(input.y) : 0,
+      roll: input.axis('KeyE', 'KeyQ'),
+      strafe,
+      boost,
+    };
+  }
+
+  private collide(): void {
+    const b = this.player.body;
+    for (const list of [this.world.solids, this.world.rocks]) {
+      for (const o of list) {
+        const gap = o.r + 7;
+        if (b.pos.distanceToSquared(o.pos) > gap * gap) continue;
+        const n = b.pos.clone().sub(o.pos).normalize();
+        const into = -b.vel.dot(n);
+        b.pos.copy(o.pos).addScaledVector(n, gap);
+        if (into <= 0) continue;
+        b.vel.addScaledVector(n, into * 1.5);
+        b.dropCruise();
+        this.autopilot = false;
+        if (into > 45) this.damagePlayer(into * 0.12);
+      }
+    }
+  }
+
+  private damagePlayer(amount: number): void {
+    const s = this.player;
+    s.hit(amount);
+    this.hurt = Math.min(1, this.hurt + 0.35 + amount * 0.02);
+    s.body.dropCruise();
+    this.sound.hurt();
+    if (s.hull > 0 || this.mode === 'dead') return;
+    this.setMode('dead');
+    this.deadT = 3.5;
+    this.autopilot = false;
+    s.mesh.visible = false;
+    this.sparks.explode(s.body.pos);
+    this.sound.boom();
+    this.hud.clear();
+  }
+
+  private respawn(): void {
+    const p = this.pilot;
+    const fee = Math.round(p.credits * 0.1);
+    p.credits -= fee;
+    p.cargo = {};
+    p.hull = HULL_MAX;
+    const home = findStation(p.lastStation) ?? findStation(START_STATION)!;
+    this.enterSystem(home.system.id);
+    this.dock(home.station, true);
+    this.hud.say(`Rescue tug recovered you. Cargo lost, ${fee} cr salvage fee.`, 'warn');
+  }
+
+  private shoot(dt: number): THREE.Vector3 | null {
+    const s = this.player, b = s.body;
+    this.cool -= dt;
+    const ray = new THREE.Vector3(this.input.x, this.input.y, 0.5).unproject(this.camera).sub(this.camera.position).normalize();
+    let aim = this.camera.position.clone().addScaledVector(ray, 700);
+    let leadPoint: THREE.Vector3 | null = null;
+    if (this.target?.team === 'pirate') {
+      const to = this.target.body;
+      if (to.pos.distanceTo(b.pos) < 1400) {
+        leadPoint = lead(b.pos, b.vel, to.pos, to.vel, SHOT_SPEED);
+        // Aim help: close to the lead marker counts as on it.
+        const angle = leadPoint.clone().sub(this.camera.position).angleTo(ray);
+        aim = angle < 0.045 ? leadPoint.clone() : this.camera.position.clone().addScaledVector(ray, leadPoint.distanceTo(this.camera.position));
+      }
+    }
+    if (this.input.firing && this.cool <= 0 && this.energy > 0.03 && b.cruise === 'off') {
+      this.cool = FIRE_GAP;
+      this.energy -= 0.022;
+      this.gunSide *= -1;
+      const muzzle = new THREE.Vector3(this.gunSide * 2.7, -0.4, -3).applyQuaternion(b.quat).add(b.pos);
+      const dir = aim.sub(muzzle).normalize(), fwd = b.forward();
+      const off = dir.angleTo(fwd);
+      if (off > GIMBAL) dir.lerpVectors(fwd, dir, GIMBAL / off).normalize();
+      this.shots.fire(s, muzzle, dir);
+      this.sound.shot();
+    }
+    return leadPoint;
+  }
+
+  private nextTarget(): void {
+    const at = this.player.body.pos;
+    const list = this.npcs
+      .filter((n) => n.name && n.body.pos.distanceTo(at) < 6000)
+      .sort((a, b) => Number(b.team === 'pirate') - Number(a.team === 'pirate') || a.body.pos.distanceTo(at) - b.body.pos.distanceTo(at));
+    this.target = list.length ? list[(list.indexOf(this.target!) + 1) % list.length] : null;
+    this.sound.click();
+  }
+
+  private findUse(): Use | null {
+    const at = this.player.body.pos, def = this.world.def;
+    for (const st of def.stations) if (v3(st.pos).distanceTo(at) < 650) return { label: `F  Dock at ${st.name}`, go: () => this.dock(st) };
+    for (const g of def.gates) if (v3(g.pos).distanceTo(at) < 750) return { label: `F  Jump to ${SYSTEMS[g.to].name}`, go: () => this.enterGate(g) };
+    for (const l of this.world.lanes) {
+      const s = at.clone().sub(l.from).dot(l.dir);
+      if (s < -450 || s > l.length + 450) continue;
+      const near = l.from.clone().addScaledVector(l.dir, THREE.MathUtils.clamp(s, 0, l.length));
+      if (near.distanceTo(at) < 450) return { label: `F  Enter ${l.def.name}`, go: () => this.enterLane(l, s) };
+    }
+    return null;
+  }
+
+  private updateNpcs(dt: number): void {
+    const reachable = this.mode === 'flying';
+    const at = this.player.body.pos;
+    for (const n of this.npcs) {
+      n.think(dt, {
+        player: this.player,
+        playerReachable: reachable,
+        fire: (from, muzzle, dir) => {
+          this.shots.fire(from, muzzle, dir);
+          this.sound.shot(THREE.MathUtils.clamp(1 - muzzle.distanceTo(at) / 1500, 0, 0.6));
+        },
+      });
+      if (n.gone) continue;
+      n.regen(dt);
+      n.syncMesh();
+    }
+    this.shots.update(dt, reachable ? [this.player, ...this.npcs] : this.npcs, (ship, shot) => {
+      this.sparks.burst(shot.pos, ship.shield > 0 ? '#8fd8ff' : '#ffb36a', 4, 7, 40, 0.35);
+      if (ship === this.player) return this.damagePlayer(shot.damage);
+      ship.hit(shot.damage);
+      if (shot.from === this.player) this.sound.impact();
+      if (ship.hull <= 0) this.killed(ship as Npc);
+    });
+    this.npcs = this.npcs.filter((n) => !n.gone);
+    if (this.target && this.target.gone) this.target = null;
+    if (!this.target && reachable) {
+      this.target = this.npcs.find((n) => n instanceof Pirate && n.aware && n.body.pos.distanceTo(at) < 1500) ?? null;
+    }
+
+    // Cleared zones fill up again, but never while the player is watching.
+    for (const z of this.zones) {
+      const alive = this.npcs.some((n) => n.team === 'pirate' && n.body.pos.distanceTo(z.pos) < 5000);
+      z.wait = alive ? RESPAWN : z.wait - dt;
+      if (z.wait <= 0 && z.pos.distanceTo(at) > 6000) this.fillZone(z);
+    }
+  }
+
+  private killed(n: Npc): void {
+    this.sparks.explode(n.body.pos);
+    this.sound.boom(THREE.MathUtils.clamp(1.2 - n.body.pos.distanceTo(this.player.body.pos) / 2000, 0.1, 1));
+    if (n instanceof Pirate) {
+      this.pilot.kills++;
+      this.pilot.credits += n.bounty;
+      if (n.bounty) this.hud.say(`${n.name} destroyed. Bounty: ${n.bounty} cr.`, 'good');
+    }
+    n.remove();
+  }
+
+  // ---------------------------------------------------------------- frame
+
+  private frame(dt: number): void {
+    if (this.paused) return this.post.draw(this.mode === 'transit' ? this.tunnel.scene : this.world.scene);
+    this.time += dt;
+    const lens = this.post.lens.uniforms, seep = seepOf(this.pilot, this.world.def.id);
+    this.flash = Math.max(0, this.flash - dt * 1.6);
+    this.hurt = Math.max(0, this.hurt - dt * 1.8);
+    lens.t.value = this.time % 100;
+    lens.flash.value = this.flash;
+    lens.hurt.value = this.hurt;
+    lens.wrong.value = seep * 0.6;
+
+    if (this.mode === 'transit') return this.frameTransit(dt);
+    if (this.mode === 'title' || this.mode === 'docked') this.frameOrbit();
+    else this.frameFlight(dt);
+
+    this.sparks.update(dt);
+    this.world.update(this.time, this.camera.position);
+    this.post.draw(this.world.scene);
+  }
+
+  private frameOrbit(): void {
+    const a = this.time * 0.03 + 0.6;
+    // Look to one side of the station so it is not hidden behind the menu.
+    const side = this.mode === 'title' ? -1 : 1;
+    this.camera.position.set(Math.sin(a) * 780, 170, Math.cos(a) * 780).add(this.orbit);
+    const right = new THREE.Vector3(Math.cos(a), 0, -Math.sin(a));
+    this.camera.up.set(0, 1, 0);
+    this.camera.lookAt(this.orbit.clone().addScaledVector(right, side * 240));
+    this.camera.fov = 62;
+    this.camera.updateProjectionMatrix();
+    this.sound.ambience(0.12, 0, seepOf(this.pilot, this.world.def.id) * 0.6);
+  }
+
+  private frameTransit(dt: number): void {
+    const x = this.transit!, u = this.tunnel.mat.uniforms;
+    x.t += dt;
+    const calm = x.wrong === 'long-transit' ? THREE.MathUtils.smoothstep(x.t, 3.5, 6) * (1 - THREE.MathUtils.smoothstep(x.t, x.length - 1, x.length)) : 0;
+    u.calm.value = calm;
+    u.t.value += dt;
+    this.sound.ambience(0.5 * (1 - calm), 0.8 * (1 - calm), 0);
+    for (const at of [9, 9.5, 10, 13.2]) {
+      if (x.knocks < at && x.t >= at && calm > 0) {
+        x.knocks = at;
+        this.sound.knock();
+      }
+    }
+    this.pilot.playSeconds += dt;
+    this.post.draw(this.tunnel.scene);
+    if (x.t >= x.length) this.arrive();
+  }
+
+  private frameFlight(dt: number): void {
+    const s = this.player, b = s.body;
+    this.pilot.playSeconds += dt;
+    let boost = false;
+    let leadPoint: THREE.Vector3 | null = null;
+
+    if (this.mode === 'lane') this.rideLane(dt);
+    else if (this.mode === 'flying') {
+      const c = this.controls(dt);
+      boost = c.boost;
+      b.step(dt, c);
+      this.energy = THREE.MathUtils.clamp(this.energy + dt * (boost ? -0.24 : 0.17), 0, 1);
+      this.collide();
+    } else if ((this.deadT -= dt) <= 0) return this.respawn();
+
+    s.regen(dt);
+    s.syncMesh();
+    // Bank into turns. Looks only, the flight model does not know about it.
+    s.mesh.rotateZ(THREE.MathUtils.clamp(b.ang.y * 0.38, -0.7, 0.7));
+    this.updateCamera(dt);
+    if (this.mode === 'flying') leadPoint = this.shoot(dt);
+    this.updateNpcs(dt);
+
+    const speed = b.vel.length();
+    const fast = THREE.MathUtils.clamp(speed / LANE_SPEED, 0, 1);
+    const alive = this.mode !== 'dead';
+    this.sound.ambience(alive ? 0.25 + Math.min(0.75, speed / 280) : 0, Math.min(1, fast * 1.4), seepOf(this.pilot, this.world.def.id));
+    // updateNpcs may have just killed the player.
+    if (!alive) return;
+
+    this.use = this.mode === 'flying' ? this.findUse() : null;
+    this.hud.prompt(this.mode === 'lane' ? 'F  Leave the lane' : (this.use?.label ?? ''));
+    this.counterSlip = Math.max(0, this.counterSlip - dt);
+    const slip = this.counterSlip > 0 && this.counterSlip < 6 ? Math.floor((6 - this.counterSlip) * 3) : 0;
+
+    const markers: Marker[] = this.navs.map((n, i) => ({ name: n.name, pos: n.pos, kind: 'nav' as const, selected: i === this.nav }));
+    for (const n of this.npcs) {
+      if (!n.name || n.body.pos.distanceTo(b.pos) > 5000) continue;
+      markers.push({ name: n.name, pos: n.body.pos, kind: n.team === 'pirate' ? 'hostile' : n.team === 'civil' ? 'civil' : 'unknown', selected: n === this.target });
+    }
+    const t = this.target;
+    this.hud.draw({
+      system: this.world.def.name,
+      callsign: this.pilot.callsign,
+      jumps: this.pilot.jumps.length + slip,
+      credits: this.pilot.credits,
+      speed,
+      mode: this.mode === 'lane' ? 'Lane' : b.cruise === 'on' ? 'Cruise' : b.cruise === 'charging' ? 'Cruise charging' : b.drift ? 'Drift' : this.autopilot ? 'Autopilot' : boost ? 'Afterburner' : '',
+      throttle: b.throttle,
+      hull: s.hull / HULL_MAX,
+      shield: s.shield / s.shieldMax,
+      energy: this.energy,
+      markers,
+      target: t ? { hull: t.hull / t.hullMax, shield: t.shieldMax ? t.shield / t.shieldMax : 0 } : null,
+      leadPoint,
+      mouseFlight: this.mouseFlight && !this.autopilot,
+      aiming: !!leadPoint,
+    }, this.camera, b.pos, this.input.x, this.input.y);
+  }
+
+  private updateCamera(dt: number): void {
+    const b = this.player.body, cam = this.camera;
+    const rush = THREE.MathUtils.clamp(b.vel.length() / 420, 0, 1), lane = this.mode === 'lane' ? 1 : 0;
+    this.camQuat.slerp(b.quat, 1 - Math.exp(-5.5 * dt));
+    cam.position.set(0, 4.6, 19 + rush * 5).applyQuaternion(this.camQuat).add(b.pos);
+    cam.quaternion.copy(this.camQuat);
+    if (this.hurt > 0.05) cam.position.add(new THREE.Vector3().randomDirection().multiplyScalar(this.hurt * 0.35));
+    const fov = 62 + rush * 8 + lane * 16;
+    cam.fov += (fov - cam.fov) * (1 - Math.exp(-3 * dt));
+    cam.updateProjectionMatrix();
+    cam.updateMatrixWorld();
+  }
+}

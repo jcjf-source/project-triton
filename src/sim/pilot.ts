@@ -1,0 +1,78 @@
+import { step } from './rng';
+import { START_STATION } from './systems';
+import type { GoodId, JumpRecord, Loadout, Tier } from './types';
+
+export interface Pilot {
+  version: 1;
+  callsign: string;
+  paint: string;
+  credits: number;
+  hull: number;
+  loadout: Loadout;
+  cargo: Partial<Record<GoodId, number>>;
+  lastStation: string;
+  playSeconds: number;
+  kills: number;
+  jumps: JumpRecord[];
+  /** Hidden state. See seepage.ts. */
+  rng: number;
+  seep: Record<string, number>;
+  firstWrong: number;
+  lastWrong: number;
+  armed: string[];
+}
+
+export const HULL_MAX = 100;
+export const SHIELD_MAX: Record<Tier, number> = { 1: 60, 2: 100, 3: 150 };
+export const GUN_DAMAGE: Record<Tier, number> = { 1: 10, 2: 14, 3: 20 };
+export const HOLD_SIZE: Record<Tier, number> = { 1: 20, 2: 35, 3: 60 };
+
+/** Draw from the pilot's own random stream, so it continues correctly across saves. */
+export function roll(p: Pilot): number {
+  const r = step(p.rng);
+  p.rng = r.state;
+  return r.value;
+}
+
+export function newPilot(callsign: string, paint: string, seed: number): Pilot {
+  const p: Pilot = {
+    version: 1,
+    callsign: callsign.trim().slice(0, 16) || 'Wayward',
+    paint,
+    credits: 800,
+    hull: HULL_MAX,
+    loadout: { gun: 1, shield: 1, hold: 1 },
+    cargo: {},
+    lastStation: START_STATION,
+    playSeconds: 0,
+    kills: 0,
+    jumps: [],
+    rng: seed | 0,
+    seep: {},
+    firstWrong: 0,
+    lastWrong: 0,
+    armed: [],
+  };
+  p.firstWrong = 5 + Math.floor(roll(p) * 6);
+  return p;
+}
+
+export function recordJump(p: Pilot, from: string, to: string): JumpRecord {
+  const rec: JumpRecord = {
+    n: p.jumps.length + 1,
+    from,
+    to,
+    at: Math.round(p.playSeconds),
+    callsign: p.callsign,
+    paint: p.paint,
+    loadout: { ...p.loadout },
+    hull: Math.round(p.hull),
+    cargo: { ...p.cargo },
+  };
+  p.jumps.push(rec);
+  return rec;
+}
+
+export function cargoUsed(p: Pilot): number {
+  return Object.values(p.cargo).reduce((a, b) => a + (b ?? 0), 0);
+}
