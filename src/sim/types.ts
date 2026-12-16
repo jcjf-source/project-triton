@@ -58,6 +58,8 @@ export interface SystemDef {
   faction: string;
   /** One or two lines for maps and arrival text. */
   blurb: string;
+  /** Where the system sits on the star chart. x 0..90, y 0..56, y down. */
+  chart: [number, number];
   sun: { pos: Vec3; radius: number; color: string };
   /** A second star, for binary systems. */
   companion?: { pos: Vec3; radius: number; color: string };

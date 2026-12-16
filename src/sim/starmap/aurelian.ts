@@ -8,6 +8,7 @@ export const aurelian: SystemDef = {
   name: 'Aurelian',
   faction: 'sol-directorate',
   blurb: 'Fleet yards under a blue giant. The Directorate guards the road to Sol from here.',
+  chart: [14, 16],
   sun: { pos: [-50000, -10000, 90000], radius: 14000, color: '#9ab8ff' },
   nebula: ['#2a1d6d', '#0f4a7a'],
   ambient: '#40446a',
@@ -20,6 +21,7 @@ export const aurelian: SystemDef = {
       blurb: 'Half barracks, half customs house. Every hull bound for Sol is scanned here twice.',
       pos: [0, 0, 0],
       prices: { rations: 1.3, alloy: 1.4, coolant: 0.65, medicine: 1.2 },
+      economy: 'military',
       rumors: [
         { who: 'Sergeant', text: 'Keep your guns cold near the yards. Pirates do not come here, and the gunners are bored.' },
         { who: 'Scanner tech', text: 'Twice this month a ship scanned with two pilots. One crew aboard. We log it as sensor ghosting.' },
@@ -33,6 +35,7 @@ export const aurelian: SystemDef = {
       blurb: 'Dry docks the size of towns, each holding a warship in pieces.',
       pos: [14000, -1500, -12000],
       prices: { rations: 0.75, alloy: 1.5, coolant: 1.1, medicine: 1.25 },
+      economy: 'industrial',
       rumors: [
         { who: 'Yard boss', text: 'Navy over-orders rations every quarter. We sell the surplus. Do not tell anyone, and do not tell me you were told.' },
         { who: 'Welder', text: 'New warships carry a gate log reader on the bridge. Officially for navigation.' },

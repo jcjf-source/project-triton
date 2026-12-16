@@ -8,6 +8,7 @@ export const hearth: SystemDef = {
   name: 'Hearth',
   faction: 'hearth-coop',
   blurb: 'Gold light on a blue ocean world. Farms, fisheries, and freight going everywhere.',
+  chart: [28, 44],
   sun: { pos: [70000, 25000, -60000], radius: 8000, color: '#ffc070' },
   nebula: ['#5a3a10', '#3a1d4d'],
   ambient: '#5a5040',
@@ -20,6 +21,7 @@ export const hearth: SystemDef = {
       blurb: 'Grain silos the size of towers, a market that never closes, and the best bread in forty systems.',
       pos: [0, 0, 0],
       prices: { rations: 0.55, alloy: 1.35, coolant: 1.2, medicine: 1.3 },
+      economy: 'agri',
       rumors: [
         { who: 'Grain factor', text: 'Rations from here feed Halden, Isolde and half the navy. Cheapest food in the lanes, and still a profit at the far end.' },
         { who: 'Farmer', text: 'Combines need alloy. Bring plate from Corvane and we will trade you a hold of grain for it, near enough.' },
@@ -32,7 +34,8 @@ export const hearth: SystemDef = {
       bar: 'The Undertow',
       blurb: 'A floating harbour in high orbit over Hearth\'s seas, lifting fish and seawater by the megaton.',
       pos: [-9000, -2500, -14000],
-      prices: { rations: 0.8, alloy: 1.3, coolant: 0.75, medicine: 1.4 },
+      prices: { rations: 0.8, alloy: 1.3, coolant: 0.75, medicine: 1.4, water: 0.5 },
+      economy: 'agri',
       rumors: [
         { who: 'Lift operator', text: 'Seawater goes up, coolant comes out. It is not glamorous, but every ship in the lanes needs it.' },
         { who: 'Fisher', text: 'Pirates hide in the Chaff and pick off grain barges. Cooperative pays a bounty, if you can prove it.' },

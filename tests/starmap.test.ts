@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { FACTIONS } from '../src/sim/factions';
+import { newPilot, recordJump } from '../src/sim/pilot';
+import { jumpRoute, routeGate, visitedSystems } from '../src/sim/route';
 import { rumorsAt } from '../src/sim/rumors';
 import { SYSTEMS } from '../src/sim/systems';
 import type { Vec3 } from '../src/sim/types';
@@ -92,5 +94,37 @@ describe('system layout', () => {
     for (const sys of systems) {
       for (const z of sys.pirates) for (const st of sys.stations) expect(dist(z.pos, st.pos), sys.id).toBeGreaterThan(3500);
     }
+  });
+});
+
+describe('star chart and routes', () => {
+  it('places every system on the chart, clear of the others', () => {
+    for (const a of systems) {
+      expect(a.chart[0]).toBeGreaterThanOrEqual(4);
+      expect(a.chart[0]).toBeLessThanOrEqual(86);
+      expect(a.chart[1]).toBeGreaterThanOrEqual(3);
+      expect(a.chart[1]).toBeLessThanOrEqual(53);
+      for (const b of systems) if (a !== b) expect(Math.hypot(a.chart[0] - b.chart[0], a.chart[1] - b.chart[1]), `${a.id}/${b.id}`).toBeGreaterThan(9);
+    }
+  });
+
+  it('finds the fewest jumps, and the gate to take first', () => {
+    expect(jumpRoute('halden', 'halden')).toEqual(['halden']);
+    expect(jumpRoute('halden', 'isolde')).toEqual(['halden', 'hearth', 'isolde']);
+    expect(jumpRoute('halden', 'sol')).toHaveLength(5);
+    expect(jumpRoute('halden', 'nowhere')).toBeNull();
+    expect(routeGate('halden', 'isolde')?.to).toBe('hearth');
+    expect(routeGate('sol', 'sol')).toBeNull();
+    for (const a of systems) for (const b of systems) {
+      const path = jumpRoute(a.id, b.id)!;
+      for (let i = 1; i < path.length; i++) expect(SYSTEMS[path[i - 1]].gates.some((g) => g.to === path[i])).toBe(true);
+    }
+  });
+
+  it('remembers where the pilot has been', () => {
+    const p = newPilot('T', '#fff', 1);
+    expect([...visitedSystems(p)]).toEqual(['halden']);
+    recordJump(p, 'halden', 'verge');
+    expect([...visitedSystems(p)].sort()).toEqual(['halden', 'verge']);
   });
 });

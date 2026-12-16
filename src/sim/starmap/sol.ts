@@ -11,6 +11,7 @@ export const sol: SystemDef = {
   name: 'Sol',
   faction: 'sol-directorate',
   blurb: 'The home system. Ships arrive out at Neptune, where the gates are kept, and take the long lane in.',
+  chart: [30, 8],
   sun: { pos: [-140000, 6000, 160000], radius: 2600, color: '#fff2dc' },
   nebula: ['#0b2a55', '#123c66'],
   ambient: '#2a3448',
@@ -22,7 +23,8 @@ export const sol: SystemDef = {
       bar: 'The Long Dark',
       blurb: 'Directorate customs and a thousand cargo bays, hanging in Neptune\'s blue light. Everyone entering Sol queues here.',
       pos: [0, 0, 0],
-      prices: { rations: 1.15, alloy: 1.2, coolant: 0.6, medicine: 1.3 },
+      prices: { rations: 1.15, alloy: 1.2, coolant: 0.6, medicine: 1.3, water: 0.55 },
+      economy: 'mining',
       rumors: [
         { who: 'Customs officer', text: 'Nitrogen ice off Triton makes the best coolant there is. That is the official reason the station is here.' },
         { who: 'Pilot in the queue', text: 'Six hours to clear customs. Twelve if you came through the old gate. Nobody comes through the old gate.' },
@@ -35,7 +37,8 @@ export const sol: SystemDef = {
       bar: 'Low Earth',
       blurb: 'A city wrapped around the world it left. Old money, new hospitals, and a view people still cry at.',
       pos: [-25000, -1000, 25000],
-      prices: { rations: 1.25, alloy: 1.35, coolant: 1.3, medicine: 0.65 },
+      prices: { rations: 1.25, alloy: 1.35, coolant: 1.3, medicine: 0.65, luxuries: 0.8 },
+      economy: 'medical',
       rumors: [
         { who: 'Doctor', text: 'Earth makes the best medicine in the lanes and charges for it. Out past the gates it is worth three times as much.' },
         { who: 'Archivist', text: 'The Triton files are sealed for a hundred years. That is not unusual. Sealing the names of the crew is.' },
@@ -49,6 +52,7 @@ export const sol: SystemDef = {
       blurb: 'Mars foundries feeding the Directorate yards. Hot, loud, and proud of it.',
       pos: [-3000, 2000, 23500],
       prices: { rations: 1.35, alloy: 0.6, coolant: 1.25, medicine: 1.2 },
+      economy: 'industrial',
       rumors: [
         { who: 'Foundry hand', text: 'We cast the first gate ring here. My grandmother poured it. She said it rang for a week after, with nothing touching it.' },
         { who: 'Union rep', text: 'Alloy from Tharsis goes straight to Triton and out the gates. Haul it, and haul rations back. Mars cannot feed itself.' },
@@ -61,6 +65,7 @@ export const sol: SystemDef = {
       blurb: 'Built over the control bunker of the first gate test. A museum, a monitoring post, and a very quiet bar.',
       pos: [1500, 2600, -9800],
       prices: { rations: 1.4, alloy: 0.75, coolant: 1.1, medicine: 1.35 },
+      economy: 'tourism',
       rumors: [
         { who: 'Curator', text: 'The scrap we sell is from the original rig. Totally inert. Please do not keep it under your pillow.' },
         { who: 'Monitor tech', text: 'The old gate still draws power. A little more every year. Nobody connected it to anything.' },

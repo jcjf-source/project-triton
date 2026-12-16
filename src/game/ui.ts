@@ -25,7 +25,7 @@ const CONTROLS: [string, string][] = [
   ['W / S', 'Throttle up / down'], ['A / D', 'Strafe'], ['Q / E', 'Roll'],
   ['Shift', 'Afterburner'], ['C', 'Cruise engines'], ['Z', 'Drift: turn without changing course'],
   ['F', 'Dock, enter a lane, or use a gate'], ['N', 'Next destination'], ['G', 'Autopilot to destination'],
-  ['T', 'Next target'], ['V', 'Scanner: pulse for signals, or scan what is close'], ['Space', 'Mouse steering on / off'], ['M', 'Mute'], ['P or Esc', 'Pause'],
+  ['T', 'Next target'], ['J', 'Star chart and route plotting'], ['V', 'Scanner: pulse for signals, or scan what is close'], ['Space', 'Mouse steering on / off'], ['M', 'Mute'], ['P or Esc', 'Pause'],
 ];
 
 /** What the story wants to show while docked. */
@@ -92,6 +92,14 @@ export class Ui {
     ));
   }
 
+  starchart(chart: HTMLElement, onClose: () => void): void {
+    this.show(h('section', { className: 'starchart' },
+      h('h2', {}, 'Star chart'),
+      chart,
+      h('div', { className: 'row' }, h('button', { className: 'main', onclick: onClose }, 'Back to flight')),
+      h('p', { className: 'note' }, 'Plot a route and the gate to take is marked on your nav list. J or Esc closes the chart.')));
+  }
+
   pause(onResume: () => void, onTitle: () => void): void {
     this.show(h('section', { className: 'pause' },
       h('h2', {}, 'Paused'),
@@ -125,11 +133,11 @@ export class Ui {
         stat('Guns', `${hd.guns.length}, ${Math.round(dps(hd, GUN_DAMAGE[p.loadout.gun]))} dps`)));
   }
 
-  station(st: StationDef, p: Pilot, rumors: Rumor[], hooks: { changed: () => void; launch: () => void; click: () => void }, story?: StationStory): void {
-    let tab: 'bar' | 'trade' | 'jobs' | 'carto' | 'ship' | 'dealer' | 'journal' = 'bar';
+  station(st: StationDef, p: Pilot, rumors: Rumor[], hooks: { changed: () => void; launch: () => void; click: () => void; chart?: () => HTMLElement }, story?: StationStory): void {
+    let tab: 'bar' | 'trade' | 'jobs' | 'carto' | 'ship' | 'dealer' | 'journal' | 'map' = 'bar';
     const body = h('div', { className: 'body' });
     const status = h('p', { className: 'status' });
-    const names = { bar: st.bar, trade: 'Market', jobs: 'Jobs', carto: 'Cartographer', ship: 'Shipyard', dealer: 'Ship dealer', journal: 'Journal' };
+    const names = { bar: st.bar, trade: 'Market', jobs: 'Jobs', carto: 'Cartographer', ship: 'Shipyard', dealer: 'Ship dealer', journal: 'Journal', map: 'Star chart' };
     const tabs = (Object.keys(names) as (keyof typeof names)[]).map((id) => {
       const b = h('button', { onclick: () => { tab = id; hooks.click(); render(); } }, names[id]);
       b.dataset.tab = id;
@@ -160,6 +168,8 @@ export class Ui {
           h('p', {}, story?.objective || 'There is nothing left to learn. Keep flying, if you can stand to.'),
           h('h3', {}, 'What you know'),
           story?.journal.length ? h('ol', {}, ...story.journal.map((j) => h('li', {}, j))) : h('p', { className: 'note' }, 'Nothing yet. The gates are just gates.')));
+      } else if (tab === 'map') {
+        body.replaceChildren(hooks.chart?.() ?? h('p', { className: 'note' }, 'No chart available.'));
       } else if (tab === 'trade') {
         body.replaceChildren(...marketTab(st, p, act));
       } else if (tab === 'jobs') {

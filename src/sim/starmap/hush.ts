@@ -11,6 +11,7 @@ export const hush: SystemDef = {
   name: 'Hush',
   faction: 'unclaimed',
   blurb: 'A dying star and a black sky. Sol\'s oldest gate opens here, and one station keeps a light on.',
+  chart: [52, 5],
   sun: { pos: [-30000, -60000, -100000], radius: 3000, color: '#a03a28' },
   nebula: ['#0a0a12', '#14101c'],
   ambient: '#20202a',
@@ -23,6 +24,7 @@ export const hush: SystemDef = {
       blurb: 'A beacon station, staffed by people who arrived and did not leave. They keep the lamps lit for whoever comes through next.',
       pos: [0, 0, 0],
       prices: { rations: 1.5, alloy: 0.6, coolant: 1.3, medicine: 1.45 },
+      economy: 'frontier',
       rumors: [
         { who: 'Keeper', text: 'Salvage is all we have to sell. There is a great deal of it. Most of it is newer than it should be.' },
         { who: 'Woman in a Directorate flight suit', text: 'What year is it? No, do not tell me. I just like to hear people say it.' },

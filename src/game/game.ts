@@ -6,6 +6,7 @@ import {
   arrivalWhisper, currentMission, currentObjective, fill, journal, objectiveSpot, objectiveStation, objectiveText,
   storyChoose, storyEvent, storyOf, type Note,
 } from '../sim/campaign';
+import { routeGate, visitedSystems } from '../sim/route';
 import { rumorsAt, type Rumor } from '../sim/rumors';
 import { loadPilot, savePilot } from '../sim/save';
 import { afterJump, crowdLine, crowdSize, dread, echoGap, echoLine, hailLine, pastSelf, seepOf, skewLine, strayCargo, takeArmed, wrongClearance, wrongRumor, type Wrong } from '../sim/seepage';
@@ -20,6 +21,7 @@ import { Hud, type Marker } from './hud';
 import { Input } from './input';
 import { Post, Tunnel } from './post';
 import { dispose } from './ships';
+import { starChart, type ChartOptions } from './starchart-ui';
 import { Ui } from './ui';
 import { v3, World, type Lane } from './world';
 
@@ -59,6 +61,10 @@ export class Game {
 
   private navs: Nav[] = [];
   private baseNavs: Nav[] = [];
+  /** Gate entries on the nav list, so the one on a plotted route can be flagged. */
+  private gateNavs = new Map<Nav, GateDef>();
+  /** Where the plotted route ends. Not saved. */
+  private plotted: string | null = null;
   private career: CareerControl;
   private nav = 0;
   private target: Npc | null = null;
@@ -172,11 +178,12 @@ export class Game {
   private key(k: string): void {
     if (k === 'KeyM') this.hud.say(this.sound.toggleMute() ? 'Sound off' : 'Sound on');
     if (this.paused) {
-      if (k === 'KeyP' || k === 'Escape' || k === 'KeyH') this.resume();
+      if (k === 'KeyP' || k === 'Escape' || k === 'KeyH' || k === 'KeyJ') this.resume();
       return;
     }
     if (this.mode !== 'flying' && this.mode !== 'lane') return;
     if (k === 'KeyP' || k === 'Escape' || k === 'KeyH') return this.pause();
+    if (k === 'KeyJ') return this.openChart();
     if (k === 'KeyN') {
       this.nav = (this.nav + 1) % this.navs.length;
       this.sound.click();
@@ -234,9 +241,10 @@ export class Game {
       const side = new THREE.Vector3(0, -220, 0);
       this.addNpc(new Hauler(l.from.clone().add(side), l.to.clone().add(side), Math.random() * 0.3));
     }
+    this.gateNavs = new Map(def.gates.map((g) => [{ name: g.name, pos: v3(g.pos) }, g]));
     this.baseNavs = [
       ...def.stations.map((o) => ({ name: o.name, pos: v3(o.pos) })),
-      ...def.gates.map((o) => ({ name: o.name, pos: v3(o.pos) })),
+      ...this.gateNavs.keys(),
       ...this.world.lanes.flatMap((l) => [
         { name: `${l.def.name}, near end`, pos: l.from },
         { name: `${l.def.name}, far end`, pos: l.to },
@@ -248,6 +256,48 @@ export class Game {
     this.storyNav = null;
     this.storyKey = '';
     this.syncStory();
+    this.markRoute();
+  }
+
+  /** Flags the gate that leads along the plotted route, and drops the route once you get there. */
+  private markRoute(): Nav | null {
+    const here = this.world.def.id;
+    if (this.plotted === here) {
+      this.hud.say(`Route complete: ${SYSTEMS[here].name}.`, 'good');
+      this.plotted = null;
+    }
+    const next = this.plotted ? routeGate(here, this.plotted) : null;
+    let flagged: Nav | null = null;
+    for (const [nav, g] of this.gateNavs) {
+      nav.name = g === next ? `\u25B8 ${g.name}, route to ${SYSTEMS[this.plotted!].name}` : g.name;
+      if (g === next) flagged = nav;
+    }
+    return flagged;
+  }
+
+  private chartOptions(): ChartOptions {
+    const p = this.pilot;
+    return {
+      here: this.world.def.id,
+      visited: visitedSystems(p),
+      plotted: this.plotted,
+      marked: objectiveSpot(p)?.system ?? findStation(objectiveStation(p) ?? '')?.system.id ?? null,
+      click: () => this.sound.click(),
+      onPlot: (to) => {
+        this.plotted = to;
+        const nav = this.markRoute();
+        if (nav && this.mode !== 'docked') this.nav = this.navs.indexOf(nav);
+      },
+    };
+  }
+
+  private openChart(): void {
+    if (this.paused) return;
+    this.paused = true;
+    this.input.release();
+    this.canvas.classList.remove('flying');
+    this.sound.ambience(0, 0, 0);
+    this.ui.starchart(starChart(this.chartOptions()), () => this.resume());
   }
 
   /** Mission targets and scanner signals come and go; keep the selected destination if it is still there. */
@@ -324,7 +374,7 @@ export class Game {
   private openStation(st: StationDef, rumors: Rumor[], scenes: { title: string; lines: { who: string; text: string }[] }[]): void {
     const p = this.pilot, o = currentObjective(p), m = currentMission(p);
     const choices = o?.kind === 'choose' && objectiveStation(p) === st.id ? o.options.map((c) => ({ id: c.id, label: c.label })) : [];
-    this.ui.station(st, p, rumors, { changed: () => this.save(), click: () => this.sound.click(), launch: () => this.launch(st) }, {
+    this.ui.station(st, p, rumors, { changed: () => this.save(), click: () => this.sound.click(), launch: () => this.launch(st), chart: () => starChart(this.chartOptions()) }, {
       scenes,
       choices,
       choose: (id) => {
@@ -408,6 +458,8 @@ export class Game {
     this.hud.say(`${this.world.def.name} system, ${FACTIONS[this.world.def.faction]?.name ?? 'unclaimed'} space. Jump ${this.pilot.jumps.length} logged.`);
     const mouth = this.world.lanes.flatMap((l) => [l.from, l.to]).sort((m, n) => m.distanceTo(at) - n.distanceTo(at))[0];
     this.nav = this.navs.findIndex((n) => n.pos === mouth);
+    const next = this.plotted ? routeGate(this.world.def.id, this.plotted) : null;
+    if (next) this.hud.say(`Route to ${SYSTEMS[this.plotted!].name}: take the ${next.name}.`);
     const whisper = arrivalWhisper(this.pilot);
     if (whisper) this.hud.say(whisper, 'warn');
     this.tell(this.storyAfterJump);

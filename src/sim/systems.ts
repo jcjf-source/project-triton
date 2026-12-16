@@ -1,4 +1,5 @@
 import { LOOKS } from './look';
+import { PLANET_STYLES } from './planets';
 import { aurelian } from './starmap/aurelian';
 import { brackwater } from './starmap/brackwater';
 import { corvane } from './starmap/corvane';
@@ -19,9 +20,11 @@ export const SYSTEMS: Record<string, SystemDef> = {
     name: 'Halden',
     faction: 'halden-compact',
     blurb: 'A warm, busy freight hub. Rations out, alloy in, and gates to three neighbours.',
+    chart: [42, 34],
     sun: { pos: [-60000, 14000, -90000], radius: 7000, color: '#ffd9a0' },
     nebula: ['#123a52', '#7a3f1d'],
     ambient: '#42566b',
+    look: LOOKS.sol,
     stations: [
       {
         id: 'low-harbor',
@@ -30,6 +33,7 @@ export const SYSTEMS: Record<string, SystemDef> = {
         blurb: 'Freight docks, warm light, and coffee that has been on since the last shift change.',
         pos: [0, 0, 0],
         prices: { rations: 0.7, alloy: 1.25, coolant: 1.1, medicine: 1.0 },
+        economy: 'agri',
       },
       {
         id: 'cutters-yard',
@@ -38,6 +42,7 @@ export const SYSTEMS: Record<string, SystemDef> = {
         blurb: 'A refinery bolted to the rocks it is eating. Everything hums.',
         pos: [-13000, 600, -13000],
         prices: { rations: 1.3, alloy: 0.65, coolant: 1.2, medicine: 1.25 },
+        economy: 'refinery',
       },
     ],
     lanes: [
@@ -52,8 +57,8 @@ export const SYSTEMS: Record<string, SystemDef> = {
       { id: 'halden-corvane', name: 'Corvane Gate', pos: [-21900, -1300, 15300], to: 'corvane', toGate: 'corvane-halden' },
     ],
     planets: [
-      { name: 'Halden Prime', pos: [12500, -5500, -17000], radius: 5200, low: '#1d4257', high: '#b79a6c', air: '#7fc4e8', seed: 11 },
-      { name: 'Tam', pos: [-30000, 2500, -24000], radius: 1500, low: '#4b4642', high: '#8c8378', air: '#6d7c88', seed: 5 },
+      { name: 'Halden Prime', pos: [12500, -5500, -17000], radius: 5200, seed: 11, ...PLANET_STYLES.garden, low: '#1d4257', high: '#b79a6c', air: '#7fc4e8' },
+      { name: 'Tam', pos: [-30000, 2500, -24000], radius: 1500, seed: 5, ...PLANET_STYLES.moon },
     ],
     fields: [{ name: "Cutter's Field", pos: [-14500, 200, -15500], radius: 3800, count: 420 }],
     pirates: [
@@ -66,6 +71,7 @@ export const SYSTEMS: Record<string, SystemDef> = {
     name: 'Verge',
     faction: 'verge-free',
     blurb: 'The edge of the old map. A relay, a hospital that stopped moving, and gates nobody charts.',
+    chart: [60, 22],
     sun: { pos: [80000, -9000, -70000], radius: 4200, color: '#b9ccff' },
     nebula: ['#2a1d4d', '#0f4a4a'],
     ambient: '#4a4866',
@@ -78,6 +84,7 @@ export const SYSTEMS: Record<string, SystemDef> = {
         blurb: 'The last light on the map. People here look at the door before they look at you.',
         pos: [0, 0, 0],
         prices: { rations: 1.45, alloy: 1.35, coolant: 0.65, medicine: 1.35 },
+        economy: 'research',
       },
       {
         id: 'saint-brannoc',
@@ -86,6 +93,7 @@ export const SYSTEMS: Record<string, SystemDef> = {
         blurb: 'A hospital ship that stopped moving years ago and never said why.',
         pos: [15500, -900, -9500],
         prices: { rations: 1.2, alloy: 1.15, coolant: 1.35, medicine: 0.6 },
+        economy: 'medical',
       },
     ],
     lanes: [
@@ -100,7 +108,7 @@ export const SYSTEMS: Record<string, SystemDef> = {
       { id: 'verge-glasswing', name: 'Glasswing Gate', pos: [17400, -1650, 21800], to: 'glasswing', toGate: 'glasswing-verge' },
     ],
     planets: [
-      { name: 'Verge', pos: [6000, -11000, -24000], radius: 7000, low: '#241d38', high: '#6f7fa6', air: '#8e86e0', seed: 23 },
+      { name: 'Verge', pos: [6000, -11000, -24000], radius: 7000, seed: 23, kind: 'gas', low: '#241d38', high: '#6f7fa6', air: '#8e86e0', bands: 0.7, storm: 0.5, tilt: 0.2 },
     ],
     fields: [{ name: 'The Litter', pos: [3800, 900, -12500], radius: 3200, count: 320 }],
     pirates: [

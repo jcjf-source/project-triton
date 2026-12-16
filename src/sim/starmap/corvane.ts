@@ -8,6 +8,7 @@ export const corvane: SystemDef = {
   name: 'Corvane',
   faction: 'corvane-guild',
   blurb: 'A red dwarf, a scorched world and more rock than anyone can cut. The Guild owns all of it.',
+  chart: [50, 48],
   sun: { pos: [50000, 20000, 70000], radius: 9000, color: '#ff7a4a' },
   nebula: ['#5a1a10', '#7a3f1d'],
   ambient: '#5a3a30',
@@ -19,7 +20,8 @@ export const corvane: SystemDef = {
       bar: 'The Assay Office',
       blurb: 'Guild hall, ore exchange and infirmary in one hollowed-out rock. Red light comes in through every port.',
       pos: [0, 0, 0],
-      prices: { rations: 1.25, alloy: 0.6, coolant: 1.4, medicine: 1.3 },
+      prices: { rations: 1.25, coolant: 1.4, medicine: 1.3 },
+      economy: 'mining',
       rumors: [
         { who: 'Guild clerk', text: 'Alloy is cheap because we are drowning in it. Coolant is dear because the sun never lets up.' },
         { who: 'Old cutter', text: 'Found a rock in the Grind last year that was warm inside. Not hot. Warm, like a hand.' },
@@ -33,6 +35,7 @@ export const corvane: SystemDef = {
       blurb: 'A smelter wedged into the thickest part of the Grind. The rocks around it glow at night.',
       pos: [-9500, 300, -9000],
       prices: { rations: 1.45, alloy: 0.55, coolant: 1.3, medicine: 1.35 },
+      economy: 'refinery',
       rumors: [
         { who: 'Smelter', text: 'Brackwater runners come through the far gate for cheap plate. They pay in cash and they do not haggle. Worrying, that.' },
         { who: 'Shift boss', text: 'Do not fly the Grind in cruise. Rocks do not move for anyone.' },
