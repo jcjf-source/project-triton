@@ -80,11 +80,11 @@ function bakeSkyNow(renderer: THREE.WebGLRenderer, look: SystemLook, sunDir: THR
       float cloudAt(vec3 q, float bandW){
         vec3 r = q + vec3(fbm(q*.9, 4), fbm(q*.9 + 5.2, 4), fbm(q*.9 + 9.7, 4))*1.2;
         // Large soft bodies of gas, with finer structure only inside them.
-        float body = smoothstep(-.15, .55, fbm(r*.7, 5));
+        float body = smoothstep(-.4, .6, fbm(r*.7, 5));
         float f;
         if (style == 0) f = body*(.3 + 1.1*pow(ridged(r*1.1, 6), 3.));                                     // wisps
         else if (style == 1) f = body*(.45 + .55*smoothstep(-.3, .6, fbm(r*2.2, 6)));                     // clouds
-        else if (style == 2) { vec3 s = r - bandN*dot(r, bandN)*.75; f = body*(.25 + pow(ridged(s*.8, 6), 2.)); } // veil
+        else if (style == 2) { vec3 s = r - bandN*dot(r, bandN)*.75; f = body*(.3 + .8*smoothstep(-.25, .75, fbm(s*1.1, 6))*(.6 + .4*ridged(s*.6, 4))); } // veil
         else f = body*body*.5;                                                                             // sparse
         return f*(.3 + bandW*.9);
       }
