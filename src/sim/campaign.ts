@@ -85,6 +85,11 @@ export interface StoryState {
   journal: string[];
   /** Kinds of gate anomaly you have seen at least once. Missing in older saves. */
   seen?: Wrong[];
+  /**
+   * Id of the current mission, so a save still points at the right chapter after
+   * missions are added or reordered. Missing until the first mission is finished.
+   */
+  missionId?: string;
 }
 
 export type Note =
@@ -169,7 +174,7 @@ export const CAMPAIGN: Mission[] = [
     id: 'yard-rations',
     act: 1,
     title: 'Rations for the Yard',
-    reward: 300,
+    reward: 400,
     objectives: [
       {
         kind: 'dock', station: 'low-harbor', hint: 'Talk to Marta Quell at Low Harbor.',
@@ -191,7 +196,7 @@ export const CAMPAIGN: Mission[] = [
     id: 'inner-ring',
     act: 1,
     title: 'The Inner Ring',
-    reward: 650,
+    reward: 800,
     secret: 'Concourse Transit replaces the inner ring of the Verge Gate every few weeks. Nothing is supposed to touch the inner ring.',
     objectives: [
       {
@@ -208,7 +213,7 @@ export const CAMPAIGN: Mission[] = [
     id: 'more-hails',
     act: 1,
     title: 'More Hails Than Ships',
-    reward: 500,
+    reward: 700,
     secret: 'Farrow Relay logs more hails than ships. Some of the extra hails use the callsigns of pilots who are already docked.',
     objectives: [
       {
@@ -236,7 +241,7 @@ export const CAMPAIGN: Mission[] = [
     id: 'logbook',
     act: 2,
     title: 'Something in the Gap',
-    reward: 700,
+    reward: 900,
     secret: 'The gates show you things. Ships that are you. Voices that count your jumps. Ines thinks the ring is keeping something.',
     objectives: [
       {
@@ -257,7 +262,7 @@ export const CAMPAIGN: Mission[] = [
     id: 'frequent-traveller',
     act: 2,
     title: 'Frequent Traveller',
-    reward: 900,
+    reward: 1200,
     secret: 'Saint Brannoc only admits frequent gate travellers. Ward six holds pilots who arrived twice.',
     objectives: [
       {
@@ -283,7 +288,7 @@ export const CAMPAIGN: Mission[] = [
     id: 'ward-six',
     act: 2,
     title: 'Ward Six',
-    reward: 1200,
+    reward: 1800,
     secret: "The thing that left ward six flew your ship, in an old paint you'd forgotten, and its flight recorder matched yours up to a jump you made weeks ago.",
     objectives: [
       {
@@ -306,7 +311,7 @@ export const CAMPAIGN: Mission[] = [
     id: 'parallax',
     act: 2,
     title: 'Weighing Ghosts',
-    reward: 1100,
+    reward: 1800,
     secret: 'Every ship comes out of a gate a fraction of a gram lighter than it went in. The Glasswing Institute has been weighing what stays behind.',
     objectives: [
       {
@@ -342,7 +347,7 @@ export const CAMPAIGN: Mission[] = [
     id: 'ada-wren',
     act: 3,
     title: 'Eleven Years',
-    reward: 800,
+    reward: 1500,
     secret: 'Gates do not move you. They read you, end you, and build you again on the far side. The record of every jump is kept, forever.',
     objectives: [
       {
@@ -361,7 +366,7 @@ export const CAMPAIGN: Mission[] = [
     id: 'company-business',
     act: 3,
     title: 'Company Business',
-    reward: 2000,
+    reward: 2500,
     secret: "Concourse Transit, the Isolde Combine's gate franchise, knows. It has always known. Its auditors are sent after pilots who start counting.",
     objectives: [
       {
@@ -407,7 +412,7 @@ export const CAMPAIGN: Mission[] = [
     id: 'plaque',
     act: 3,
     title: 'The Plaque',
-    reward: 1500,
+    reward: 2000,
     secret: 'Project Triton never shut down. The first test gate, out past Neptune, is still running. Every gate in the network routes through it.',
     objectives: [
       {
@@ -426,7 +431,7 @@ export const CAMPAIGN: Mission[] = [
     id: 'concord',
     act: 3,
     title: 'The Floor With No Button',
-    reward: 1800,
+    reward: 3000,
     secret: 'The Combine bills for storage. Every jump anyone has ever made is a line item in the gate records department of Concord Spire.',
     objectives: [
       {
@@ -462,7 +467,7 @@ export const CAMPAIGN: Mission[] = [
     id: 'buoy',
     act: 4,
     title: 'Day One',
-    reward: 1200,
+    reward: 2500,
     secret: 'Forty crew went through the first gate 4,113 times in one day, and forty-one came back. Their voices are still on the carrier signal, counting.',
     objectives: [
       {
@@ -488,7 +493,7 @@ export const CAMPAIGN: Mission[] = [
     id: 'memorial',
     act: 4,
     title: 'Halvorsen Memorial',
-    reward: 1500,
+    reward: 2500,
     secret: 'Oren Hask is still alive at the old test site. He has been counting every jump anyone has ever made.',
     objectives: [
       {
@@ -513,7 +518,7 @@ export const CAMPAIGN: Mission[] = [
     id: 'first-gate',
     act: 4,
     title: 'The First Gate',
-    reward: 2500,
+    reward: 5000,
     secret: "The pilot who left Low Harbor on your first day never arrived anywhere. Everyone who flies is somebody's copy.",
     objectives: [
       {
@@ -601,7 +606,7 @@ export const CAMPAIGN: Mission[] = [
     id: 'coda-close',
     act: 6,
     title: 'Eleven Years of Stories',
-    reward: 1000,
+    reward: 3000,
     requires: 'ending-close',
     secret: 'The hail log at Farrow matches the ship count. Ada Wren still counts her fingers every morning, but she says it out of habit now.',
     objectives: [
@@ -628,7 +633,7 @@ export const CAMPAIGN: Mission[] = [
     id: 'coda-open',
     act: 6,
     title: 'Homecoming',
-    reward: 1000,
+    reward: 3000,
     requires: 'ending-open',
     secret: 'The copies are home. Saint Brannoc has stopped asking which one is real. So has everyone else, mostly.',
     objectives: [
@@ -654,7 +659,7 @@ export const CAMPAIGN: Mission[] = [
     id: 'coda-stay',
     act: 6,
     title: 'The Count',
-    reward: 1000,
+    reward: 3000,
     requires: 'ending-stay',
     secret: 'You fly. Somewhere past Neptune, you also sit and count. Neither of you minds, most days.',
     objectives: [
@@ -681,7 +686,16 @@ export const CAMPAIGN: Mission[] = [
 
 export function storyOf(p: Pilot): StoryState {
   p.story ??= { mission: 0, step: 0, stepJumps: p.jumps.length, kills: 0, flags: [], journal: [] };
-  return p.story;
+  const s = p.story;
+  // A save from a build with a different mission list: find our chapter again by name.
+  if (s.missionId === 'done') s.mission = CAMPAIGN.length;
+  else if (s.missionId && CAMPAIGN[s.mission]?.id !== s.missionId) {
+    const i = CAMPAIGN.findIndex((m) => m.id === s.missionId);
+    if (i >= 0) s.mission = i;
+  }
+  const m = CAMPAIGN[s.mission];
+  if (m && s.step >= m.objectives.length) s.step = m.objectives.length - 1;
+  return s;
 }
 
 export function currentMission(p: Pilot): Mission | null {
@@ -695,6 +709,13 @@ export function currentObjective(p: Pilot): Objective | null {
 
 export function storyDone(p: Pilot): boolean {
   return storyOf(p).mission >= CAMPAIGN.length;
+}
+
+/** One line for the title screen: where a saved pilot is in the story. */
+export function storyPlace(p: Pilot): string {
+  const m = currentMission(p);
+  if (!m) return 'The story is over. The gates are still there.';
+  return `${m.act > 5 ? 'Epilogue' : `Act ${m.act}`}, ${ACTS[m.act]}: ${m.title}`;
 }
 
 /** Fills in {callsign} and {jumps}. */
@@ -861,6 +882,7 @@ function advance(p: Pilot, notes: Note[]): void {
   // Skip chapters that belong to an ending you didn't choose.
   while (CAMPAIGN[s.mission]?.requires && !s.flags.includes(CAMPAIGN[s.mission].requires!)) s.mission++;
   const next = CAMPAIGN[s.mission];
+  s.missionId = next?.id ?? 'done';
   if (next && next.act !== m.act) notes.push({ kind: 'act', act: next.act, name: ACTS[next.act] });
   if (next) notes.push({ kind: 'comm', text: `New story mission: ${next.title}. ${objectiveText(p)}` });
 }
