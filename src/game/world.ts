@@ -90,6 +90,7 @@ function buildStation(def: StationDef): THREE.Group {
   g.position.copy(v3(def.pos));
   const lit = hullMaterial({ color: '#b8c0c8', seed: 1 + (seed & 1), emissive: '#ffffff', emissiveMap: windowTexture(seed), emissiveIntensity: 1.6 });
   const plain = hullMaterial({ color: '#8a939c', seed: 3, bare: true });
+  const solar = new THREE.MeshPhysicalMaterial({ color: '#13213d', metalness: 0.5, roughness: 0.25, clearcoat: 1, clearcoatRoughness: 0.1 });
   const add = (geo: THREE.BufferGeometry, m: THREE.Material, x = 0, y = 0, z = 0, parent: THREE.Object3D = g) => {
     const o = new THREE.Mesh(fitUV(geo), m);
     o.castShadow = o.receiveShadow = true;
@@ -97,23 +98,97 @@ function buildStation(def: StationDef): THREE.Group {
     parent.add(o);
     return o;
   };
-  add(new THREE.CylinderGeometry(45, 45, 260, 40), lit);
-  add(new THREE.CylinderGeometry(70, 30, 50, 40), plain, 0, 150);
-  add(new THREE.CylinderGeometry(22, 60, 70, 40), plain, 0, -160);
   const spin = new THREE.Group();
   g.add(spin);
-  const R = 160 + rnd() * 50;
-  const arms = 3 + Math.floor(rnd() * 3);
-  add(new THREE.TorusGeometry(R, 17, 16, 128), lit, 0, 0, 0, spin).rotation.x = Math.PI / 2;
-  for (let i = 0; i < arms; i++) {
-    const a = (i / arms) * Math.PI * 2;
-    add(new THREE.BoxGeometry(R, 9, 13), plain, Math.cos(a) * R * 0.5, 0, Math.sin(a) * R * 0.5, spin).rotation.y = -a;
+  const spinners: [THREE.Object3D, number][] = [[spin, 0.05]];
+  const styles = ['ring', 'spindle', 'refinery', 'habitat'] as const;
+  // Stations with no style get one of four generic shapes; an explicit 'ring' stays a ring.
+  const style = def.style === 'ring' ? 'ring' : styles[Math.abs(seed >> 3) % styles.length];
+  const lights: [number, number, number, string][] = [];
+
+  if (style === 'ring') {
+    add(new THREE.CylinderGeometry(45, 45, 260, 40), lit);
+    add(new THREE.CylinderGeometry(70, 30, 50, 40), plain, 0, 150);
+    add(new THREE.CylinderGeometry(22, 60, 70, 40), plain, 0, -160);
+    const R = 160 + rnd() * 50;
+    const arms = 3 + Math.floor(rnd() * 3);
+    add(new THREE.TorusGeometry(R, 17, 16, 128), lit, 0, 0, 0, spin).rotation.x = Math.PI / 2;
+    for (let i = 0; i < arms; i++) {
+      const a = (i / arms) * Math.PI * 2;
+      add(new THREE.BoxGeometry(R, 9, 13), plain, Math.cos(a) * R * 0.5, 0, Math.sin(a) * R * 0.5, spin).rotation.y = -a;
+    }
+    for (let i = 0; i < 7; i++) {
+      const a = rnd() * Math.PI * 2;
+      const y = -100 + rnd() * 200;
+      const size = new THREE.BoxGeometry(30 + rnd() * 45, 14 + rnd() * 26, 24 + rnd() * 24);
+      add(size, rnd() < 0.5 ? lit : plain, Math.cos(a) * 58, y, Math.sin(a) * 58).rotation.y = -a;
+    }
+  } else if (style === 'spindle') {
+    // A long spine with stacked modules, two counter-rotating rings and solar wings.
+    add(new THREE.CylinderGeometry(16, 16, 520, 16), plain);
+    for (let y = -200; y <= 200; y += 50) {
+      const r = 34 + rnd() * 22;
+      add(new THREE.CylinderGeometry(r, r, 34, 24), rnd() < 0.6 ? lit : plain, 0, y);
+    }
+    const spin2 = new THREE.Group();
+    g.add(spin2);
+    spinners.push([spin2, -0.08]);
+    for (const [grp, y, R] of [[spin, 120, 130], [spin2, -120, 110]] as [THREE.Group, number, number][]) {
+      add(new THREE.TorusGeometry(R, 12, 12, 96), lit, 0, y, 0, grp).rotation.x = Math.PI / 2;
+      for (let i = 0; i < 4; i++) {
+        const a = (i / 4) * Math.PI * 2 + y;
+        add(new THREE.BoxGeometry(R, 6, 8), plain, Math.cos(a) * R * 0.5, y, Math.sin(a) * R * 0.5, grp).rotation.y = -a;
+      }
+    }
+    for (const side of [-1, 1]) {
+      add(new THREE.BoxGeometry(260, 3, 10), plain, side * 150, 30, 0);
+      for (let i = 0; i < 4; i++) add(new THREE.BoxGeometry(56, 1.5, 90), solar, side * (60 + i * 62), 30, 0);
+    }
+    lights.push([0, 270, 0, '#ff5a4a'], [0, -270, 0, '#ff5a4a']);
+  } else if (style === 'refinery') {
+    // Industrial: tanks, a lattice of girders, hot work lights and a flare stack.
+    add(new THREE.CylinderGeometry(60, 60, 140, 32), lit);
+    add(new THREE.BoxGeometry(300, 18, 18), plain);
+    add(new THREE.BoxGeometry(18, 18, 300), plain);
+    for (let i = 0; i < 6; i++) {
+      const a = (i / 6) * Math.PI * 2 + rnd() * 0.3;
+      const d = 110 + rnd() * 50;
+      const r = 26 + rnd() * 18;
+      add(new THREE.SphereGeometry(r, 24, 16), plain, Math.cos(a) * d, -10 + rnd() * 40, Math.sin(a) * d);
+      add(new THREE.CylinderGeometry(3, 3, d, 6), plain, Math.cos(a) * d * 0.5, 0, Math.sin(a) * d * 0.5).rotation.set(Math.PI / 2, 0, -a + Math.PI / 2);
+    }
+    for (let i = 0; i < 10; i++) {
+      const x = -140 + rnd() * 280, z = -140 + rnd() * 280;
+      add(new THREE.BoxGeometry(4, 60 + rnd() * 80, 4), plain, x, -60, z);
+      lights.push([x, -10 + rnd() * 30, z, '#ffb060']);
+    }
+    add(new THREE.CylinderGeometry(6, 10, 160, 10), plain, 0, 150);
+    const flare = glow('#ff8a3a', 90, 2.2);
+    flare.position.y = 240;
+    g.add(flare);
+    spinners.push([flare, 0]);
+    g.userData.flare = flare;
+    add(new THREE.TorusGeometry(150, 8, 8, 64), lit, 0, -20, 0, spin).rotation.x = Math.PI / 2;
+    spinners[0][1] = 0.02;
+  } else {
+    // Habitat: a big lit sphere with window bands, docking arms and a ring of pods.
+    add(new THREE.SphereGeometry(110, 48, 32), lit);
+    add(new THREE.CylinderGeometry(20, 20, 320, 20), plain);
+    for (let i = 0; i < 4; i++) {
+      const a = (i / 4) * Math.PI * 2;
+      add(new THREE.BoxGeometry(120, 14, 14), plain, Math.cos(a) * 150, 0, Math.sin(a) * 150).rotation.y = -a;
+      add(new THREE.CylinderGeometry(18, 18, 40, 16), lit, Math.cos(a) * 215, 0, Math.sin(a) * 215).rotation.set(Math.PI / 2, 0, -a);
+    }
+    for (let i = 0; i < 12; i++) {
+      const a = (i / 12) * Math.PI * 2;
+      add(new THREE.SphereGeometry(14, 12, 8), lit, Math.cos(a) * 175, 60, Math.sin(a) * 175, spin);
+    }
+    add(new THREE.TorusGeometry(175, 3, 6, 64), plain, 0, 60, 0, spin).rotation.x = Math.PI / 2;
   }
-  for (let i = 0; i < 7; i++) {
-    const a = rnd() * Math.PI * 2;
-    const y = -100 + rnd() * 200;
-    const size = new THREE.BoxGeometry(30 + rnd() * 45, 14 + rnd() * 26, 24 + rnd() * 24);
-    add(size, rnd() < 0.5 ? lit : plain, Math.cos(a) * 58, y, Math.sin(a) * 58).rotation.y = -a;
+  for (const [x, y, z, c] of lights) {
+    const s = glow(c, 26, 2);
+    s.position.set(x, y, z);
+    g.add(s);
   }
   add(new THREE.CylinderGeometry(1.5, 1.5, 130, 5), plain, 0, 235);
   const blink = ([[300, '#ff5a4a'], [-200, '#ff5a4a'], [178, '#ffd9a0']] as [number, string][]).map(([y, c]) => {
@@ -123,7 +198,9 @@ function buildStation(def: StationDef): THREE.Group {
     return s;
   });
   g.userData.update = (t: number) => {
-    spin.rotation.y = t * 0.05;
+    for (const [o, rate] of spinners) o.rotation.y = t * rate;
+    const flare = g.userData.flare as THREE.Sprite | undefined;
+    if (flare) flare.scale.setScalar(80 + Math.sin(t * 7) * 6 + Math.sin(t * 13) * 4);
     blink.forEach((s, i) => (s.material.opacity = i === 2 ? 0.5 : Math.sin(t * 2.4 + i * 2) > 0.6 ? 1 : 0.06));
   };
   return g;
@@ -238,7 +315,12 @@ export class World {
     light.shadow.bias = -0.0004;
     light.shadow.normalBias = 0.6;
     light.shadow.radius = 3;
-    scene.add(light, light.target, new THREE.AmbientLight(def.ambient, 0.5));
+    // A soft fill from the far side, tinted by the sky, so shadowed hulls keep their shape.
+    const fillColor = new THREE.Color(look.nebula.colors[0]).lerp(new THREE.Color(def.ambient), 0.5);
+    fillColor.multiplyScalar(1 / Math.max(fillColor.r, fillColor.g, fillColor.b, 0.05));
+    const skyFill = new THREE.DirectionalLight(fillColor, 0.45);
+    skyFill.position.copy(this.sunDir).negate().add(new THREE.Vector3(0, 0.6, 0)).normalize();
+    scene.add(light, light.target, skyFill, new THREE.AmbientLight(def.ambient, 0.5));
 
     const sun = buildStar(sunPos, def.sun.radius, def.sun.color, look.corona);
     this.suns.push(sun);

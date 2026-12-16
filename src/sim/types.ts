@@ -24,7 +24,7 @@ export interface StationDef {
   prices: Partial<Record<GoodId, number>>;
   /** Optional. Without it, economy.ts picks one from the station id. */
   economy?: Economy;
-  /** Shape of the station. Defaults to 'ring'. */
+  /** Shape of the station. Left out, a ring, spindle, refinery or habitat is picked from the id. */
   style?: StationStyle;
   /** Who runs the station, when it differs from the system's faction. */
   faction?: string;

@@ -116,6 +116,7 @@ const compositeMat = new THREE.ShaderMaterial({
   vertexShader: VERT,
   uniforms: {
     tColor: { value: null }, tDepth: { value: null }, tBloom: { value: null }, tShafts: { value: null },
+    tAdapt: { value: null }, adaptOn: { value: 0 }, adaptKey: { value: 0.04 },
     logFar: { value: 1 }, projInv: { value: new THREE.Matrix4() },
     hasLook: { value: 0 }, sunView: { value: new THREE.Vector3() }, sunUv: { value: new THREE.Vector2() },
     sunOn: { value: 0 }, sunW: { value: 0 }, sunColor: { value: new THREE.Color() }, sunSize: { value: 0.01 },
@@ -126,7 +127,8 @@ const compositeMat = new THREE.ShaderMaterial({
   },
   fragmentShader: /* glsl */ `
     varying vec2 vUv;
-    uniform sampler2D tColor, tDepth, tBloom, tShafts;
+    uniform sampler2D tColor, tDepth, tBloom, tShafts, tAdapt;
+    uniform float adaptOn, adaptKey;
     uniform mat4 projInv;
     uniform float hasLook, sunOn, sunW, sunSize, hazeDensity, hazeGlow, bloom, flare, aspect, exposure, saturation, contrast;
     uniform vec3 sunView, sunColor, hazeColor, tint, shadows;
@@ -192,13 +194,36 @@ const compositeMat = new THREE.ShaderMaterial({
         }
         col += lensFlare(vUv)*flare*sunOn*vis/25.;
       }
-      col *= exposure*tint;
+      // Eye adaptation, held to a modest range so space still looks dark and suns still dazzle.
+      float avg = texture2D(tAdapt, vec2(.5)).r;
+      float eye = adaptOn > .5 ? clamp(adaptKey/max(avg, 1e-4), .8, 2.6) : 1.;
+      col *= exposure*eye*tint;
       col += shadows*(1. - smoothstep(0., .25, dot(col, vec3(.3333))))*.5;
       col = aces(col);
       float l = dot(col, vec3(.2126, .7152, .0722));
       col = max(mix(vec3(l), col, saturation), 0.);
       col = clamp((col - .5)*contrast + .5, 0., 1.);
       gl_FragColor = vec4(toSrgb(col), 1.);
+    }`,
+});
+
+// Eye adaptation: the log-average brightness of the smallest bloom level, eased over time.
+const adaptMat = new THREE.ShaderMaterial({
+  vertexShader: VERT,
+  uniforms: { tSrc: { value: null }, tPrev: { value: null }, blend: { value: 1 } },
+  fragmentShader: /* glsl */ `
+    varying vec2 vUv; uniform sampler2D tSrc, tPrev; uniform float blend;
+    void main(){
+      float s = 0.;
+      for (int x = 0; x < 8; x++) for (int y = 0; y < 8; y++) {
+        vec2 uv = (vec2(float(x), float(y)) + .5)/8.;
+        // Weight the middle of the screen more, the way a camera meters.
+        vec3 c = texture2D(tSrc, uv).rgb;
+        s += log(max(dot(c, vec3(.2126, .7152, .0722)), 1e-4));
+      }
+      float cur = exp(s/64.);
+      float prev = texture2D(tPrev, vec2(.5)).r;
+      gl_FragColor = vec4(mix(prev, cur, blend), 0., 0., 1.);
     }`,
 });
 
@@ -209,6 +234,9 @@ export class Pipeline {
   private hdr!: THREE.WebGLRenderTarget;
   private shafts!: THREE.WebGLRenderTarget;
   private mips: THREE.WebGLRenderTarget[] = [];
+  private adapt = [rt(1, 1), rt(1, 1)];
+  private adaptFresh = true;
+  private lastLook: unknown = null;
   readonly output: THREE.WebGLRenderTarget;
   private quad = new FullScreenQuad();
   private size = new THREE.Vector2();
@@ -248,7 +276,14 @@ export class Pipeline {
   }
 
   /** Dynamic resolution: watch frame times and step the render scale with some hysteresis. */
-  private adapt() {
+  /** The eye's current brightness reading. For tuning in the console. */
+  meter(): number {
+    const b = new Uint16Array(4);
+    this.renderer.readRenderTargetPixels(this.adapt[0], 0, 0, 1, 1, b);
+    return THREE.DataUtils.fromHalfFloat(b[0]);
+  }
+
+  private adaptScale() {
     const now = performance.now();
     const dt = now - this.last;
     this.last = now;
@@ -273,7 +308,7 @@ export class Pipeline {
   }
 
   render(scene: THREE.Scene, camera: THREE.PerspectiveCamera) {
-    this.adapt();
+    this.adaptScale();
     const r = this.renderer;
     const look = scene.userData.look as SystemLook | undefined;
     const sun = scene.userData.sun as SunInfo | undefined;
@@ -318,6 +353,16 @@ export class Pipeline {
       this.pass(downMat, m);
       src = m;
     }
+    // Meter the scene before the upsample adds into the levels. A new look starts fresh, without easing.
+    if (look !== this.lastLook) { this.lastLook = look; this.adaptFresh = true; }
+    const [prevA, nextA] = this.adapt;
+    adaptMat.uniforms.tSrc.value = this.mips[LEVELS - 1].texture;
+    adaptMat.uniforms.tPrev.value = prevA.texture;
+    adaptMat.uniforms.blend.value = this.adaptFresh ? 1 : 0.04;
+    this.adaptFresh = false;
+    this.pass(adaptMat, nextA);
+    this.adapt = [nextA, prevA];
+
     for (let i = LEVELS - 1; i > 0; i--) {
       const from = this.mips[i], to = this.mips[i - 1];
       upMat.uniforms.tSrc.value = from.texture;
@@ -332,6 +377,8 @@ export class Pipeline {
     u.tDepth.value = this.hdr.depthTexture;
     u.tBloom.value = this.mips[0].texture;
     u.tShafts.value = this.shafts.texture;
+    u.tAdapt.value = this.adapt[0].texture;
+    u.adaptOn.value = look ? 1 : 0;
     u.logFar.value = logFar;
     u.projInv.value.copy(camera.projectionMatrixInverse);
     u.aspect.value = camera.aspect;
