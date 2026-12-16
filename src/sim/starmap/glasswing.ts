@@ -42,11 +42,26 @@ export const glasswing: SystemDef = {
         { who: 'Station doctor', text: 'We stock more medicine than we can use. The staff do not sleep well. Take some, it does more good out there.' },
       ],
     },
+    {
+      id: 'frostline',
+      name: 'Frostline',
+      bar: 'Meltwater',
+      blurb: 'An ice harvester chewing on Shard. It sells clean water by the tonne and fixes anything with a heater in it.',
+      pos: [16000, -2000, -5000],
+      prices: { water: 0.5, machinery: 1.3, rations: 1.35 },
+      economy: 'mining',
+      style: 'platform',
+      rumors: [
+        { who: 'Harvester pilot', text: 'Shard cracks every time the gate cycles. Not a big crack. Just one, every time, like a tally mark.' },
+        { who: 'Mechanic', text: 'Water from here is the purest in the lanes. Hearth pays for it, and the Institute drinks nothing else.' },
+      ],
+    },
   ],
   lanes: [
     { id: 'glasswing-verge-lane', name: 'Verge Lane', from: [1600, 0, 1600], to: [18000, -800, 18000], rings: 11 },
     { id: 'hush-lane', name: 'Hush Lane', from: [-1800, 200, 1000], to: [-24000, 3000, 9000], rings: 12 },
     { id: 'parallax-spur', name: 'Parallax Spur', from: [-900, 300, -1700], to: [-5000, 2600, -10300], rings: 6 },
+    { id: 'frostline-spur', name: 'Frostline Spur', from: [1700, -100, -900], to: [14300, -1800, -4400], rings: 9 },
   ],
   gates: [
     { id: 'glasswing-verge', name: 'Verge Gate', pos: [19600, -900, 19600], to: 'verge', toGate: 'verge-glasswing' },

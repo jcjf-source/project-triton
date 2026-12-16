@@ -43,11 +43,25 @@ export const isolde: SystemDef = {
         { who: 'Heiress', text: 'Father bought the Triton salvage rights before I was born. He says it is the best investment he never made.' },
       ],
     },
+    {
+      id: 'ringside',
+      name: 'Ringside',
+      bar: 'The Promenade',
+      blurb: 'A resort parked just outside Isolde\'s rings, so the guests can watch them turn. Rooms by the night, views by the minute.',
+      pos: [5000, 2000, -6000],
+      prices: { luxuries: 0.6, rations: 1.3, medicine: 1.2 },
+      economy: 'tourism',
+      rumors: [
+        { who: 'Croupier', text: 'Luxuries are cheap here because the guests leave half of them behind. Take a hold to Corvane and the miners will weep.' },
+        { who: 'Retired captain', text: 'I took the gates for forty years and never lost a ship. I lost a week, once. Nobody believes me about the week.' },
+      ],
+    },
   ],
   lanes: [
     { id: 'isolde-hearth-lane', name: 'Hearth Lane', from: [-1500, 0, 1700], to: [-16000, -1000, 20000], rings: 11 },
     { id: 'isolde-aurelian-lane', name: 'Aurelian Lane', from: [1700, 0, 1400], to: [24000, 1500, 14000], rings: 12 },
     { id: 'vellum-spur', name: 'Vellum Spur', from: [-1800, 100, -600], to: [-15000, 1800, -7600], rings: 8 },
+    { id: 'ringside-spur', name: 'Ringside Spur', from: [1200, 200, -1400], to: [4000, 1700, -4500], rings: 5 },
   ],
   gates: [
     { id: 'isolde-hearth', name: 'Hearth Gate', pos: [-17400, -1100, 21800], to: 'hearth', toGate: 'hearth-isolde' },

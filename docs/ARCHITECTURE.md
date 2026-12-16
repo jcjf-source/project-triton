@@ -20,6 +20,9 @@ src/style.css       Menus, comms log, prompt
 src/sim/            The rules. No three.js, no DOM. Fully unit-testable.
   types.ts          World data shapes (SystemDef, StationDef, GateDef, LaneDef...) and JumpRecord
   systems.ts        SYSTEMS: every star system as plain data. START_STATION, findStation()
+  starmap/          One file per star system (Halden and Verge still live in systems.ts)
+  factions.ts       FACTIONS: who holds each system, with a colour and a blurb
+  route.ts          jumpRoute(), routeGate(), visitedSystems() for the star chart
   pilot.ts          Pilot (the save file), newPilot(), recordJump(), roll(), stat tables
   trade.ts          Goods, prices, buy/sell/repair/upgrade
   rumors.ts         Bar talk per station
@@ -29,6 +32,10 @@ src/sim/            The rules. No three.js, no DOM. Fully unit-testable.
 src/game/           Everything you see and hear
   game.ts           Game: the state machine and frame loop (title, docked, flying, lane, transit, dead)
   world.ts          World: builds one system's scene (sky, sun, planets, stations, gates, lanes, rock fields)
+  stations.ts       Station shapes other than the classic ring (StationDef.style)
+  landmarks.ts      Landmark meshes (SystemDef.landmarks): wrecks, buoys, mirror arrays, rigs, dead rings
+  starchart-ui.ts   The star chart (J in flight, a tab when docked) and route plotting
+  system-card.ts    The title card that fades in when you arrive in a system
   ships.ts          Procedural ship meshes, glow sprites, dispose()
   combat.ts         Ship, Shots, Sparks, and the NPCs (Pirate, Hauler, Follower, Passerby)
   flight.ts         FlightBody arcade flight model, steer(), lead()

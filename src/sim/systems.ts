@@ -45,12 +45,27 @@ export const SYSTEMS: Record<string, SystemDef> = {
         economy: 'refinery',
         style: 'rock',
       },
+      {
+        id: 'tam-outpost',
+        name: 'Tam Outpost',
+        bar: 'The Short Straw',
+        blurb: 'A mining camp dug into Tam\'s little moon. Ore goes out, rations come in, and nobody stays longer than their contract.',
+        pos: [-27000, 2300, -21500],
+        prices: { ore: 0.55, water: 0.8, rations: 1.4 },
+        economy: 'mining',
+        style: 'rock',
+        rumors: [
+          { who: 'Shift lead', text: 'Cutter\'s Yard buys every tonne of ore we dig. Haul it the short way, along the Tam Spur, and mind the field.' },
+          { who: 'Contract miner', text: 'Fourth contract. Every time I go home through the gate, my sister says I look younger. She means it as a compliment.' },
+        ],
+      },
     ],
     lanes: [
       { id: 'halden-main', name: 'Halden Main Lane', from: [1400, 200, -1800], to: [1400, 600, -26500], rings: 12 },
       { id: 'yard-spur', name: 'Yard Spur', from: [-1600, 100, -1400], to: [-11600, 500, -11700], rings: 8 },
       { id: 'harvest-run', name: 'Harvest Run', from: [1900, 0, 900], to: [24000, 800, 7000], rings: 11 },
       { id: 'corvane-haul', name: 'Corvane Haul', from: [-1700, -100, 1500], to: [-20000, -1200, 14000], rings: 11 },
+      { id: 'tam-spur', name: 'Tam Spur', from: [-14700, 700, -14200], to: [-25300, 2200, -20600], rings: 8 },
     ],
     gates: [
       { id: 'halden-verge', name: 'Verge Gate', pos: [1400, 600, -28800], to: 'verge', toGate: 'verge-halden' },
