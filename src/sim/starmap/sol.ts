@@ -97,4 +97,5 @@ export const sol: SystemDef = {
   ],
   fields: [{ name: 'Kuiper Drift', pos: [16000, 3000, 9000], radius: 3500, count: 260 }],
   pirates: [{ pos: [12000, -600, -6800], count: 2 }],
+  landmarks: [{ id: 'sol-proteus-breakers', name: 'Proteus Breakers', kind: 'rig', pos: [10000, -2000, 6000], blurb: 'Shipbreakers cutting old hulls into alloy. They will not touch anything that came through the Triton Gate.' }],
 };

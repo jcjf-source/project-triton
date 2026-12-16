@@ -63,4 +63,5 @@ export const brackwater: SystemDef = {
     { pos: [11000, 600, 7500], count: 3 },
     { pos: [-11000, -500, 6500], count: 3 },
   ],
+  landmarks: [{ id: 'brackwater-leviathan', name: 'The Leviathan', kind: 'wreck', pos: [-4000, 2500, -10000], blurb: 'A Directorate cruiser broken in two. The Free Captains say they did it. The Directorate says it was never here.' }],
 };

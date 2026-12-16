@@ -135,3 +135,23 @@ describe('station looks', () => {
     expect(styles.size).toBeGreaterThanOrEqual(8);
   });
 });
+
+describe('landmarks', () => {
+  it('gives every system something to fly out and look at, in open space', () => {
+    for (const sys of systems) {
+      expect(sys.landmarks?.length, sys.id).toBeGreaterThan(0);
+      for (const l of sys.landmarks ?? []) {
+        expect(l.blurb.length).toBeGreaterThan(20);
+        for (const pl of sys.planets) expect(dist(l.pos, pl.pos), `${l.id}/${pl.name}`).toBeGreaterThan(pl.radius * (pl.rings?.outer ?? 1) + 2000);
+        for (const st of sys.stations) expect(dist(l.pos, st.pos), `${l.id}/${st.id}`).toBeGreaterThan(3000);
+        for (const g of sys.gates) expect(dist(l.pos, g.pos), `${l.id}/${g.id}`).toBeGreaterThan(3000);
+        for (const f of sys.fields) expect(dist(l.pos, f.pos), `${l.id}/${f.name}`).toBeGreaterThan(f.radius + 1500);
+        for (const ln of sys.lanes) {
+          for (let t = 0; t <= 1; t += 0.02) expect(dist(l.pos, ln.from.map((v, i) => v + (ln.to[i] - v) * t) as Vec3), `${l.id}/${ln.id}`).toBeGreaterThan(1500);
+        }
+      }
+    }
+    const ids = systems.flatMap((s) => (s.landmarks ?? []).map((l) => l.id));
+    expect(new Set(ids).size).toBe(ids.length);
+  });
+});

@@ -44,4 +44,5 @@ export const hush: SystemDef = {
   planets: [{ name: 'The Eye', pos: [10000, -8000, -26000], radius: 8000, seed: 101, ...PLANET_STYLES.ash, air: '#3a1a2a' }],
   fields: [{ name: 'Hull Field', pos: [-6000, -500, 9000], radius: 2500, count: 160 }],
   pirates: [],
+  landmarks: [{ id: 'hush-dead-buoys', name: 'Dead Buoys', kind: 'buoys', pos: [8000, 3000, -8000], blurb: 'Navigation buoys with no power source anyone can find. They blink in a pattern that repeats every forty-one beats.' }],
 };

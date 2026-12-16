@@ -65,4 +65,5 @@ export const corvane: SystemDef = {
     { pos: [-14000, 600, -13000], count: 2 },
     { pos: [-15000, 900, 5500], count: 2 },
   ],
+  landmarks: [{ id: 'corvane-rig-seven', name: 'Rig Seven', kind: 'rig', pos: [6000, -2000, -9000], blurb: 'A Guild drilling rig, shut down mid-shift after the accident. The drill head is still inside the rock.' }],
 };
