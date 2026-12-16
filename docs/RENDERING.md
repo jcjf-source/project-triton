@@ -4,12 +4,19 @@ Everything is generated in code. The pieces live in `src/game/render/`.
 
 | File | What it does |
 |---|---|
-| `pipeline.ts` | HDR post stack: 4x MSAA half-float scene, light shafts, 6-level bloom, haze from depth, lens flare, exposure, colour grade, ACES tone mapping. |
+| `pipeline.ts` | HDR post stack: 4x MSAA half-float scene, light shafts, 6-level bloom, haze from depth, lens flare and dirt, speed blur, eye adaptation, colour grade, ACES tone mapping, dynamic resolution. |
 | `planet.ts` | Planets baked on the GPU into PBR maps, ray-marched atmosphere, clouds, rings that cast and catch shadows, night-side city lights. |
 | `star.ts` | Boiling, limb-darkened star surface and an animated corona. |
 | `sky.ts` | Per-system nebula, dust lanes, galactic band and stars baked into an HDR cubemap, which is also the reflection and fill light for every surface. |
 | `materials.ts` | Procedural PBR hull plating (`hullMaterial`), asteroid rock (`rockMaterial`) and `fitUV` for texel density. |
 | `glsl.ts` | Shared shader code: simplex noise, fbm, ray-sphere. |
+
+## Performance
+
+- **Dynamic resolution:** the pipeline steps its render scale between 0.6 and 1 from frame times (`Pipeline.scale`).
+- **Eye adaptation:** exposure eases toward the scene's log-average brightness, 0.8x to 2.6x (`Pipeline.meter()` reads it in the console).
+- **Arrival:** planets show a 256-wide preview and bake full maps in the background (`pumpBakes`, about 100k pixels a frame). Skies bake their expensive nebula at 384 per face; the skies behind a system's gates are baked ahead, one face per frame, once the planets are done (`prewarmSky`, `pumpSkies`). Reflections are built from the small nebula map.
+- **Caches:** finished planet maps and skies of recent systems are kept, so going back through a gate or respawning bakes nothing.
 
 `src/game/post.ts` runs the pipeline, then the lens pass (grain, vignette, the gate distortion).
 
