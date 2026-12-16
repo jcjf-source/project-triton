@@ -24,6 +24,7 @@ Nothing is broken. The gates are meant to be wrong, and to get worse the more yo
 | `hail` | destination seepage > 0.15 | An earlier jump calls in on comms as if it just arrived: its jump number, hull and cargo. Later: it can see your lights and asks why you went on without it. |
 | `skew` | destination seepage > 0.15 | The arrival beacon corrects your clock. The gap grows with the seepage: seconds, then minutes, hours, days, years. |
 | `manifest` | destination seepage > 0.2 | A cargo scan finds one crate you never bought, sealed by an earlier jump. It is added to the hold if there is room. |
+| `crowd` | destination seepage > 0.5 (dread 3) | The scanner fills with 4 to 14 still contacts spread ahead of the gate, every one reading your callsign. They are gone before you reach them. A broken voice on the open channel. The crowd grows with your jump count. |
 | `return` | destination seepage > 0.3 | An earlier you, in its old paint and loadout, comes out of the gate behind you and attacks. No bounty. |
 
 ### The gates themselves
@@ -33,6 +34,11 @@ The system's seepage is fed to every gate in it (`World.gateSeep`) and to the tr
 - **Gate swirl** shifts from clean blue to a bruised red, slows, hitches and starts turning back on itself. Past about 0.3, dark shapes press against the membrane from the far side.
 - **Inner ring** fades from ice blue to raw orange and browns out now and then, more often as it worsens.
 - **Tunnel** bruises the same way and stutters. A ship-shaped hole hangs in the light ahead of you whenever a copy is about to come through (`twin`, `return`, `phantom`, `long-transit`), and flickers in now and then once seepage passes 0.35.
+
+### What you hear
+
+- **Gate hum.** Every gate sings a low clean fifth as you approach (within 3.5 km). As its system's seepage rises the upper note sours into a slow beat, and a breathy whisper swells and fades under it. You hear it inside the tunnel too, loudest in the long quiet transits.
+- **Ghost voice.** Hails and crowds come with a broken-up voice on the open channel: formant-ish noise bursts in a narrow radio band, with dropouts. Never words.
 
 ### Dread stages
 
@@ -55,6 +61,7 @@ All in `src/sim/seepage.ts`, all deterministic from the pilot's own `rng`:
 - `pastSelf(p)`: an earlier `JumpRecord`, preferring one that looked different from today.
 - `takeArmed(p, 'dock' | 'bar')`: consumes an event that waits for the next docking.
 - Line builders: `wrongClearance`, `wrongRumor`, `hailLine`, `skewLine`.
+- `crowdSize(p)`, `crowdLine(p, n)`: the `crowd` event.
 - `strayCargo(p)`: plays the `manifest` event (may add one unit of cargo) and returns the scan line.
 
 Pilot fields used: `jumps`, `seep`, `firstWrong`, `lastWrong`, `armed`, `rng`. Keep them stable; they are in players' saves.

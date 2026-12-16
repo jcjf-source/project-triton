@@ -7,7 +7,7 @@
 import { cargoUsed, holdSize, roll, type Pilot } from './pilot';
 import type { GoodId, JumpRecord } from './types';
 
-export type Wrong = 'phantom' | 'twin' | 'long-transit' | 'dock' | 'bar' | 'counter' | 'return' | 'hail' | 'skew' | 'manifest';
+export type Wrong = 'phantom' | 'twin' | 'long-transit' | 'dock' | 'bar' | 'counter' | 'return' | 'hail' | 'skew' | 'manifest' | 'crowd';
 
 /** How far gone things are: 0 nothing yet, 1 uneasy, 2 wrong, 3 much worse. Only ever rises. */
 export type Dread = 0 | 1 | 2 | 3;
@@ -17,6 +17,7 @@ const CALM_JUMPS = 2;
 const HAIL_AT = 0.15;
 const MANIFEST_AT = 0.2;
 const RETURN_AT = 0.3;
+const CROWD_AT = 0.5;
 const DREAD_AT = [0.2, 0.45];
 
 /** Call after recordJump. Widens the wound a little, then decides what (if anything) comes of it. */
@@ -38,6 +39,7 @@ export function afterJump(p: Pilot, rec: JumpRecord): Wrong | null {
   if (!first && s > HAIL_AT) pool.push('hail', 'skew');
   if (!first && s > MANIFEST_AT) pool.push('manifest');
   if (!first && s > RETURN_AT) pool.push('return', 'return');
+  if (!first && s > CROWD_AT) pool.push('crowd', 'crowd');
   const wrong = first ? (['twin', 'dock', 'counter'] as Wrong[])[Math.floor(pick * 3)] : pool[Math.floor(pick * pool.length)];
   p.lastWrong = rec.n;
   // These wait for the next time you dock.
@@ -153,4 +155,13 @@ export function strayCargo(p: Pilot): string {
   }
   p.cargo[good] = (p.cargo[good] ?? 0) + 1;
   return `Cargo scan: 1 ${good} not on manifest. Sealed by ${was.callsign}, jump ${was.n}. It is still cold from the gap.`;
+}
+
+/** How many earlier selves wait outside the gate for a `crowd` event. Grows with the jump count. */
+export function crowdSize(p: Pilot): number {
+  return Math.min(14, 4 + Math.floor(p.jumps.length / 12) + Math.floor(roll(p) * 3));
+}
+
+export function crowdLine(p: Pilot, n: number): string {
+  return `Scanner: ${n} contacts holding still around the gate. Every transponder reads ${p.callsign}.`;
 }

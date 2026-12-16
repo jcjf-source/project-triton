@@ -8,13 +8,13 @@ import {
 } from '../sim/campaign';
 import { rumorsAt, type Rumor } from '../sim/rumors';
 import { loadPilot, savePilot } from '../sim/save';
-import { afterJump, dread, hailLine, pastSelf, seepOf, skewLine, strayCargo, takeArmed, wrongClearance, wrongRumor, type Wrong } from '../sim/seepage';
+import { afterJump, crowdLine, crowdSize, dread, hailLine, pastSelf, seepOf, skewLine, strayCargo, takeArmed, wrongClearance, wrongRumor, type Wrong } from '../sim/seepage';
 import { findStation, START_STATION, SYSTEMS } from '../sim/systems';
 import { notePrices } from '../sim/trade';
 import type { GateDef, StationDef } from '../sim/types';
 import { Sound, type GunKind } from './audio';
 import { CareerControl } from './career';
-import { Follower, Hauler, Passerby, Pirate, Ship, Shots, SHOT_SPEED, Sparks, type Npc } from './combat';
+import { Follower, Hauler, Passerby, Pirate, Ship, Shots, SHOT_SPEED, Sparks, Witness, type Npc } from './combat';
 import { CRUISE_CHARGE, IDLE, lead, type Controls } from './flight';
 import { Hud, type Marker } from './hud';
 import { Input } from './input';
@@ -156,6 +156,7 @@ export class Game {
     this.input.release();
     this.canvas.classList.remove('flying');
     this.sound.ambience(0, 0, 0);
+    this.sound.gate(0, 0);
     this.ui.pause(() => this.resume(), () => this.toTitle());
   }
 
@@ -415,6 +416,21 @@ export class Game {
     if (wrong === 'hail') {
       this.hud.say(hailLine(this.pilot), 'warn');
       this.sound.comm();
+      this.sound.ghostVoice(0.8);
+    }
+    if (wrong === 'crowd') {
+      // Spread across the view ahead, far enough that you see the markers before you reach any of them.
+      const n = crowdSize(this.pilot);
+      const up = new THREE.Vector3(0, 1, 0).applyQuaternion(b.quat);
+      for (let i = 0; i < n; i++) {
+        const spread = (i / Math.max(1, n - 1) - 0.5) * 2;
+        const where = b.pos.clone().addScaledVector(inward, 1600 + Math.random() * 1800)
+          .addScaledVector(right, spread * 1500 + (Math.random() - 0.5) * 300)
+          .addScaledVector(up, (Math.random() - 0.5) * 900);
+        this.addNpc(new Witness(this.pilot.callsign, where, 9 + Math.random() * 5));
+      }
+      this.hud.say(crowdLine(this.pilot, n), 'warn');
+      this.sound.ghostVoice(0.5);
     }
     if (wrong === 'skew') this.hud.say(skewLine(this.pilot, this.world.def.id));
     if (wrong === 'counter') this.counterSlip = 9;
@@ -784,6 +800,7 @@ export class Game {
     this.camera.fov = 62;
     this.camera.updateProjectionMatrix();
     this.sound.ambience(0.12, 0, seepOf(this.pilot, this.world.def.id) * 0.6);
+    this.sound.gate(0, 0);
   }
 
   private frameTransit(dt: number): void {
@@ -798,6 +815,8 @@ export class Game {
     const glimpse = copy ? THREE.MathUtils.smoothstep(x.t, 1.2, 2.2) : x.seep > 0.35 ? Number(Math.sin(u.t.value * 2.1) > 0.97) : 0;
     u.ghost.value = glimpse * (1 - THREE.MathUtils.smoothstep(x.t, x.length - 0.6, x.length));
     this.sound.ambience(0.5 * (1 - calm), 0.8 * (1 - calm), 0);
+    // Inside, you hear the gate itself; louder in the long quiet transits.
+    this.sound.gate(0.5 + calm * 0.5, x.seep);
     for (const at of [9, 9.5, 10, 13.2]) {
       if (x.knocks < at && x.t >= at && calm > 0) {
         x.knocks = at;
@@ -839,6 +858,8 @@ export class Game {
     const alive = this.mode !== 'dead';
     this.engineSound(boost, speed, alive);
     this.sound.ambience(null, Math.min(1, fast * 1.4), seepOf(this.pilot, this.world.def.id));
+    const nearGate = Math.min(Infinity, ...this.world.def.gates.map((g) => v3(g.pos).distanceTo(b.pos)));
+    this.sound.gate(THREE.MathUtils.clamp(1 - nearGate / 3500, 0, 1), seepOf(this.pilot, this.world.def.id));
     // updateNpcs may have just killed the player.
     if (!alive) return;
 
