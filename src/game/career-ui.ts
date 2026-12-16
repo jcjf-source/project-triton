@@ -1,6 +1,6 @@
 import { career, rankOf, standing, type Mission } from '../sim/career';
-import { dataPrice, explored, sellData } from '../sim/exploration';
-import { abandon, accept, boardAt, cannotAccept, canSupply, deliverSupply, MAX_ACTIVE } from '../sim/missions';
+import { dataPrice, explored, scannerOf, sellData } from '../sim/exploration';
+import { abandon, accept, boardAt, jumpsBetween, cannotAccept, canSupply, deliverSupply, MAX_ACTIVE } from '../sim/missions';
 import { findStation, SYSTEMS } from '../sim/systems';
 import { bestKnownSale, buy, buyPrice, ECONOMIES, economyOf, GOOD_IDS, GOODS, marketEvents, sell, sellPrice } from '../sim/trade';
 import { cargoUsed, holdSize, type Pilot } from '../sim/pilot';
@@ -60,8 +60,10 @@ export function newsItems(p: Pilot): Node[] {
   return [h('div', { className: 'newsfeed' }, h('cite', {}, 'Freight wire'), ...ev.map((e) => h('p', {}, e.text)))];
 }
 
-function missionRow(m: Mission, action: Node | null, extra?: string): HTMLElement {
-  const meta = [KIND_LABEL[m.kind], '★'.repeat(m.risk), m.duration ? `${Math.round(m.duration / 60)} min` : 'no time limit', SYSTEMS[m.system]?.name].filter(Boolean).join('  ·  ');
+function missionRow(m: Mission, here: string, action: Node | null, extra?: string): HTMLElement {
+  const j = jumpsBetween(here, m.system);
+  const where = j === 0 ? `${SYSTEMS[m.system]?.name}, this system` : `${SYSTEMS[m.system]?.name}, ${j} jump${j > 1 ? 's' : ''}`;
+  const meta = [KIND_LABEL[m.kind], '★'.repeat(m.risk), m.duration ? `${Math.round(m.duration / 60)} min` : 'no time limit', where].join('  ·  ');
   return h('div', { className: 'job' },
     h('div', {},
       h('strong', {}, m.title),
@@ -75,6 +77,7 @@ function missionRow(m: Mission, action: Node | null, extra?: string): HTMLElemen
 export function missionsTab(st: StationDef, p: Pilot, act: Act): Node[] {
   const c = career(p);
   const board = boardAt(p, st);
+  const here = findStation(st.id)!.system.id;
   const mine = c.missions.map((m) => {
     const left = m.deadline !== undefined ? `${Math.max(0, Math.ceil((m.deadline - p.playSeconds) / 60))} min left.` : '';
     let action: Node = h('button', { onclick: act(() => abandon(p, m)) }, 'Abandon');
@@ -84,7 +87,7 @@ export function missionsTab(st: StationDef, p: Pilot, act: Act): Node[] {
         action);
     }
     const extra = m.kind === 'supply' ? `${p.cargo[m.good!] ?? 0} of ${m.units} aboard. ${left}` : left;
-    return missionRow(m, action, extra);
+    return missionRow(m, here, action, extra);
   });
   return [
     h('p', { className: 'note' }, `Standing: ${rankOf(p)} (${standing(p)}). ${c.done} jobs done, ${c.failed} failed. Better standing brings riskier, better paid work.`),
@@ -93,7 +96,7 @@ export function missionsTab(st: StationDef, p: Pilot, act: Act): Node[] {
     h('h3', {}, 'Board'),
     ...(board.length ? board.map((m) => {
       const why = cannotAccept(p, m);
-      return missionRow(m, h('button', { className: why ? '' : 'main', disabled: !!why, title: why ?? '', onclick: act(() => accept(p, m)) }, 'Accept'), why ?? undefined);
+      return missionRow(m, here, h('button', { className: why ? '' : 'main', disabled: !!why, title: why ?? '', onclick: act(() => accept(p, m)) }, 'Accept'), why ?? undefined);
     }) : [h('p', { className: 'note' }, 'Nothing posted. New work comes in every fifteen minutes or so.')]),
   ];
 }
@@ -104,7 +107,8 @@ export function cartographyTab(st: StationDef, p: Pilot, act: Act): Node[] {
   const here = findStation(st.id)!.system.id;
   const total = c.data.reduce((a, d) => a + dataPrice(d, here), 0);
   return [
-    h('p', { className: 'blurb' }, 'The cartographer buys anything your scanner logs. Data from other systems fetches a quarter more. Press V in flight to pulse for signals, then fly close and press V again to scan. Planets can be surveyed from close orbit.'),
+    h('p', { className: 'blurb' }, 'The cartographer buys anything your scanner logs. Data from other systems fetches a quarter more, and the far end of the map pays best. Press V in flight to pulse for signals, then fly close and press V again to scan. Planets can be surveyed from close orbit.'),
+    h('p', { className: 'note' }, `Your ${scannerOf(p).name}: ${Math.round(scannerOf(p).range / 1000)} km pulse, ${scannerOf(p).time.toFixed(1)} s per scan.`),
     c.data.length
       ? h('table', {},
         h('thead', {}, h('tr', {}, ...['Finding', 'From', 'Pays'].map((x) => h('th', {}, x)))),

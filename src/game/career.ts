@@ -1,9 +1,10 @@
 import * as THREE from 'three';
 import { career, type Mission } from '../sim/career';
 import {
-  knownSignals, pulse, PULSE_RANGE, SCAN_RANGE, SCAN_TIME, scanSite, sitesIn, surveyPlanet, surveyRange, surveysIn,
+  knownSignals, pulse, SCAN_RANGE, scanSite, scannerOf, sitesIn, surveyPlanet, surveyRange, surveysIn,
   type Site, type Survey,
 } from '../sim/exploration';
+import { danger } from '../sim/regions';
 import { bountyKill, complete, deliverCourier, expire, fail, MARK_RANGE, missionTarget, onDeath } from '../sim/missions';
 import type { Pilot } from '../sim/pilot';
 import { findStation, SYSTEMS } from '../sim/systems';
@@ -79,7 +80,7 @@ export class CareerControl {
   private bounty = new Map<Npc, string>();
   private escort: Escort | null = null;
   private scan: Scan | null = null;
-  private wave: { mesh: THREE.Mesh; t: number } | null = null;
+  private wave: { mesh: THREE.Mesh; t: number; range: number } | null = null;
   private cool = 0;
   private time = 0;
   private navKey = '';
@@ -218,7 +219,7 @@ export class CareerControl {
     const fresh = pulse(this.p, this.system, [at.x, at.y, at.z]);
     const known = knownSignals(this.p, this.system).length;
     if (fresh.length) this.say(`Scanner: ${fresh.length} new signal${fresh.length > 1 ? 's' : ''} marked.`, 'good');
-    else this.say(known ? `Scanner: nothing new. ${known} signal${known > 1 ? 's' : ''} still unscanned.` : `Scanner: nothing within ${PULSE_RANGE / 1000} km.`);
+    else this.say(known ? `Scanner: nothing new. ${known} signal${known > 1 ? 's' : ''} still unscanned.` : `Scanner: nothing within ${Math.round(scannerOf(this.p).range / 1000)} km.`);
     return true;
   }
 
@@ -271,7 +272,7 @@ export class CareerControl {
     );
     mesh.position.copy(at);
     this.world.scene.add(mesh);
-    this.wave = { mesh, t: 0 };
+    this.wave = { mesh, t: 0, range: scannerOf(this.p).range };
   }
 
   /** Call every frame while flying. */
@@ -289,7 +290,7 @@ export class CareerControl {
       const w = this.wave;
       w.t += dt;
       const k = w.t / 1.6;
-      w.mesh.scale.setScalar(50 + k * k * PULSE_RANGE);
+      w.mesh.scale.setScalar(50 + k * k * w.range);
       (w.mesh.material as THREE.MeshBasicMaterial).opacity = 0.16 * (1 - k);
       if (k >= 1) {
         dispose(w.mesh);
@@ -307,7 +308,7 @@ export class CareerControl {
       if (!flying || s.at.distanceTo(at) > s.range * 1.3) {
         this.scan = null;
         this.say('Scan lost. Stay in range.', 'warn');
-      } else if ((s.t += dt) >= SCAN_TIME) {
+      } else if ((s.t += dt) >= scannerOf(this.p).time) {
         this.scan = null;
         s.finish();
       }
@@ -330,7 +331,8 @@ export class CareerControl {
       if (e.ambushes.length && done >= e.ambushes[0]) {
         e.ambushes.shift();
         const ahead = e.npc.body.pos.clone().addScaledVector(e.npc.body.forward(), 1400);
-        const count = 1 + e.mission.risk + Math.floor(Math.random() * 2);
+        // Lawless systems send more; patrolled ones fewer.
+        const count = Math.max(1, e.mission.risk + Math.floor(Math.random() * 2) + Math.round(danger(this.world!.def) * 2) - 1);
         for (let i = 0; i < count; i++) {
           const r = new Raider(ahead, ahead.clone().add(new THREE.Vector3().randomDirection().multiplyScalar(300)));
           r.prey = e.npc;
@@ -357,7 +359,7 @@ export class CareerControl {
 
   /** What V would do here, for the on-screen prompt. */
   prompt(at: THREE.Vector3): string {
-    if (this.scan) return `Scanning ${this.scan.name}  ${Math.floor((this.scan.t / SCAN_TIME) * 100)}%   (V to cancel)`;
+    if (this.scan) return `Scanning ${this.scan.name}  ${Math.floor((this.scan.t / scannerOf(this.p).time) * 100)}%   (V to cancel)`;
     const near = this.scannable(at);
     return near ? `V  Scan ${near.name}` : '';
   }

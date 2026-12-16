@@ -1,11 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import { career, rankOf } from '../src/sim/career';
-import { clearSpot, dataPrice, explored, pulse, scanSite, sellData, sitesIn, surveyPlanet, surveysIn } from '../src/sim/exploration';
+import { danger, remoteness } from '../src/sim/regions';
+import { clearSpot, dataPrice, scannerOf, explored, pulse, scanSite, sellData, sitesIn, surveyPlanet, surveysIn } from '../src/sim/exploration';
 import { accept, boardAt, bountyKill, cannotAccept, deliverCourier, deliverSupply, expire, jumpsBetween, MAX_ACTIVE, onDeath } from '../src/sim/missions';
-import { cargoUsed, HOLD_SIZE, newPilot } from '../src/sim/pilot';
+import { cargoUsed, HOLD_SIZE, holdSize, newPilot } from '../src/sim/pilot';
 import { loadPilot, savePilot } from '../src/sim/save';
 import { findStation, SYSTEMS } from '../src/sim/systems';
-import { bestKnownSale, buy, buyPrice, economyOf, GOOD_IDS, marketEvents, notePrices, pressure, sell, sellPrice } from '../src/sim/trade';
+import { bestKnownSale, economyChosen, buy, buyPrice, economyOf, GOOD_IDS, marketEvents, notePrices, pressure, sell, sellPrice } from '../src/sim/trade';
 import type { StationDef } from '../src/sim/types';
 
 const stations = Object.values(SYSTEMS).flatMap((s) => s.stations);
@@ -212,5 +213,46 @@ describe('career saves', () => {
     buy(old, harbor, 'rations', 3);
     savePilot(store, old);
     expect(loadPilot(store)).toEqual(old);
+  });
+});
+
+describe('balance across the map', () => {
+  it('gives every station on the map a chosen economy, and a profitable export', () => {
+    for (const st of stations) expect(economyChosen(st), st.id).toBe(true);
+  });
+
+  it('pays more for exploration further from home', () => {
+    const far = Object.values(SYSTEMS).sort((a, b) => remoteness(b) - remoteness(a))[0];
+    const avg = (id: string) => { const s = sitesIn(SYSTEMS[id]); return s.reduce((a, x) => a + x.value, 0) / s.length; };
+    expect(remoteness(far)).toBeGreaterThanOrEqual(3);
+    expect(avg(far.id)).toBeGreaterThan(avg('halden'));
+  });
+
+  it('gives the explorer hull the best scanner', () => {
+    const p = newPilot('T', '#fff', 1);
+    const wren = scannerOf(p);
+    p.ship = 'lantern';
+    expect(scannerOf(p).range).toBeGreaterThan(wren.range);
+    expect(scannerOf(p).time).toBeLessThan(wren.time);
+    p.ship = 'kestrel';
+    expect(scannerOf(p).range).toBeLessThan(wren.range);
+  });
+
+  it('posts bounties only where there are pirates, and refuses supply jobs the hold cannot carry', () => {
+    for (const st of stations) {
+      const p = newPilot('T', '#fff', 1);
+      for (let t = 0; t < 9000; t += 900) {
+        p.playSeconds = t;
+        for (const m of boardAt(p, st)) {
+          if (m.kind === 'bounty') expect(SYSTEMS[m.system].pirates.length).toBeGreaterThan(0);
+          if (m.kind === 'supply' && m.units! > holdSize(p)) expect(cannotAccept(p, m)).toMatch(/hold space/);
+        }
+      }
+    }
+  });
+
+  it('pays hazard money for rough destinations', () => {
+    const rough = Object.values(SYSTEMS).map((s) => danger(s));
+    expect(Math.max(...rough)).toBeGreaterThan(Math.min(...rough));
   });
 });

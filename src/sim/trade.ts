@@ -26,25 +26,49 @@ export const GOOD_IDS = Object.keys(GOODS) as GoodId[];
 
 /** Price multipliers by economy. Below 1: made here. Above 1: wanted here. */
 export const ECONOMIES: Record<Economy, { name: string; mult: Record<GoodId, number> }> = {
-  agri: { name: 'Agricultural', mult: { rations: 0.65, water: 0.8, ore: 1.1, alloy: 1.15, coolant: 1.05, fuel: 1.15, machinery: 1.25, electronics: 1.15, medicine: 1.1, luxuries: 0.9 } },
-  industrial: { name: 'Industrial', mult: { rations: 1.25, water: 1.2, ore: 1.3, alloy: 1.15, coolant: 1.0, fuel: 1.1, machinery: 0.7, electronics: 0.8, medicine: 1.15, luxuries: 1.15 } },
-  refinery: { name: 'Refinery', mult: { rations: 1.3, water: 1.15, ore: 1.35, alloy: 0.65, coolant: 1.2, fuel: 0.75, machinery: 1.1, electronics: 1.1, medicine: 1.25, luxuries: 1.2 } },
-  mining: { name: 'Mining', mult: { rations: 1.35, water: 0.75, ore: 0.6, alloy: 1.05, coolant: 1.1, fuel: 1.2, machinery: 1.35, electronics: 1.15, medicine: 1.3, luxuries: 1.3 } },
-  research: { name: 'Research', mult: { rations: 1.3, water: 1.2, ore: 1.1, alloy: 1.2, coolant: 0.7, fuel: 1.15, machinery: 1.15, electronics: 0.75, medicine: 1.0, luxuries: 1.15 } },
+  agri: { name: 'Agricultural', mult: { rations: 0.65, water: 0.8, ore: 1.1, alloy: 1.15, coolant: 1.05, fuel: 1.15, machinery: 1.25, electronics: 1.15, medicine: 1.1, luxuries: 1.0 } },
+  industrial: { name: 'Industrial', mult: { rations: 1.25, water: 1.2, ore: 1.3, alloy: 1.15, coolant: 1.0, fuel: 1.1, machinery: 0.7, electronics: 0.8, medicine: 1.15, luxuries: 1.1 } },
+  refinery: { name: 'Refinery', mult: { rations: 1.3, water: 1.15, ore: 1.35, alloy: 0.65, coolant: 1.2, fuel: 0.75, machinery: 1.1, electronics: 1.1, medicine: 1.25, luxuries: 1.1 } },
+  mining: { name: 'Mining', mult: { rations: 1.35, water: 0.75, ore: 0.6, alloy: 1.05, coolant: 1.1, fuel: 1.2, machinery: 1.35, electronics: 1.15, medicine: 1.3, luxuries: 1.2 } },
+  research: { name: 'Research', mult: { rations: 1.3, water: 1.2, ore: 1.1, alloy: 1.2, coolant: 0.7, fuel: 1.15, machinery: 1.15, electronics: 0.75, medicine: 1.0, luxuries: 1.05 } },
   medical: { name: 'Medical', mult: { rations: 1.2, water: 1.1, ore: 1.1, alloy: 1.15, coolant: 1.3, fuel: 1.2, machinery: 1.15, electronics: 1.25, medicine: 0.6, luxuries: 1.0 } },
-  frontier: { name: 'Frontier', mult: { rations: 1.45, water: 0.8, ore: 0.85, alloy: 1.35, coolant: 1.3, fuel: 1.4, machinery: 1.4, electronics: 1.35, medicine: 1.45, luxuries: 1.4 } },
-  military: { name: 'Military', mult: { rations: 1.25, water: 1.1, ore: 1.0, alloy: 1.35, coolant: 1.25, fuel: 1.4, machinery: 0.85, electronics: 1.3, medicine: 1.4, luxuries: 0.95 } },
+  frontier: { name: 'Frontier', mult: { rations: 1.45, water: 0.8, ore: 0.85, alloy: 1.35, coolant: 1.3, fuel: 1.4, machinery: 1.4, electronics: 1.35, medicine: 1.45, luxuries: 1.3 } },
+  military: { name: 'Military', mult: { rations: 1.25, water: 1.1, ore: 1.0, alloy: 1.35, coolant: 1.25, fuel: 1.4, machinery: 0.85, electronics: 1.3, medicine: 1.4, luxuries: 1.05 } },
+  capital: { name: 'Capital', mult: { rations: 1.2, water: 1.2, ore: 1.25, alloy: 1.2, coolant: 1.1, fuel: 1.2, machinery: 1.1, electronics: 0.85, medicine: 0.9, luxuries: 1.45 } },
   tourism: { name: 'Tourism', mult: { rations: 1.2, water: 1.25, ore: 1.15, alloy: 1.1, coolant: 1.1, fuel: 1.25, machinery: 1.1, electronics: 1.15, medicine: 1.2, luxuries: 0.7 } },
 };
 const ECONOMY_IDS = Object.keys(ECONOMIES) as Economy[];
 
 /** The first stations predate the economy field. */
+/** Economies for the stations in systems.ts and starmap/, chosen to match what each one is. */
 const KNOWN: Record<string, Economy> = {
   'low-harbor': 'agri',
   'cutters-yard': 'refinery',
   'farrow-relay': 'research',
   'saint-brannoc': 'medical',
+  haymarket: 'agri',
+  tidewater: 'agri',
+  'corvane-deep': 'mining',
+  grindstone: 'refinery',
+  'rook-hollow': 'frontier',
+  'saltmarsh-still': 'medical',
+  'concord-spire': 'capital',
+  'vellum-gardens': 'tourism',
+  'fort-aurelian': 'military',
+  'anvil-yards': 'industrial',
+  'triton-station': 'industrial',
+  'meridian-ring': 'capital',
+  'tharsis-dock': 'refinery',
+  'halvorsen-memorial': 'research',
+  'lumen-station': 'research',
+  'parallax-observatory': 'research',
+  'the-lantern': 'frontier',
 };
+
+/** True if the station's economy was chosen on purpose rather than guessed from its id. */
+export function economyChosen(st: StationDef): boolean {
+  return !!(st.economy ?? KNOWN[st.id]);
+}
 
 export function economyOf(st: StationDef): Economy {
   return st.economy ?? KNOWN[st.id] ?? ECONOMY_IDS[Math.abs(hash(st.id)) % ECONOMY_IDS.length];
