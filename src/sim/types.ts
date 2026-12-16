@@ -24,14 +24,12 @@ export interface StationDef {
   prices: Partial<Record<GoodId, number>>;
   /** Optional. Without it, economy.ts picks one from the station id. */
   economy?: Economy;
-  /** Shape of the station. Defaults to 'ring'. */
+  /** Shape of the station. Left out, a ring, spindle, refinery or habitat is picked from the id. */
   style?: StationStyle;
   /** Who runs the station, when it differs from the system's faction. */
   faction?: string;
   /** Overheard at the bar. Older stations keep theirs in rumors.ts. */
   rumors?: Rumor[];
-  /** Silhouette. Left out, one is picked from the id. */
-  style?: 'ring' | 'spindle' | 'refinery' | 'habitat';
 }
 export interface LaneDef { id: string; name: string; from: Vec3; to: Vec3; rings: number }
 export interface GateDef { id: string; name: string; pos: Vec3; to: string; toGate: string }

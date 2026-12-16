@@ -102,7 +102,8 @@ function buildStation(def: StationDef): THREE.Group {
   g.add(spin);
   const spinners: [THREE.Object3D, number][] = [[spin, 0.05]];
   const styles = ['ring', 'spindle', 'refinery', 'habitat'] as const;
-  const style = def.style ?? styles[Math.abs(seed >> 3) % styles.length];
+  // Stations with no style get one of four generic shapes; an explicit 'ring' stays a ring.
+  const style = def.style === 'ring' ? 'ring' : styles[Math.abs(seed >> 3) % styles.length];
   const lights: [number, number, number, string][] = [];
 
   if (style === 'ring') {
