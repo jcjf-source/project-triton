@@ -44,6 +44,7 @@ const SCANNERS: Record<string, { range: number; time: number; name: string }> = 
   kestrel: { range: 0.75, time: 1.25, name: 'Combat sensor' },
   drayhorse: { range: 0.85, time: 1.1, name: 'Cargo sensor' },
   lantern: { range: 1.7, time: 0.5, name: 'Deep-survey array' },
+  bastion: { range: 0.9, time: 1.2, name: 'Fire-control radar' },
 };
 
 /** The pilot's scanner: pulse range in metres and seconds per close scan. */
