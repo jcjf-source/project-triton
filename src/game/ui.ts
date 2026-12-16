@@ -1,12 +1,13 @@
 import { cargoUsed, HOLD_SIZE, HULL_MAX, type Pilot } from '../sim/pilot';
 import type { Rumor } from '../sim/rumors';
-import { buy, buyPrice, GOOD_IDS, GOODS, repair, repairCost, sell, sellPrice, upgrade, UPGRADES } from '../sim/trade';
+import { repair, repairCost, upgrade, UPGRADES } from '../sim/trade';
+import { cartographyTab, marketTab, missionsTab, newsItems } from './career-ui';
 import type { Loadout, StationDef, Tier } from '../sim/types';
 
 type Child = Node | string | null | false;
 
 /** Tiny element helper. Strings always become text nodes, never HTML. */
-function h<K extends keyof HTMLElementTagNameMap>(tag: K, props: Partial<HTMLElementTagNameMap[K]> = {}, ...kids: Child[]): HTMLElementTagNameMap[K] {
+export function h<K extends keyof HTMLElementTagNameMap>(tag: K, props: Partial<HTMLElementTagNameMap[K]> = {}, ...kids: Child[]): HTMLElementTagNameMap[K] {
   const el = Object.assign(document.createElement(tag), props);
   el.append(...kids.filter((k): k is Node | string => !!k));
   return el;
@@ -22,7 +23,7 @@ const CONTROLS: [string, string][] = [
   ['W / S', 'Throttle up / down'], ['A / D', 'Strafe'], ['Q / E', 'Roll'],
   ['Shift', 'Afterburner'], ['C', 'Cruise engines'], ['Z', 'Drift: turn without changing course'],
   ['F', 'Dock, enter a lane, or use a gate'], ['N', 'Next destination'], ['G', 'Autopilot to destination'],
-  ['T', 'Next target'], ['Space', 'Mouse steering on / off'], ['M', 'Mute'], ['P or Esc', 'Pause'],
+  ['T', 'Next target'], ['V', 'Scanner: pulse for signals, or scan what is close'], ['Space', 'Mouse steering on / off'], ['M', 'Mute'], ['P or Esc', 'Pause'],
 ];
 
 export class Ui {
@@ -90,10 +91,10 @@ export class Ui {
   }
 
   station(st: StationDef, p: Pilot, rumors: Rumor[], hooks: { changed: () => void; launch: () => void; click: () => void }): void {
-    let tab: 'bar' | 'trade' | 'ship' = 'bar';
+    let tab: 'bar' | 'trade' | 'jobs' | 'carto' | 'ship' = 'bar';
     const body = h('div', { className: 'body' });
     const status = h('p', { className: 'status' });
-    const names = { bar: st.bar, trade: 'Market', ship: 'Shipyard' };
+    const names = { bar: st.bar, trade: 'Market', jobs: 'Jobs', carto: 'Cartographer', ship: 'Shipyard' };
     const tabs = (Object.keys(names) as (keyof typeof names)[]).map((id) => {
       const b = h('button', { onclick: () => { tab = id; hooks.click(); render(); } }, names[id]);
       b.dataset.tab = id;
@@ -112,21 +113,14 @@ export class Ui {
       if (tab === 'bar') {
         body.replaceChildren(
           h('p', { className: 'blurb' }, st.blurb),
-          ...rumors.map((r) => h('blockquote', {}, h('cite', {}, r.who), h('p', {}, r.text))));
+          ...rumors.map((r) => h('blockquote', {}, h('cite', {}, r.who), h('p', {}, r.text))),
+          ...newsItems(p));
       } else if (tab === 'trade') {
-        body.replaceChildren(h('table', {},
-          h('thead', {}, h('tr', {}, ...['Goods', 'Buy', 'Sell', 'Aboard', ''].map((t) => h('th', {}, t)))),
-          h('tbody', {}, ...GOOD_IDS.map((g) => {
-            const have = p.cargo[g] ?? 0;
-            const price = buyPrice(st, g, p.playSeconds);
-            const canBuy = p.credits >= price && cargoUsed(p) < HOLD_SIZE[p.loadout.hold];
-            return h('tr', {},
-              h('td', {}, GOODS[g].name), h('td', {}, String(price)), h('td', {}, String(sellPrice(st, g, p.playSeconds))), h('td', {}, String(have)),
-              h('td', { className: 'row' },
-                h('button', { disabled: !canBuy, onclick: act(() => buy(p, st, g, 1)) }, 'Buy 1'),
-                h('button', { disabled: !canBuy, onclick: act(() => buy(p, st, g, 999)) }, 'Fill'),
-                h('button', { disabled: !have, onclick: act(() => sell(p, st, g, 999)) }, 'Sell all')));
-          }))));
+        body.replaceChildren(...marketTab(st, p, act));
+      } else if (tab === 'jobs') {
+        body.replaceChildren(...missionsTab(st, p, act));
+      } else if (tab === 'carto') {
+        body.replaceChildren(...cartographyTab(st, p, act));
       } else {
         const cost = repairCost(p);
         body.replaceChildren(

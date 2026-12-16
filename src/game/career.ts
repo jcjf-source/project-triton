@@ -1,0 +1,489 @@
+import * as THREE from 'three';
+import { career, type Mission } from '../sim/career';
+import {
+  knownSignals, pulse, PULSE_RANGE, SCAN_RANGE, SCAN_TIME, scanSite, sitesIn, surveyPlanet, surveyRange, surveysIn,
+  type Site, type Survey,
+} from '../sim/exploration';
+import { bountyKill, complete, deliverCourier, expire, fail, MARK_RANGE, missionTarget, onDeath } from '../sim/missions';
+import type { Pilot } from '../sim/pilot';
+import { findStation, SYSTEMS } from '../sim/systems';
+import type { StationDef } from '../sim/types';
+import type { Sound } from './audio';
+import { Npc, Pirate, type AiWorld, type Ship } from './combat';
+import { IDLE, type FlightStats } from './flight';
+import type { Hud, Marker } from './hud';
+import { buildShip, dispose, glow } from './ships';
+import { v3, type World } from './world';
+
+/*
+ * The flying half of missions and exploration: bounty targets, escorted
+ * freighters, scanner pulses, and the things out there worth scanning.
+ * The rules themselves are in src/sim/missions.ts and src/sim/exploration.ts.
+ */
+
+const CONVOY: FlightStats = { speed: 230, boost: 230, cruise: 230, turn: 0.45, accel: 0.5 };
+const PULSE_COOLDOWN = 5;
+const LEASH_WARN = 7000;
+const LEASH_FAIL = 11000;
+
+/** A freighter on an escort job. Slows to a crawl when raiders are close. */
+class Convoy extends Npc {
+  private dest: THREE.Vector3;
+  threatened = false;
+
+  constructor(name: string, from: THREE.Vector3, dest: THREE.Vector3) {
+    super(name, 'civil', CONVOY, 'hauler', '#c9a24a');
+    this.dest = dest;
+    this.body.pos.copy(from);
+    this.body.face(dest.clone().sub(from));
+    this.hull = this.hullMax = 260;
+    this.shield = this.shieldMax = 120;
+    this.radius = 16;
+    this.mesh.scale.setScalar(2.2);
+  }
+
+  think(dt: number): void {
+    const s = this.body.steer(this.dest);
+    const left = this.body.pos.distanceTo(this.dest);
+    this.body.throttle = this.threatened ? 0.25 : Math.min(1, left / 2500 + 0.2);
+    this.body.step(dt, { ...IDLE, yaw: s.yaw, pitch: s.pitch });
+  }
+}
+
+/** A pirate that goes for its prey (an escorted freighter) unless the player is closer. */
+class Raider extends Pirate {
+  prey: Ship | null = null;
+
+  think(dt: number, w: AiWorld): void {
+    const p = this.prey;
+    if (p && p.hull > 0 && !(p as Npc).gone && p.body.pos.distanceTo(this.body.pos) < w.player.body.pos.distanceTo(this.body.pos) * 0.8) {
+      super.think(dt, { ...w, player: p, playerReachable: true });
+    } else super.think(dt, w);
+  }
+}
+
+interface Escort { mission: Mission; npc: Convoy; from: THREE.Vector3; dest: THREE.Vector3; ambushes: number[]; warned: boolean }
+interface Scan { id: string; name: string; at: THREE.Vector3; range: number; t: number; finish: () => void }
+
+export interface CareerHooks {
+  hud: Hud;
+  sound: Sound;
+  pilot: () => Pilot;
+  addNpc: (n: Npc) => void;
+}
+
+export class CareerControl {
+  private hooks: CareerHooks;
+  private world: World | null = null;
+  private props = new Map<string, THREE.Object3D>();
+  private bounty = new Map<Npc, string>();
+  private escort: Escort | null = null;
+  private scan: Scan | null = null;
+  private wave: { mesh: THREE.Mesh; t: number } | null = null;
+  private cool = 0;
+  private time = 0;
+  private navKey = '';
+
+  constructor(hooks: CareerHooks) {
+    this.hooks = hooks;
+  }
+
+  private get p(): Pilot {
+    return this.hooks.pilot();
+  }
+
+  private get system(): string {
+    return this.world?.def.id ?? '';
+  }
+
+  private say(text: string, tone: '' | 'warn' | 'good' = ''): void {
+    this.hooks.hud.say(text, tone);
+  }
+
+  /** Call after the new World is built. */
+  enterSystem(world: World): void {
+    this.world = world;
+    this.props.clear();
+    this.bounty.clear();
+    this.escort = null;
+    this.scan = null;
+    this.wave = null;
+    for (const s of sitesIn(world.def)) {
+      const o = buildProp(s);
+      world.scene.add(o);
+      this.props.set(s.id, o);
+    }
+    this.spawnBounties();
+  }
+
+  /** Leaving through a gate abandons any escort in progress. */
+  leaving(): void {
+    this.dropEscort('You left the freighter behind.');
+  }
+
+  /** Call on launch. Starts any escort that leaves from this station. */
+  launched(st: StationDef): void {
+    this.spawnBounties();
+    const m = career(this.p).missions.find((o) => o.kind === 'escort' && o.from === st.id);
+    if (!m || !this.world) return;
+    const def = this.world.def;
+    const destDef = def.stations.find((s) => s.id === m.to) ?? def.gates.find((g) => g.id === m.to);
+    if (!destDef) return;
+    const from = v3(st.pos), dest = v3(destDef.pos);
+    const dir = dest.clone().sub(from).normalize();
+    const npc = new Convoy(m.leader ?? 'Freighter', from.clone().addScaledVector(dir, 420).add(new THREE.Vector3(0, -60, 0)), dest.clone().addScaledVector(dir, -350));
+    npc.body.vel.copy(dir).multiplyScalar(40);
+    this.hooks.addNpc(npc);
+    const ambushes = m.risk >= 3 ? [0.4, 0.75] : m.risk === 2 ? [0.5] : [0.35 + Math.random() * 0.3];
+    this.escort = { mission: m, npc, from, dest, ambushes, warned: false };
+    this.say(`${npc.name}: Ready when you are. Stay close, we are slow and we are shiny.`);
+  }
+
+  /** Call on docking. Returns nothing; reports through comms. */
+  docked(st: StationDef): void {
+    if (this.escort) this.dropEscort('You docked and left the freighter on its own.');
+    for (const m of expire(this.p)) this.say(`Job failed: ${m.title}. Out of time.`, 'warn');
+    for (const m of deliverCourier(this.p, st)) this.say(`Delivered: ${m.title}. Paid ${m.reward.toLocaleString('en')} cr.`, 'good');
+  }
+
+  died(): void {
+    this.escort = null;
+    const lost = onDeath(this.p);
+    if (lost.length) this.say(`Jobs failed: ${lost.map((m) => m.title).join(', ')}.`, 'warn');
+  }
+
+  /** Call when an NPC is destroyed by anyone. */
+  killed(n: Npc): void {
+    const id = this.bounty.get(n);
+    if (!id) return;
+    this.bounty.delete(n);
+    const m = career(this.p).missions.find((o) => o.id === id);
+    if (!m) return;
+    if (bountyKill(this.p, m)) this.say(`Bounty complete: ${m.leader}. Paid ${m.reward.toLocaleString('en')} cr.`, 'good');
+    else this.say(`${n.name} confirmed. ${(m.targets ?? 1) - (m.killed ?? 0)} left.`, 'good');
+  }
+
+  private spawnBounties(): void {
+    for (const m of career(this.p).missions) {
+      if (m.kind !== 'bounty' || m.system !== this.system || !m.pos) continue;
+      if ([...this.bounty.values()].includes(m.id)) continue;
+      const home = v3(m.pos);
+      const left = (m.targets ?? 1) - (m.killed ?? 0);
+      for (let i = 0; i < left; i++) {
+        const lead = i === 0 && !m.killed;
+        const n = new Pirate(home, home.clone().add(new THREE.Vector3().randomDirection().multiplyScalar(400)),
+          lead ? { name: m.leader ?? 'Outlaw', kind: 'raider', paint: '#d8c040' } : undefined);
+        n.bounty = 0;
+        if (lead) {
+          n.hull = n.hullMax = 90;
+          n.shield = n.shieldMax = 45;
+          n.damage = 7 + m.risk;
+        }
+        this.bounty.set(n, m.id);
+        this.hooks.addNpc(n);
+      }
+    }
+  }
+
+  private dropEscort(why: string): void {
+    const e = this.escort;
+    if (!e) return;
+    this.escort = null;
+    if (!career(this.p).missions.includes(e.mission)) return;
+    fail(this.p, e.mission);
+    this.say(`Job failed: ${e.mission.title}. ${why}`, 'warn');
+  }
+
+  /** V: scan whatever is close enough, or pulse for signals. */
+  key(code: string, at: THREE.Vector3): boolean {
+    if (code !== 'KeyV') return false;
+    if (this.scan) {
+      this.scan = null;
+      this.say('Scan cancelled.');
+      return true;
+    }
+    const near = this.scannable(at);
+    if (near) {
+      this.scan = near;
+      this.hooks.sound.click();
+      return true;
+    }
+    if (this.cool > 0) {
+      this.say('Scanner recharging.');
+      return true;
+    }
+    this.cool = PULSE_COOLDOWN;
+    this.hooks.sound.surge();
+    this.startWave(at);
+    const fresh = pulse(this.p, this.system, [at.x, at.y, at.z]);
+    const known = knownSignals(this.p, this.system).length;
+    if (fresh.length) this.say(`Scanner: ${fresh.length} new signal${fresh.length > 1 ? 's' : ''} marked.`, 'good');
+    else this.say(known ? `Scanner: nothing new. ${known} signal${known > 1 ? 's' : ''} still unscanned.` : `Scanner: nothing within ${PULSE_RANGE / 1000} km.`);
+    return true;
+  }
+
+  /** The nearest thing a scan would read right now. */
+  private scannable(at: THREE.Vector3): Scan | null {
+    const c = career(this.p);
+    const opts: Scan[] = [];
+    for (const m of c.missions) {
+      if (m.kind !== 'survey' || m.system !== this.system || !m.pos) continue;
+      opts.push({ id: m.id, name: m.placeName ?? 'survey mark', at: v3(m.pos), range: MARK_RANGE, t: 0, finish: () => {
+        if (!c.missions.includes(m)) return;
+        complete(this.p, m);
+        this.say(`Survey uploaded: ${m.placeName}. Paid ${m.reward.toLocaleString('en')} cr.`, 'good');
+      } });
+    }
+    for (const s of sitesIn(SYSTEMS[this.system])) {
+      if (c.found.includes(s.id)) continue;
+      opts.push({ id: s.id, name: c.revealed.includes(s.id) ? 'signal' : s.name, at: v3(s.pos), range: SCAN_RANGE, t: 0, finish: () => this.finishSite(s) });
+    }
+    for (const s of surveysIn(SYSTEMS[this.system])) {
+      if (c.found.includes(s.id)) continue;
+      opts.push({ id: s.id, name: s.name, at: v3(s.pos), range: surveyRange(s), t: 0, finish: () => this.finishSurvey(s) });
+    }
+    // Small things first: a planet survey should not block scanning the wreck in its shadow.
+    return opts.filter((o) => o.at.distanceTo(at) < o.range).sort((a, b) => a.range - b.range)[0] ?? null;
+  }
+
+  private finishSite(s: Site): void {
+    const res = scanSite(this.p, s);
+    this.say(`${s.name}: ${res.lines[0]}`);
+    for (const l of res.lines.slice(1)) this.say(l, 'good');
+    this.say(`Survey data logged, worth about ${s.value} cr at any station.`, 'good');
+    this.hooks.sound.comm();
+    const o = this.props.get(s.id);
+    if (o) o.userData.scanned = true;
+  }
+
+  private finishSurvey(s: Survey): void {
+    const d = surveyPlanet(this.p, s);
+    this.say(`Planetary survey of ${s.name} complete. Data worth about ${d.value} cr.`, 'good');
+    this.hooks.sound.comm();
+  }
+
+  private startWave(at: THREE.Vector3): void {
+    if (!this.world) return;
+    if (this.wave) dispose(this.wave.mesh);
+    const mesh = new THREE.Mesh(
+      new THREE.SphereGeometry(1, 48, 24),
+      new THREE.MeshBasicMaterial({ color: '#4fc3ff', transparent: true, opacity: 0.15, side: THREE.BackSide, blending: THREE.AdditiveBlending, depthWrite: false, wireframe: true }),
+    );
+    mesh.position.copy(at);
+    this.world.scene.add(mesh);
+    this.wave = { mesh, t: 0 };
+  }
+
+  /** Call every frame while flying. */
+  update(dt: number, player: Ship, npcs: Npc[], flying: boolean): void {
+    this.time += dt;
+    this.cool = Math.max(0, this.cool - dt);
+    const at = player.body.pos;
+
+    for (const m of expire(this.p)) {
+      this.say(`Job failed: ${m.title}. Out of time.`, 'warn');
+      if (this.escort?.mission === m) this.escort = null;
+    }
+
+    if (this.wave) {
+      const w = this.wave;
+      w.t += dt;
+      const k = w.t / 1.6;
+      w.mesh.scale.setScalar(50 + k * k * PULSE_RANGE);
+      (w.mesh.material as THREE.MeshBasicMaterial).opacity = 0.16 * (1 - k);
+      if (k >= 1) {
+        dispose(w.mesh);
+        this.wave = null;
+      }
+    }
+
+    for (const [id, o] of this.props) {
+      o.userData.update?.(this.time);
+      o.visible = o.position.distanceTo(at) < 30000 || !!this.scan && this.scan.id === id;
+    }
+
+    if (this.scan) {
+      const s = this.scan;
+      if (!flying || s.at.distanceTo(at) > s.range * 1.3) {
+        this.scan = null;
+        this.say('Scan lost. Stay in range.', 'warn');
+      } else if ((s.t += dt) >= SCAN_TIME) {
+        this.scan = null;
+        s.finish();
+      }
+    }
+
+    const e = this.escort;
+    if (e) {
+      if (e.npc.gone) {
+        this.escort = null;
+        if (career(this.p).missions.includes(e.mission)) {
+          fail(this.p, e.mission);
+          this.say(`${e.npc.name} destroyed. Job failed.`, 'warn');
+        }
+        return;
+      }
+      const raiders = npcs.filter((n) => n instanceof Raider && !n.gone);
+      e.npc.threatened = raiders.some((n) => n.body.pos.distanceTo(e.npc.body.pos) < 2500);
+      const total = e.from.distanceTo(e.dest);
+      const done = 1 - e.npc.body.pos.distanceTo(e.dest) / total;
+      if (e.ambushes.length && done >= e.ambushes[0]) {
+        e.ambushes.shift();
+        const ahead = e.npc.body.pos.clone().addScaledVector(e.npc.body.forward(), 1400);
+        const count = 1 + e.mission.risk + Math.floor(Math.random() * 2);
+        for (let i = 0; i < count; i++) {
+          const r = new Raider(ahead, ahead.clone().add(new THREE.Vector3().randomDirection().multiplyScalar(300)));
+          r.prey = e.npc;
+          this.hooks.addNpc(r);
+        }
+        this.say(`${e.npc.name}: Contacts ahead! They are coming for us!`, 'warn');
+        this.hooks.sound.alarm();
+      }
+      const gap = at.distanceTo(e.npc.body.pos);
+      if (gap > LEASH_FAIL) return this.dropEscort('You strayed too far from the freighter.');
+      if (gap > LEASH_WARN && !e.warned) {
+        e.warned = true;
+        this.say(`${e.npc.name}: Where did you go? We cannot do this alone.`, 'warn');
+      } else if (gap < LEASH_WARN * 0.7) e.warned = false;
+      if (e.npc.body.pos.distanceTo(e.dest) < 450 && !e.npc.threatened) {
+        this.escort = null;
+        complete(this.p, e.mission);
+        this.say(`${e.npc.name}: Made it. Thanks for the company. Paid ${e.mission.reward.toLocaleString('en')} cr.`, 'good');
+        this.hooks.sound.comm();
+        e.npc.remove();
+      }
+    }
+  }
+
+  /** What V would do here, for the on-screen prompt. */
+  prompt(at: THREE.Vector3): string {
+    if (this.scan) return `Scanning ${this.scan.name}  ${Math.floor((this.scan.t / SCAN_TIME) * 100)}%   (V to cancel)`;
+    const near = this.scannable(at);
+    return near ? `V  Scan ${near.name}` : '';
+  }
+
+  markers(): Marker[] {
+    const out: Marker[] = knownSignals(this.p, this.system).map((s) => ({ name: 'Unknown signal', pos: v3(s.pos), kind: 'signal' as const, selected: false }));
+    for (const m of career(this.p).missions) {
+      const t = missionTarget(m);
+      if (t && t.system === this.system && m.pos) out.push({ name: t.name, pos: v3(t.pos), kind: 'mission', selected: false });
+    }
+    return out;
+  }
+
+  /** Places worth autopiloting to: mission targets here, and signals you have picked up. */
+  navs(): { name: string; pos: THREE.Vector3 }[] {
+    const out: { name: string; pos: THREE.Vector3 }[] = [];
+    for (const m of career(this.p).missions) {
+      const t = missionTarget(m);
+      if (t && t.system === this.system && m.pos) out.push({ name: t.name, pos: v3(t.pos) });
+    }
+    if (this.escort) {
+      const d = this.world!.def;
+      const name = d.stations.find((s) => s.id === this.escort!.mission.to)?.name ?? d.gates.find((g) => g.id === this.escort!.mission.to)?.name ?? 'Escort destination';
+      out.push({ name: `Escort: ${name}`, pos: this.escort.dest });
+    }
+    knownSignals(this.p, this.system).forEach((s, i) => out.push({ name: `Signal ${i + 1}`, pos: v3(s.pos) }));
+    return out;
+  }
+
+  /** Changes whenever the list from navs() would. */
+  navsKey(): string {
+    return `${this.system}|${career(this.p).missions.map((m) => m.id).join(',')}|${knownSignals(this.p, this.system).length}|${!!this.escort}`;
+  }
+
+  /** True once after navs() changes. */
+  navsChanged(): boolean {
+    const k = this.navsKey();
+    if (k === this.navKey) return false;
+    this.navKey = k;
+    return true;
+  }
+
+  /** Lines for the HUD's job list. */
+  objectives(): string[] {
+    const p = this.p, c = career(p);
+    const lines = c.missions.map((m) => {
+      const clock = m.deadline !== undefined ? `  ${fmtTime(m.deadline - p.playSeconds)}` : '';
+      const t = missionTarget(m);
+      const away = t && t.system !== this.system ? `  (${SYSTEMS[t.system]?.name ?? t.system})` : '';
+      let what = m.title;
+      if (m.kind === 'bounty') what = `${m.title}  ${m.killed ?? 0}/${m.targets}`;
+      if (m.kind === 'supply') what = `${m.title}  ${Math.min(p.cargo[m.good!] ?? 0, m.units!)}/${m.units}  at ${findStation(m.to!)?.station.name}`;
+      if (m.kind === 'escort') what = this.escort?.mission === m ? `${m.title}  hull ${Math.round((this.escort.npc.hull / this.escort.npc.hullMax) * 100)}%` : `${m.title}  (launch from ${findStation(m.from)?.station.name})`;
+      return `${what}${away}${clock}`;
+    });
+    if (c.data.length) lines.push(`Survey data: ${c.data.length} finding${c.data.length > 1 ? 's' : ''}, ~${c.data.reduce((a, d) => a + d.value, 0).toLocaleString('en')} cr`);
+    return lines;
+  }
+}
+
+const fmtTime = (s: number) => {
+  const t = Math.max(0, Math.ceil(s));
+  return `${Math.floor(t / 60)}:${String(t % 60).padStart(2, '0')}`;
+};
+
+/** Something to look at where each site is. */
+function buildProp(s: Site): THREE.Object3D {
+  const g = new THREE.Group();
+  g.position.set(...s.pos);
+  const spin = new THREE.Vector3(Math.random() - 0.5, Math.random() - 0.5, Math.random() - 0.5).multiplyScalar(0.08);
+  if (s.kind === 'derelict') {
+    const wreck = buildShip('hauler', '#4a4f55');
+    wreck.scale.setScalar(2.6);
+    wreck.rotation.set(0.6, 1.2, 2.4);
+    for (const e of wreck.userData.engines as THREE.Sprite[]) e.visible = false;
+    g.add(wreck);
+    const blink = glow('#ff5a3a', 26, 2);
+    blink.position.set(0, 12, -20);
+    g.add(blink);
+    g.userData.update = (t: number) => {
+      wreck.rotation.x += spin.x * 0.016;
+      wreck.rotation.y += spin.y * 0.016;
+      blink.visible = !g.userData.scanned && Math.sin(t * 3) > 0.6;
+    };
+  } else if (s.kind === 'anomaly' || s.kind === 'wake') {
+    const color = s.kind === 'anomaly' ? '#9b7bff' : '#5ad2ff';
+    const core = glow(color, s.kind === 'anomaly' ? 220 : 120, 1.6);
+    const halo = glow(color, 900, 0.35);
+    const ring = new THREE.Mesh(
+      new THREE.TorusGeometry(160, 3, 8, 64),
+      new THREE.MeshBasicMaterial({ color: new THREE.Color(color).multiplyScalar(2), transparent: true, opacity: 0.6, blending: THREE.AdditiveBlending, depthWrite: false }),
+    );
+    if (s.kind === 'wake') ring.scale.set(0.5, 0.5, 18);
+    g.add(core, halo, ring);
+    g.userData.update = (t: number) => {
+      const k = 1 + Math.sin(t * 1.3) * 0.15;
+      core.scale.setScalar((s.kind === 'anomaly' ? 220 : 120) * k);
+      ring.rotation.x = t * 0.21;
+      ring.rotation.y = t * 0.13;
+    };
+  } else if (s.kind === 'cache') {
+    const mat = new THREE.MeshStandardMaterial({ color: '#555b4a', roughness: 0.6, metalness: 0.5 });
+    for (let i = 0; i < 4; i++) {
+      const box = new THREE.Mesh(new THREE.BoxGeometry(9, 6, 14), mat);
+      box.position.set((i % 2) * 12 - 6, Math.floor(i / 2) * 8 - 4, (i % 3) * 3);
+      box.rotation.set(i * 0.4, i * 0.9, 0);
+      g.add(box);
+    }
+    const blink = glow('#ffb03a', 30, 2);
+    g.add(blink);
+    g.userData.update = (t: number) => {
+      g.rotation.y += spin.y * 0.016;
+      blink.visible = !g.userData.scanned && Math.sin(t * 5) > 0.2;
+    };
+  } else {
+    const mat = new THREE.MeshStandardMaterial({ color: '#8d959c', roughness: 0.4, metalness: 0.8 });
+    const mast = new THREE.Mesh(new THREE.CylinderGeometry(1.5, 3, 40, 8), mat);
+    const dish = new THREE.Mesh(new THREE.ConeGeometry(12, 6, 16, 1, true), mat);
+    dish.position.y = 22;
+    const blink = glow('#7fffb0', 40, 2);
+    blink.position.y = 26;
+    g.add(mast, dish, blink);
+    g.userData.update = (t: number) => {
+      g.rotation.y = t * 0.2;
+      blink.visible = Math.sin(t * 2.2) > 0.85;
+    };
+  }
+  return g;
+}

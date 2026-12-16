@@ -5,8 +5,10 @@ import { rumorsAt } from '../sim/rumors';
 import { loadPilot, savePilot } from '../sim/save';
 import { afterJump, hailLine, pastSelf, seepOf, skewLine, takeArmed, wrongClearance, wrongRumor, type Wrong } from '../sim/seepage';
 import { findStation, START_STATION, SYSTEMS } from '../sim/systems';
+import { notePrices } from '../sim/trade';
 import type { GateDef, StationDef } from '../sim/types';
 import { Sound } from './audio';
+import { CareerControl } from './career';
 import { Follower, Hauler, Passerby, Pirate, Ship, Shots, SHOT_SPEED, Sparks, type Npc } from './combat';
 import { IDLE, lead, PLAYER_FLIGHT, type Controls } from './flight';
 import { Hud, type Marker } from './hud';
@@ -51,6 +53,8 @@ export class Game {
   private sparks = new Sparks();
 
   private navs: Nav[] = [];
+  private baseNavs: Nav[] = [];
+  private career: CareerControl;
   private nav = 0;
   private target: Npc | null = null;
   private use: Use | null = null;
@@ -78,6 +82,7 @@ export class Game {
     this.input.onKey = (k) => this.key(k);
     this.hud = new Hud(uiRoot);
     this.ui = new Ui(uiRoot);
+    this.career = new CareerControl({ hud: this.hud, sound: this.sound, pilot: () => this.pilot, addNpc: (n) => this.addNpc(n) });
     addEventListener('resize', () => this.resize());
     addEventListener('blur', () => { if (this.mode === 'flying' || this.mode === 'lane') this.pause(); });
     this.resize();
@@ -166,6 +171,7 @@ export class Game {
     }
     const b = this.player.body;
     if (k === 'KeyF') this.use?.go();
+    if (this.career.key(k, b.pos)) return;
     if (k === 'KeyC') {
       b.toggleCruise();
       this.autopilot = false;
@@ -213,7 +219,7 @@ export class Game {
       const side = new THREE.Vector3(0, -220, 0);
       this.addNpc(new Hauler(l.from.clone().add(side), l.to.clone().add(side), Math.random() * 0.3));
     }
-    this.navs = [
+    this.baseNavs = [
       ...def.stations.map((o) => ({ name: o.name, pos: v3(o.pos) })),
       ...def.gates.map((o) => ({ name: o.name, pos: v3(o.pos) })),
       ...this.world.lanes.flatMap((l) => [
@@ -221,7 +227,21 @@ export class Game {
         { name: `${l.def.name}, far end`, pos: l.to },
       ]),
     ];
+    this.career.enterSystem(this.world);
+    this.navs = [...this.baseNavs, ...this.career.navs()];
     this.nav = 0;
+  }
+
+  /** Mission targets and scanner signals come and go; keep the selected destination if it is still there. */
+  private refreshNavs(): void {
+    const was = this.navs[this.nav];
+    this.navs = [...this.baseNavs, ...this.career.navs()];
+    const i = was ? this.navs.findIndex((n) => n.pos === was.pos || n.name === was.name) : -1;
+    if (i >= 0) this.nav = i;
+    else {
+      this.nav = Math.min(this.nav, this.navs.length - 1);
+      this.autopilot = false;
+    }
   }
 
   private fitShip(): void {
@@ -251,6 +271,8 @@ export class Game {
     if (!quiet && takeArmed(p, 'bar')) rumors.unshift(wrongRumor(p));
     p.lastStation = st.id;
     p.hull = this.player.hull;
+    if (!quiet) this.career.docked(st);
+    notePrices(p, st);
     this.save();
     this.setMode('docked');
     this.autopilot = false;
@@ -284,11 +306,13 @@ export class Game {
     this.setMode('flying');
     this.sound.release();
     this.hud.say(`${st.name}: Clear skies, ${this.pilot.callsign}.`);
+    this.career.launched(st);
   }
 
   private enterGate(gate: GateDef): void {
     const p = this.pilot;
     p.hull = this.player.hull;
+    this.career.leaving();
     const rec = recordJump(p, this.world.def.id, gate.to);
     const wrong = afterJump(p, rec);
     this.save();
@@ -473,6 +497,7 @@ export class Game {
     const fee = Math.round(p.credits * 0.1);
     p.credits -= fee;
     p.cargo = {};
+    this.career.died();
     p.hull = HULL_MAX;
     const home = findStation(p.lastStation) ?? findStation(START_STATION)!;
     this.enterSystem(home.system.id);
@@ -576,6 +601,7 @@ export class Game {
       this.pilot.credits += n.bounty;
       if (n.bounty) this.hud.say(`${n.name} destroyed. Bounty: ${n.bounty} cr.`, 'good');
     }
+    this.career.killed(n);
     n.remove();
   }
 
@@ -654,6 +680,8 @@ export class Game {
     this.updateCamera(dt);
     if (this.mode === 'flying') leadPoint = this.shoot(dt);
     this.updateNpcs(dt);
+    this.career.update(dt, s, this.npcs, this.mode === 'flying');
+    if (this.career.navsChanged()) this.refreshNavs();
 
     const speed = b.vel.length();
     const fast = THREE.MathUtils.clamp(speed / LANE_SPEED, 0, 1);
@@ -663,11 +691,18 @@ export class Game {
     if (!alive) return;
 
     this.use = this.mode === 'flying' ? this.findUse() : null;
-    this.hud.prompt(this.mode === 'lane' ? 'F  Leave the lane' : (this.use?.label ?? ''));
+    const scanPrompt = this.mode === 'flying' ? this.career.prompt(b.pos) : '';
+    this.hud.prompt(this.mode === 'lane' ? 'F  Leave the lane' : [this.use?.label, scanPrompt].filter(Boolean).join('     '));
     this.counterSlip = Math.max(0, this.counterSlip - dt);
     const slip = this.counterSlip > 0 && this.counterSlip < 6 ? Math.floor((6 - this.counterSlip) * 3) : 0;
 
     const markers: Marker[] = this.navs.map((n, i) => ({ name: n.name, pos: n.pos, kind: 'nav' as const, selected: i === this.nav }));
+    // Mission and signal markers replace the plain nav marker at the same spot.
+    for (const m of this.career.markers()) {
+      const i = markers.findIndex((o) => o.pos.equals(m.pos));
+      if (i >= 0) markers[i] = { ...m, name: markers[i].name, selected: markers[i].selected };
+      else markers.push(m);
+    }
     for (const n of this.npcs) {
       if (!n.name || n.body.pos.distanceTo(b.pos) > 5000) continue;
       markers.push({ name: n.name, pos: n.body.pos, kind: n.team === 'pirate' ? 'hostile' : n.team === 'civil' ? 'civil' : 'unknown', selected: n === this.target });
@@ -689,6 +724,7 @@ export class Game {
       leadPoint,
       mouseFlight: this.mouseFlight && !this.autopilot,
       aiming: !!leadPoint,
+      objectives: this.career.objectives(),
     }, this.camera, b.pos, this.input.x, this.input.y);
   }
 

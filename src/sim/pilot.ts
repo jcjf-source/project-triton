@@ -1,3 +1,4 @@
+import { reservedCargo, type CareerState } from './career';
 import { step } from './rng';
 import { START_STATION } from './systems';
 import type { GoodId, JumpRecord, Loadout, Tier } from './types';
@@ -20,6 +21,8 @@ export interface Pilot {
   firstWrong: number;
   lastWrong: number;
   armed: string[];
+  /** Missions, market memory and exploration. Created on first use; see career.ts. */
+  career?: CareerState;
 }
 
 export const HULL_MAX = 100;
@@ -73,6 +76,7 @@ export function recordJump(p: Pilot, from: string, to: string): JumpRecord {
   return rec;
 }
 
+/** Hold space in use, including sealed mission freight. */
 export function cargoUsed(p: Pilot): number {
-  return Object.values(p.cargo).reduce((a, b) => a + (b ?? 0), 0);
+  return Object.values(p.cargo).reduce((a, b) => a + (b ?? 0), 0) + reservedCargo(p);
 }

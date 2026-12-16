@@ -2,7 +2,11 @@ import type { LookOverrides } from './look';
 import type { PlanetKind, RingDef } from './planets';
 
 export type Vec3 = [number, number, number];
-export type GoodId = 'rations' | 'alloy' | 'coolant' | 'medicine';
+export type GoodId =
+  | 'rations' | 'water' | 'ore' | 'alloy' | 'coolant'
+  | 'fuel' | 'machinery' | 'electronics' | 'medicine' | 'luxuries';
+/** What a station makes and needs. Drives prices for any good the station does not set itself. See economy.ts. */
+export type Economy = 'agri' | 'industrial' | 'refinery' | 'mining' | 'research' | 'medical' | 'frontier' | 'military' | 'tourism';
 export type Tier = 1 | 2 | 3;
 
 export interface Rumor { who: string; text: string }
@@ -13,8 +17,10 @@ export interface StationDef {
   bar: string;
   blurb: string;
   pos: Vec3;
-  /** Multiplier on each good's base price. Below 1 = produced here. */
-  prices: Record<GoodId, number>;
+  /** Multiplier on a good's base price. Below 1 = produced here. Goods left out are priced from `economy`. */
+  prices: Partial<Record<GoodId, number>>;
+  /** Optional. Without it, economy.ts picks one from the station id. */
+  economy?: Economy;
   /** Who runs the station, when it differs from the system's faction. */
   faction?: string;
   /** Overheard at the bar. Older stations keep theirs in rumors.ts. */
