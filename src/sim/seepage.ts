@@ -4,10 +4,10 @@
  * If you want the game to surprise you, stop reading here.
  * ####################################################################
  */
-import { roll, type Pilot } from './pilot';
-import type { JumpRecord } from './types';
+import { cargoUsed, holdSize, roll, type Pilot } from './pilot';
+import type { GoodId, JumpRecord } from './types';
 
-export type Wrong = 'phantom' | 'twin' | 'long-transit' | 'dock' | 'bar' | 'counter' | 'return' | 'hail' | 'skew';
+export type Wrong = 'phantom' | 'twin' | 'long-transit' | 'dock' | 'bar' | 'counter' | 'return' | 'hail' | 'skew' | 'manifest';
 
 /** How far gone things are: 0 nothing yet, 1 uneasy, 2 wrong, 3 much worse. Only ever rises. */
 export type Dread = 0 | 1 | 2 | 3;
@@ -15,6 +15,7 @@ export type Dread = 0 | 1 | 2 | 3;
 const CALM_JUMPS = 2;
 /** Destination seepage at which each kind of wrong joins the pool. */
 const HAIL_AT = 0.15;
+const MANIFEST_AT = 0.2;
 const RETURN_AT = 0.3;
 const DREAD_AT = [0.2, 0.45];
 
@@ -35,6 +36,7 @@ export function afterJump(p: Pilot, rec: JumpRecord): Wrong | null {
 
   const pool: Wrong[] = ['phantom', 'twin', 'long-transit', 'dock', 'bar', 'counter'];
   if (!first && s > HAIL_AT) pool.push('hail', 'skew');
+  if (!first && s > MANIFEST_AT) pool.push('manifest');
   if (!first && s > RETURN_AT) pool.push('return', 'return');
   const wrong = first ? (['twin', 'dock', 'counter'] as Wrong[])[Math.floor(pick * 3)] : pool[Math.floor(pick * pool.length)];
   p.lastWrong = rec.n;
@@ -134,4 +136,21 @@ export function skewLine(p: Pilot, system: string): string {
     seconds < 3.2e7 ? `${Math.round(seconds / 86400)} days` :
     `${(seconds / 3.156e7).toFixed(1)} years`;
   return `Beacon sync: ship clock behind local time by ${gap}. Correcting.`;
+}
+
+/**
+ * The hold comes out of the gate with one crate more than went in: freight an earlier jump was carrying.
+ * Adds the crate if there is room. Returns the cargo scan line either way.
+ */
+export function strayCargo(p: Pilot): string {
+  const laden = p.jumps.filter((j) => Object.values(j.cargo).some((n) => n));
+  if (!laden.length) return 'Cargo scan: hold mass reads 2.1 tonnes over manifest. Nothing in there you did not load. Rescanning.';
+  const was = oneOf(p, laden);
+  const goods = (Object.keys(was.cargo) as GoodId[]).filter((g) => was.cargo[g]);
+  const good = oneOf(p, goods);
+  if (holdSize(p) - cargoUsed(p) < 1) {
+    return `Cargo scan: one crate of ${good} more than the hold can carry. The seal on it is yours, jump ${was.n}.`;
+  }
+  p.cargo[good] = (p.cargo[good] ?? 0) + 1;
+  return `Cargo scan: 1 ${good} not on manifest. Sealed by ${was.callsign}, jump ${was.n}. It is still cold from the gap.`;
 }

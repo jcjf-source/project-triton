@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { cargoUsed, newPilot, recordJump } from '../src/sim/pilot';
 import { loadPilot, savePilot } from '../src/sim/save';
-import { afterJump, dread, hailLine, skewLine, wrongClearance, wrongRumor, type Wrong } from '../src/sim/seepage';
+import { afterJump, dread, hailLine, skewLine, strayCargo, wrongClearance, wrongRumor, type Wrong } from '../src/sim/seepage';
 import { SYSTEMS } from '../src/sim/systems';
 import { buy, buyPrice, GOOD_IDS, repair, sell, sellPrice, upgrade } from '../src/sim/trade';
 
@@ -122,7 +122,7 @@ describe('the gates get worse', () => {
       const { p, seen } = haul(seed, 60);
       for (const s of seen.slice(0, 1)) expect(['twin', 'dock', 'counter']).toContain(s.wrong);
       for (const s of seen) {
-        if (s.wrong === 'hail' || s.wrong === 'skew' || s.wrong === 'return') expect(s.dread).toBeGreaterThanOrEqual(1);
+        if (['hail', 'skew', 'return', 'manifest'].includes(s.wrong)) expect(s.dread).toBeGreaterThanOrEqual(1);
       }
       if (seen.some((s) => s.wrong === 'hail' || s.wrong === 'skew')) heard++;
       expect(Object.values(p.seep).every((v) => v <= 1)).toBe(true);
@@ -140,6 +140,19 @@ describe('the gates get worse', () => {
     expect(hailLine(p)).toMatch(/^T.*Jump \d+/);
     expect(wrongClearance(p, 'Low Harbor')).toMatch(/^Low Harbor: /);
     expect(wrongRumor(p).text.length).toBeGreaterThan(10);
+  });
+
+  it('brings back freight an earlier jump was carrying, if there is room', () => {
+    const p = newPilot('T', '#fff', 5);
+    expect(strayCargo(p)).toMatch(/over manifest/);
+    p.cargo.rations = 3;
+    recordJump(p, 'halden', 'verge');
+    p.cargo = {};
+    expect(strayCargo(p)).toMatch(/1 rations not on manifest.*jump 1/);
+    expect(p.cargo.rations).toBe(1);
+    p.cargo.rations = 10_000;
+    expect(strayCargo(p)).toMatch(/more than the hold can carry/);
+    expect(p.cargo.rations).toBe(10_000);
   });
 
   it('lets the clock drift from seconds to years', () => {

@@ -126,7 +126,8 @@ function buildStation(def: StationDef): THREE.Group {
   return g;
 }
 
-function buildGate(def: GateDef, inward: THREE.Vector3): THREE.Group {
+/** `seep` is shared by every gate in the system: 0 healthy, 1 very wrong. */
+function buildGate(def: GateDef, inward: THREE.Vector3, seep: { value: number }): THREE.Group {
   const g = new THREE.Group();
   g.position.copy(v3(def.pos));
   g.lookAt(inward);
@@ -145,7 +146,7 @@ function buildGate(def: GateDef, inward: THREE.Vector3): THREE.Group {
     depthWrite: false,
     side: THREE.DoubleSide,
     blending: THREE.AdditiveBlending,
-    uniforms: { t: { value: 0 } },
+    uniforms: { t: { value: 0 }, seep },
     vertexShader: `#include <common>
       #include <logdepthbuf_pars_vertex>
       varying vec2 p;
@@ -156,18 +157,33 @@ function buildGate(def: GateDef, inward: THREE.Vector3): THREE.Group {
       }`,
     fragmentShader: `#include <common>
       #include <logdepthbuf_pars_fragment>
-      varying vec2 p; uniform float t; ${NOISE}
+      varying vec2 p; uniform float t, seep; ${NOISE}
       void main(){
         #include <logdepthbuf_fragment>
-        float r = length(p), a = atan(p.y,p.x) + t*.25 + 2.5/(r+.25);
-        float f = fbm(vec3(cos(a)*2.,sin(a)*2.,r*3.-t*.5));
+        float sick = smoothstep(.1,.8,seep);
+        // As it sickens the swirl slows, hitches, and starts to turn back on itself.
+        float spin = t*.25*(1.-sick*1.4) + sick*.35*sin(t*3.1)*step(.6, fract(t*.37));
+        float r = length(p), a = atan(p.y,p.x) + spin + 2.5/(r+.25);
+        float f = fbm(vec3(cos(a)*2.,sin(a)*2.,r*3.-t*.5*(1.-sick*.7)));
         float m = smoothstep(.35,.8,f)*(1.-smoothstep(.75,1.,r))*smoothstep(.05,.5,r);
-        gl_FragColor = vec4(mix(vec3(.08,.25,.5),vec3(.5,.85,1.),f)*m*1.5,1.);
+        vec3 col = mix(vec3(.08,.25,.5),vec3(.5,.85,1.),f);
+        col = mix(col, mix(vec3(.25,.04,.05),vec3(.9,.55,.45),f), sick);
+        // Dark shapes pressed against the far side of the membrane.
+        float press = smoothstep(.62,.7, fbm(vec3(p*3.,t*.08))) * smoothstep(.3,.9,seep);
+        gl_FragColor = vec4(col*m*1.5*(1.-press*.9),1.);
       }`,
   });
   g.add(new THREE.Mesh(new THREE.CircleGeometry(205, 48), swirl));
   g.traverse((o) => { if ((o as THREE.Mesh).material === steel) o.castShadow = o.receiveShadow = true; });
-  g.userData.update = (t: number) => (swirl.uniforms.t.value = t);
+  const calm = new THREE.Color('#7fc8ff'), sore = new THREE.Color('#ff6a52');
+  g.userData.update = (t: number) => {
+    swirl.uniforms.t.value = t;
+    const s = seep.value;
+    hot.emissive.copy(calm).lerp(sore, THREE.MathUtils.smoothstep(s, 0.15, 0.8));
+    // The inner ring browns out now and then, more often the worse it gets.
+    const stutter = Math.sin(t * 7.3) * Math.sin(t * 2.9 + 1) > 1 - s * 0.9 ? 0.15 : 1;
+    hot.emissiveIntensity = 4 * stutter;
+  };
   return g;
 }
 
@@ -182,6 +198,8 @@ export class World {
   lanes: Lane[] = [];
   readonly look: SystemLook;
   private animated: THREE.Object3D[] = [];
+  /** How wrong this system's gates look. Set every frame from the pilot's seepage. */
+  readonly gateSeep = { value: 0 };
   private stars: THREE.Points;
   private dust: THREE.Points;
   private dustSeed = Float32Array.from({ length: DUST * 3 }, () => Math.random() * DUST_BOX);
@@ -250,7 +268,7 @@ export class World {
       this.animate(buildStation(s));
       this.solids.push({ pos: v3(s.pos), r: 95 });
     }
-    for (const g of def.gates) this.animate(buildGate(g, v3(def.stations[0].pos)));
+    for (const g of def.gates) this.animate(buildGate(g, v3(def.stations[0].pos), this.gateSeep));
     for (const l of def.lanes) this.buildLane(l);
     for (const f of def.fields) this.buildField(v3(f.pos), f.radius, f.count, hash(f.name), (f as { color?: string }).color ?? '#75695c');
 
