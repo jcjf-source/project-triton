@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { FlightBody, IDLE, lead, type FlightStats } from './flight';
+import type { EngineVoice } from '../sim/hulls';
 import { buildShip, dispose, glow, setEngines, type HullKind } from './ships';
 
 export const SHOT_SPEED = 900;
@@ -7,6 +8,10 @@ const SHOT_LIFE = 1.3;
 const MAX_SHOTS = 240;
 
 export type Team = 'player' | 'pirate' | 'civil' | 'unknown';
+
+const VOICE_OF: Record<HullKind, EngineVoice> = {
+  scout: 'turbine', fighter: 'howler', freighter: 'diesel', explorer: 'ion', raider: 'howler', hauler: 'diesel',
+};
 
 /** Anything that flies, shoots or gets shot at, including the player. */
 export class Ship {
@@ -22,19 +27,23 @@ export class Ship {
   shieldWait = 0;
   damage = 10;
   radius = 9;
+  /** Damage that gets past the shield is divided by this. */
+  armor = 1;
+  voice: EngineVoice;
 
   constructor(name: string, team: Team, stats: FlightStats, kind: HullKind, paint: string) {
     this.name = name;
     this.team = team;
     this.body = new FlightBody(stats);
     this.mesh = buildShip(kind, paint);
+    this.voice = VOICE_OF[kind];
   }
 
   hit(damage: number): void {
     this.shieldWait = 4;
     const soaked = Math.min(this.shield, damage);
     this.shield -= soaked;
-    this.hull -= damage - soaked;
+    this.hull -= (damage - soaked) / this.armor;
   }
 
   regen(dt: number): void {

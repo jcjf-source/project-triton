@@ -1,5 +1,6 @@
 import { hash, makeRng } from './rng';
-import { cargoUsed, HOLD_SIZE, HULL_MAX, type Pilot } from './pilot';
+import { HULLS, swapCost, type ShipId } from './hulls';
+import { cargoUsed, holdSize, HULL_MAX, type Pilot } from './pilot';
 import type { GoodId, Loadout, StationDef, Tier } from './types';
 
 export const GOODS: Record<GoodId, { name: string; base: number }> = {
@@ -26,7 +27,7 @@ export function sellPrice(st: StationDef, good: GoodId, playSeconds: number): nu
 /** Buys up to `qty`, limited by money and space. Returns how many were bought. */
 export function buy(p: Pilot, st: StationDef, good: GoodId, qty: number): number {
   const price = buyPrice(st, good, p.playSeconds);
-  const n = Math.max(0, Math.min(qty, HOLD_SIZE[p.loadout.hold] - cargoUsed(p), Math.floor(p.credits / price)));
+  const n = Math.max(0, Math.min(qty, holdSize(p) - cargoUsed(p), Math.floor(p.credits / price)));
   p.credits -= n * price;
   if (n) p.cargo[good] = (p.cargo[good] ?? 0) + n;
   return n;
@@ -63,4 +64,24 @@ export function repair(p: Pilot): void {
   const spend = Math.min(repairCost(p), p.credits);
   p.hull = Math.min(HULL_MAX, p.hull + spend / 2);
   p.credits -= spend;
+}
+
+export type ShipRefusal = 'owned' | 'credits' | 'cargo';
+
+/** Why the pilot cannot swap to this hull right now, or null if they can. */
+export function shipRefusal(p: Pilot, to: ShipId): ShipRefusal | null {
+  const from = p.ship ?? 'wren';
+  if (from === to) return 'owned';
+  if (p.credits < swapCost(from, to)) return 'credits';
+  if (cargoUsed(p) > holdSize({ ...p, ship: to })) return 'cargo';
+  return null;
+}
+
+/** Trades the current hull in for another. Upgrades move across; the new hull comes fully repaired. */
+export function buyShip(p: Pilot, to: ShipId): boolean {
+  if (!HULLS[to] || shipRefusal(p, to)) return false;
+  p.credits -= swapCost(p.ship ?? 'wren', to);
+  p.ship = to;
+  p.hull = HULL_MAX;
+  return true;
 }
