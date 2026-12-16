@@ -64,7 +64,7 @@ export const LOOKS = {
   },
   /** Cold, deep blue, a long way from the sun. Neptune and Triton. */
   abyssal: {
-    nebula: { colors: ['#0b2a55', '#123c66', '#7fd6ff'], density: 0.6, style: 'veil', dust: 0.5, band: 0.7 },
+    nebula: { colors: ['#0b2a55', '#1a4a7a', '#7fd6ff'], density: 1.0, style: 'veil', dust: 0.45, band: 0.8 },
     haze: { color: '#3f7bd0', density: 0.006, glow: 0.6 },
     rays: 0.5,
     flare: 0.6,
