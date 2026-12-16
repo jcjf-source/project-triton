@@ -257,7 +257,7 @@ export function dispose(root: THREE.Object3D): void {
   root.traverse((o) => {
     const m = o as THREE.Mesh;
     // Sprites all share one geometry inside three.js, so leave that alone.
-    if (m.geometry && !(o instanceof THREE.Sprite)) m.geometry.dispose();
+    if (m.geometry && !(o instanceof THREE.Sprite) && !m.geometry.userData.shared) m.geometry.dispose();
     if (o instanceof THREE.InstancedMesh) o.dispose();
     for (const mat of m.material ? [m.material].flat() : []) {
       // Procedural material textures are shared by every hull and station, so they stay.

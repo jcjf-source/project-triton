@@ -53,7 +53,29 @@ export class Ship {
     if (this.shieldWait <= 0) this.shield = Math.min(this.shieldMax, this.shield + this.shieldMax * 0.12 * dt);
   }
 
-  syncMesh(): void {
+  private shieldFx: THREE.Mesh<THREE.SphereGeometry, THREE.ShaderMaterial> | null = null;
+
+  /** Light up the shield bubble where a shot struck it. */
+  flashShield(at: THREE.Vector3): void {
+    if (!this.shieldFx) {
+      this.shieldFx = new THREE.Mesh(shieldGeometry(), shieldMaterial());
+      this.shieldFx.frustumCulled = false;
+      this.mesh.add(this.shieldFx);
+    }
+    this.mesh.updateMatrixWorld();
+    const u = this.shieldFx.material.uniforms;
+    u.hit.value.copy(this.mesh.worldToLocal(at.clone())).normalize();
+    u.age.value = 0;
+    u.strength.value = this.shieldMax ? 0.4 + 0.6 * (this.shield / this.shieldMax) : 0.5;
+    this.shieldFx.scale.setScalar((this.radius * 1.15) / this.mesh.scale.x);
+  }
+
+  syncMesh(dt = 1 / 60): void {
+    if (this.shieldFx) {
+      const u = this.shieldFx.material.uniforms;
+      u.age.value += dt;
+      this.shieldFx.visible = u.age.value < 0.7;
+    }
     this.mesh.position.copy(this.body.pos);
     this.mesh.quaternion.copy(this.body.quat);
     setEngines(this.mesh, Math.min(1.4, this.body.vel.length() / this.body.stats.speed));
@@ -136,10 +158,78 @@ export class Shots {
   }
 }
 
+let shieldGeo: THREE.SphereGeometry | null = null;
+const shieldGeometry = () => {
+  if (!shieldGeo) {
+    shieldGeo = new THREE.SphereGeometry(1, 32, 20);
+    shieldGeo.userData.shared = true;
+  }
+  return shieldGeo;
+};
+
+/** A fresnel bubble with a bright, rippling spot where it was hit. */
+function shieldMaterial(): THREE.ShaderMaterial {
+  return new THREE.ShaderMaterial({
+    uniforms: { hit: { value: new THREE.Vector3(0, 0, -1) }, age: { value: 9 }, strength: { value: 1 }, color: { value: new THREE.Color('#6fc8ff') } },
+    vertexShader: /* glsl */ `
+      varying vec3 vP;
+      varying vec3 vN;
+      varying vec3 vV;
+      void main() {
+        vP = normalize(position);
+        vec4 mv = modelViewMatrix * vec4(position, 1.0);
+        vN = normalize(normalMatrix * normal);
+        vV = normalize(-mv.xyz);
+        gl_Position = projectionMatrix * mv;
+      }`,
+    fragmentShader: /* glsl */ `
+      uniform vec3 hit, color;
+      uniform float age, strength;
+      varying vec3 vP;
+      varying vec3 vN;
+      varying vec3 vV;
+      void main() {
+        float fade = exp(-age * 6.0);
+        float rim = pow(1.0 - abs(dot(normalize(vN), normalize(vV))), 3.0);
+        float d = acos(clamp(dot(vP, hit), -1.0, 1.0));
+        float spot = exp(-d * d * 18.0);
+        float ripple = 0.5 + 0.5 * sin(d * 30.0 - age * 40.0);
+        float hex = step(0.92, max(abs(sin(vP.x * 40.0)), max(abs(sin(vP.y * 40.0)), abs(sin(vP.z * 40.0)))));
+        float a = (rim * 0.35 + spot * (1.2 + ripple * 0.8) + hex * spot * 0.8) * fade * strength;
+        gl_FragColor = vec4(color * a * 2.5, 1.0);
+      }`,
+    blending: THREE.AdditiveBlending,
+    transparent: true,
+    depthWrite: false,
+  });
+}
+
+let ringTex: THREE.CanvasTexture | null = null;
+function ringTexture(): THREE.CanvasTexture {
+  if (ringTex) return ringTex;
+  const c = document.createElement('canvas');
+  c.width = c.height = 256;
+  const g = c.getContext('2d')!;
+  const grad = g.createRadialGradient(128, 128, 60, 128, 128, 128);
+  grad.addColorStop(0, 'rgba(255,255,255,0)');
+  grad.addColorStop(0.75, 'rgba(255,255,255,0.15)');
+  grad.addColorStop(0.92, 'rgba(255,255,255,1)');
+  grad.addColorStop(1, 'rgba(255,255,255,0)');
+  g.fillStyle = grad;
+  g.fillRect(0, 0, 256, 256);
+  ringTex = new THREE.CanvasTexture(c);
+  ringTex.userData.shared = true;
+  return ringTex;
+}
+
+let debrisGeo: THREE.BufferGeometry | null = null;
+let debrisMat: THREE.MeshStandardMaterial | null = null;
+
 /** Short-lived glowing puffs for hits and explosions. */
 export class Sparks {
   group = new THREE.Group();
-  private live: { s: THREE.Sprite; vel: THREE.Vector3; life: number; max: number; size: number }[] = [];
+  private live: { s: THREE.Sprite; vel: THREE.Vector3; life: number; max: number; size: number; grow?: number }[] = [];
+  private debris: { m: THREE.Mesh; vel: THREE.Vector3; spin: THREE.Vector3; ember: THREE.Sprite; life: number }[] = [];
 
   burst(pos: THREE.Vector3, color: string, count: number, size: number, speed: number, life: number): void {
     for (let i = 0; i < count; i++) {
@@ -151,10 +241,44 @@ export class Sparks {
     }
   }
 
-  explode(pos: THREE.Vector3): void {
-    this.burst(pos, '#fff2d0', 3, 90, 5, 0.5);
-    this.burst(pos, '#ff8a3a', 22, 34, 70, 1.5);
-    this.burst(pos, '#7a2f16', 12, 60, 28, 2.4);
+  /** `scale` is about the ship's size: 1 for a fighter, 2 or more for a freighter. */
+  explode(pos: THREE.Vector3, scale = 1): void {
+    this.burst(pos, '#ffffff', 1, 160 * scale, 0, 0.18);
+    this.burst(pos, '#fff2d0', 3, 90 * scale, 5, 0.5);
+    this.burst(pos, '#ff8a3a', 22, 34 * scale, 70 * scale, 1.5);
+    this.burst(pos, '#7a2f16', 12, 60 * scale, 28 * scale, 2.4);
+    this.burst(pos, '#ffd9a0', 14, 5, 160 * scale, 0.9);
+    // Shockwave ring.
+    const ring = new THREE.Sprite(new THREE.SpriteMaterial({ map: ringTexture(), color: new THREE.Color('#ffd2a0').multiplyScalar(2.5), blending: THREE.AdditiveBlending, transparent: true, depthWrite: false }));
+    ring.position.copy(pos);
+    this.group.add(ring);
+    this.live.push({ s: ring, vel: new THREE.Vector3(), life: 0.9, max: 0.9, size: 1, grow: 260 * scale });
+    // Tumbling hull fragments with hot edges.
+    if (!debrisGeo) {
+      debrisGeo = new THREE.BoxGeometry(1, 0.4, 1.6);
+      debrisGeo.userData.shared = true;
+    }
+    debrisMat ??= new THREE.MeshStandardMaterial({ color: '#4a4c50', roughness: 0.6, metalness: 0.7, flatShading: true });
+    for (let i = 0; i < 8 + Math.round(6 * scale); i++) {
+      const m = new THREE.Mesh(debrisGeo, debrisMat);
+      m.position.copy(pos);
+      m.scale.setScalar((0.6 + Math.random() * 1.8) * scale);
+      const ember = glow('#ff9a40', 4 * scale, 2);
+      m.add(ember);
+      this.group.add(m);
+      const vel = new THREE.Vector3().randomDirection().multiplyScalar((20 + Math.random() * 70) * scale);
+      this.debris.push({ m, vel, spin: new THREE.Vector3().randomDirection().multiplyScalar(1 + Math.random() * 5), ember, life: 2.5 + Math.random() * 2.5 });
+    }
+  }
+
+  /** A puff of smoke or a spark from a damaged hull. */
+  smoke(pos: THREE.Vector3, vel: THREE.Vector3, size: number): void {
+    const spark = Math.random() < 0.25;
+    const s = glow(spark ? '#ffb060' : '#3a3634', spark ? size * 0.5 : size, spark ? 2 : 0.8);
+    s.position.copy(pos).add(new THREE.Vector3().randomDirection().multiplyScalar(size * 0.3));
+    this.group.add(s);
+    const life = spark ? 0.4 : 1.6;
+    this.live.push({ s, vel: vel.clone().multiplyScalar(0.3).add(new THREE.Vector3().randomDirection().multiplyScalar(spark ? 30 : 4)), life, max: life, size });
   }
 
   update(dt: number): void {
@@ -168,7 +292,22 @@ export class Sparks {
       const k = p.life / p.max;
       p.s.position.addScaledVector(p.vel, dt);
       p.s.material.opacity = k * k;
-      p.s.scale.setScalar(p.size * (1.6 - k * 0.8));
+      p.s.scale.setScalar(p.grow ? p.grow * Math.sqrt(1 - k) + 1 : p.size * (1.6 - k * 0.8));
+      return true;
+    });
+    this.debris = this.debris.filter((d) => {
+      d.life -= dt;
+      if (d.life <= 0) {
+        d.m.removeFromParent();
+        d.ember.material.dispose();
+        return false;
+      }
+      d.m.position.addScaledVector(d.vel, dt);
+      d.m.rotation.x += d.spin.x * dt;
+      d.m.rotation.y += d.spin.y * dt;
+      d.m.rotation.z += d.spin.z * dt;
+      d.ember.material.opacity = Math.max(0, Math.min(1, (d.life - 1) / 2));
+      if (d.life < 0.6) d.m.scale.multiplyScalar(1 - dt * 3);
       return true;
     });
   }
