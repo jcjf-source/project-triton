@@ -1,5 +1,6 @@
 import { step } from './rng';
 import { START_STATION } from './systems';
+import type { StoryState } from './campaign';
 import type { GoodId, JumpRecord, Loadout, Tier } from './types';
 
 export interface Pilot {
@@ -20,6 +21,8 @@ export interface Pilot {
   firstWrong: number;
   lastWrong: number;
   armed: string[];
+  /** Story campaign progress. Missing in saves from before the campaign; see campaign.ts. */
+  story?: StoryState;
 }
 
 export const HULL_MAX = 100;

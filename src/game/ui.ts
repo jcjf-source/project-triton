@@ -1,4 +1,5 @@
 import { cargoUsed, HOLD_SIZE, HULL_MAX, type Pilot } from '../sim/pilot';
+import type { Line } from '../sim/campaign';
 import type { Rumor } from '../sim/rumors';
 import { buy, buyPrice, GOOD_IDS, GOODS, repair, repairCost, sell, sellPrice, upgrade, UPGRADES } from '../sim/trade';
 import type { Loadout, StationDef, Tier } from '../sim/types';
@@ -24,6 +25,17 @@ const CONTROLS: [string, string][] = [
   ['F', 'Dock, enter a lane, or use a gate'], ['N', 'Next destination'], ['G', 'Autopilot to destination'],
   ['T', 'Next target'], ['Space', 'Mouse steering on / off'], ['M', 'Mute'], ['P or Esc', 'Pause'],
 ];
+
+/** What the story wants to show while docked. */
+export interface StationStory {
+  /** Conversations that just happened here, newest last. */
+  scenes: { title: string; lines: Line[] }[];
+  choices: { id: string; label: string }[];
+  choose: (id: string) => void;
+  mission: string;
+  objective: string;
+  journal: string[];
+}
 
 export class Ui {
   private root: HTMLElement;
@@ -89,11 +101,11 @@ export class Ui {
     ));
   }
 
-  station(st: StationDef, p: Pilot, rumors: Rumor[], hooks: { changed: () => void; launch: () => void; click: () => void }): void {
-    let tab: 'bar' | 'trade' | 'ship' = 'bar';
+  station(st: StationDef, p: Pilot, rumors: Rumor[], hooks: { changed: () => void; launch: () => void; click: () => void }, story?: StationStory): void {
+    let tab: 'bar' | 'trade' | 'ship' | 'journal' = 'bar';
     const body = h('div', { className: 'body' });
     const status = h('p', { className: 'status' });
-    const names = { bar: st.bar, trade: 'Market', ship: 'Shipyard' };
+    const names = { bar: st.bar, trade: 'Market', ship: 'Shipyard', journal: 'Journal' };
     const tabs = (Object.keys(names) as (keyof typeof names)[]).map((id) => {
       const b = h('button', { onclick: () => { tab = id; hooks.click(); render(); } }, names[id]);
       b.dataset.tab = id;
@@ -110,9 +122,19 @@ export class Ui {
       tabs.forEach((b) => b.classList.toggle('on', b.dataset.tab === tab));
       status.textContent = `${p.credits.toLocaleString('en')} cr, hold ${cargoUsed(p)}/${HOLD_SIZE[p.loadout.hold]}, hull ${Math.round(p.hull)}%`;
       if (tab === 'bar') {
+        const quote = (r: Rumor) => h('blockquote', {}, h('cite', {}, r.who), h('p', {}, r.text));
         body.replaceChildren(
           h('p', { className: 'blurb' }, st.blurb),
-          ...rumors.map((r) => h('blockquote', {}, h('cite', {}, r.who), h('p', {}, r.text))));
+          ...(story?.scenes ?? []).map((sc) => h('div', { className: 'story' }, h('h3', {}, sc.title), ...sc.lines.map(quote))),
+          ...(story?.choices.length ? [h('div', { className: 'story' }, h('h3', {}, 'Your choice'),
+            h('div', { className: 'choices' }, ...story.choices.map((c) => h('button', { className: 'main', onclick: () => story.choose(c.id) }, c.label))))] : []),
+          ...rumors.map(quote));
+      } else if (tab === 'journal') {
+        body.replaceChildren(h('div', { className: 'journal' },
+          h('h3', {}, story?.mission || 'Story complete'),
+          h('p', {}, story?.objective || 'There is nothing left to learn. Keep flying, if you can stand to.'),
+          h('h3', {}, 'What you know'),
+          story?.journal.length ? h('ol', {}, ...story.journal.map((j) => h('li', {}, j))) : h('p', { className: 'note' }, 'Nothing yet. The gates are just gates.')));
       } else if (tab === 'trade') {
         body.replaceChildren(h('table', {},
           h('thead', {}, h('tr', {}, ...['Goods', 'Buy', 'Sell', 'Aboard', ''].map((t) => h('th', {}, t)))),

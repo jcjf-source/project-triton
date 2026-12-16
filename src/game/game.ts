@@ -1,6 +1,10 @@
 import * as THREE from 'three';
 import { GUN_DAMAGE, HULL_MAX, newPilot, recordJump, SHIELD_MAX, type Pilot } from '../sim/pilot';
-import { rumorsAt } from '../sim/rumors';
+import {
+  arrivalWhisper, currentMission, currentObjective, fill, journal, objectiveSpot, objectiveStation, objectiveText,
+  storyChoose, storyEvent, storyOf, type Note,
+} from '../sim/campaign';
+import { rumorsAt, type Rumor } from '../sim/rumors';
 import { loadPilot, savePilot } from '../sim/save';
 import { afterJump, pastSelf, seepOf, takeArmed, wrongClearance, wrongRumor, type Wrong } from '../sim/seepage';
 import { findStation, START_STATION, SYSTEMS } from '../sim/systems';
@@ -65,6 +69,10 @@ export class Game {
   private laneRide: { lane: Lane; s: number; sign: number; speed: number; ambush: number } | null = null;
   private transit: { gate: GateDef; t: number; length: number; wrong: Wrong | null; knocks: number } | null = null;
   private counterSlip = 0;
+  /** Story: the objective's nav entry, which fight has been spawned, and what to say after a jump. */
+  private storyNav: Nav | null = null;
+  private storyKey = '';
+  private storyAfterJump: Note[] = [];
 
   constructor(canvas: HTMLCanvasElement, uiRoot: HTMLElement) {
     this.canvas = canvas;
@@ -221,6 +229,9 @@ export class Game {
       ]),
     ];
     this.nav = 0;
+    this.storyNav = null;
+    this.storyKey = '';
+    this.syncStory();
   }
 
   private fitShip(): void {
@@ -250,13 +261,32 @@ export class Game {
     if (!quiet && takeArmed(p, 'bar')) rumors.unshift(wrongRumor(p));
     p.lastStation = st.id;
     p.hull = this.player.hull;
+    const story = storyEvent(p, { type: 'dock', station: st.id });
     this.save();
     this.setMode('docked');
     this.autopilot = false;
     this.orbit.copy(v3(st.pos));
     this.player.mesh.visible = false;
     this.hud.clear();
-    this.ui.station(st, p, rumors, { changed: () => this.save(), click: () => this.sound.click(), launch: () => this.launch(st) });
+    this.openStation(st, rumors, this.tellDocked(story));
+  }
+
+  private openStation(st: StationDef, rumors: Rumor[], scenes: { title: string; lines: { who: string; text: string }[] }[]): void {
+    const p = this.pilot, o = currentObjective(p), m = currentMission(p);
+    const choices = o?.kind === 'choose' && objectiveStation(p) === st.id ? o.options.map((c) => ({ id: c.id, label: c.label })) : [];
+    this.ui.station(st, p, rumors, { changed: () => this.save(), click: () => this.sound.click(), launch: () => this.launch(st) }, {
+      scenes,
+      choices,
+      choose: (id) => {
+        const notes = storyChoose(p, st.id, id);
+        this.save();
+        this.sound.comm();
+        this.openStation(st, rumors, [...scenes, ...this.tellDocked(notes)]);
+      },
+      mission: m ? `Act ${m.act}: ${m.title}` : '',
+      objective: objectiveText(p),
+      journal: journal(p),
+    });
   }
 
   private launch(st: StationDef): void {
@@ -280,6 +310,8 @@ export class Game {
     s.mesh.visible = true;
     this.camQuat.copy(b.quat);
     this.nav = this.navs.findIndex((n) => n.pos === mouth);
+    this.syncStory();
+    if (this.storyNav) this.nav = this.navs.indexOf(this.storyNav);
     this.setMode('flying');
     this.sound.release();
     this.hud.say(`${st.name}: Clear skies, ${this.pilot.callsign}.`);
@@ -290,6 +322,7 @@ export class Game {
     p.hull = this.player.hull;
     const rec = recordJump(p, this.world.def.id, gate.to);
     const wrong = afterJump(p, rec);
+    this.storyAfterJump = storyEvent(p, { type: 'jump', to: gate.to, wrong });
     this.save();
     this.setMode('transit');
     this.autopilot = false;
@@ -320,6 +353,10 @@ export class Game {
     this.hud.say(`${this.world.def.name} system. Jump ${this.pilot.jumps.length} logged.`);
     const mouth = this.world.lanes.flatMap((l) => [l.from, l.to]).sort((m, n) => m.distanceTo(at) - n.distanceTo(at))[0];
     this.nav = this.navs.findIndex((n) => n.pos === mouth);
+    const whisper = arrivalWhisper(this.pilot);
+    if (whisper) this.hud.say(whisper, 'warn');
+    this.tell(this.storyAfterJump);
+    this.storyAfterJump = [];
 
     const right = new THREE.Vector3(1, 0, 0).applyQuaternion(b.quat);
     if (wrong === 'phantom') this.addNpc(new Follower(this.pilot.callsign, at.clone()));
@@ -334,6 +371,67 @@ export class Game {
       n.shield = n.shieldMax = SHIELD_MAX[was.loadout.shield];
       n.damage = GUN_DAMAGE[was.loadout.gun] * 0.6;
       n.bounty = 0;
+      this.addNpc(n);
+    }
+  }
+
+  // ---------------------------------------------------------------- story
+
+  /** Shows story notes in flight. Conversations scroll through the comms log. */
+  private tell(notes: Note[]): void {
+    for (const n of notes) {
+      if (n.kind === 'comm') this.hud.say(n.text);
+      if (n.kind === 'reward') this.hud.say(`${n.title} complete. ${n.credits} cr.`, 'good');
+      if (n.kind === 'secret') this.hud.say(`Journal: ${n.text}`, 'good');
+      if (n.kind === 'lines') for (const l of n.lines) this.hud.say(`${l.who}: ${l.text}`);
+    }
+    if (notes.length) {
+      this.sound.comm();
+      this.save();
+    }
+    this.syncStory();
+  }
+
+  /** Docked, conversations go on the station screen and the rest goes to comms. */
+  private tellDocked(notes: Note[]): { title: string; lines: { who: string; text: string }[] }[] {
+    const scenes = [];
+    for (const n of notes) {
+      if (n.kind === 'lines') scenes.push({ title: n.title, lines: n.lines });
+      else this.tell([n]);
+    }
+    return scenes;
+  }
+
+  /** Puts the objective on the nav list, and spawns whatever it wants you to fight. */
+  private syncStory(): void {
+    const p = this.pilot, def = this.world.def;
+    const wasSelected = this.storyNav !== null && this.navs[this.nav] === this.storyNav;
+    if (this.storyNav) this.navs = this.navs.filter((n) => n !== this.storyNav);
+    this.storyNav = null;
+    const spot = objectiveSpot(p);
+    const st = def.stations.find((s) => s.id === objectiveStation(p));
+    if (spot && spot.system === def.id) this.storyNav = { name: `\u25C6 ${spot.label}`, pos: v3(spot.pos) };
+    else if (st) this.storyNav = { name: `\u25C6 ${st.name}`, pos: v3(st.pos) };
+    if (this.storyNav) this.navs.push(this.storyNav);
+    if (wasSelected || this.nav >= this.navs.length) this.nav = this.storyNav ? this.navs.length - 1 : 0;
+
+    const o = currentObjective(p), s = storyOf(p), key = `${s.mission}:${s.step}`;
+    if (o?.kind !== 'destroy' || !spot || spot.system !== def.id || this.storyKey === key) return;
+    this.storyKey = key;
+    const at = v3(spot.pos);
+    for (let i = s.kills; i < o.count; i++) {
+      const home = at.clone().add(new THREE.Vector3().randomDirection().multiplyScalar(250));
+      const was = o.mirror && p.jumps.length ? pastSelf(p) : null;
+      const n = new Pirate(home, home.clone().add(new THREE.Vector3().randomDirection().multiplyScalar(400)), {
+        name: fill(p, o.name),
+        kind: o.mirror ? 'scout' : 'raider',
+        paint: o.mirror ? (was?.paint ?? p.paint) : '#3f6fd0',
+      });
+      if (was) {
+        n.shield = n.shieldMax = SHIELD_MAX[was.loadout.shield];
+        n.damage = GUN_DAMAGE[was.loadout.gun] * 0.7;
+      }
+      n.bounty = o.mirror ? 0 : 250;
       this.addNpc(n);
     }
   }
@@ -568,6 +666,7 @@ export class Game {
       this.pilot.kills++;
       this.pilot.credits += n.bounty;
       if (n.bounty) this.hud.say(`${n.name} destroyed. Bounty: ${n.bounty} cr.`, 'good');
+      this.tell(storyEvent(this.pilot, { type: 'kill', name: n.name }));
     }
     n.remove();
   }
@@ -656,6 +755,11 @@ export class Game {
     if (!alive) return;
 
     this.use = this.mode === 'flying' ? this.findUse() : null;
+    this.hud.objective(objectiveText(this.pilot));
+    const spot = this.mode === 'flying' ? objectiveSpot(this.pilot) : null;
+    if (spot?.radius && spot.system === this.world.def.id && b.pos.distanceTo(v3(spot.pos)) < spot.radius) {
+      this.tell(storyEvent(this.pilot, { type: 'reach', system: spot.system, pos: [b.pos.x, b.pos.y, b.pos.z] }));
+    }
     this.hud.prompt(this.mode === 'lane' ? 'F  Leave the lane' : (this.use?.label ?? ''));
     this.counterSlip = Math.max(0, this.counterSlip - dt);
     const slip = this.counterSlip > 0 && this.counterSlip < 6 ? Math.floor((6 - this.counterSlip) * 3) : 0;
