@@ -35,6 +35,13 @@ The system's seepage is fed to every gate in it (`World.gateSeep`) and to the tr
 - **Inner ring** fades from ice blue to raw orange and browns out now and then, more often as it worsens.
 - **Tunnel** bruises the same way and stutters. A ship-shaped hole hangs in the light ahead of you whenever a copy is about to come through (`twin`, `return`, `phantom`, `long-transit`), and flickers in now and then once seepage passes 0.35.
 
+### Between gates
+
+From dread 2 the gates reach you in open space too, every few minutes (more often at dread 3):
+
+- **Echoes.** A comms line you heard at least a minute ago comes round again, dim and italic, under a faint ghost voice. At dread 3 it is sometimes bent: it logs a jump one higher than you have made, or it is addressed to "the other" you.
+- **Blips.** A contact with your callsign appears on the scanner 3 to 4 km behind you for a few seconds, then is gone.
+
 ### What you hear
 
 - **Gate hum.** Every gate sings a low clean fifth as you approach (within 3.5 km). As its system's seepage rises the upper note sours into a slow beat, and a breathy whisper swells and fades under it. You hear it inside the tunnel too, loudest in the long quiet transits.
@@ -61,6 +68,7 @@ All in `src/sim/seepage.ts`, all deterministic from the pilot's own `rng`:
 - `pastSelf(p)`: an earlier `JumpRecord`, preferring one that looked different from today.
 - `takeArmed(p, 'dock' | 'bar')`: consumes an event that waits for the next docking.
 - Line builders: `wrongClearance`, `wrongRumor`, `hailLine`, `skewLine`.
+- `echoGap(p)`, `echoLine(p, heard)`: pacing and wording for echoes between gates.
 - `crowdSize(p)`, `crowdLine(p, n)`: the `crowd` event.
 - `strayCargo(p)`: plays the `manifest` event (may add one unit of cargo) and returns the scan line.
 

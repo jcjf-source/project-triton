@@ -55,7 +55,14 @@ export class Hud {
     this.g.setTransform(r, 0, 0, r, 0, 0);
   }
 
-  say(text: string, tone: '' | 'warn' | 'good' = ''): void {
+  /** Recent plain comms lines with when they were said, for the gates to play back. */
+  readonly heard: { text: string; at: number }[] = [];
+
+  say(text: string, tone: '' | 'warn' | 'good' | 'echo' = ''): void {
+    if (!tone) {
+      this.heard.push({ text, at: performance.now() });
+      if (this.heard.length > 40) this.heard.shift();
+    }
     const line = document.createElement('p');
     line.textContent = text;
     if (tone) line.className = tone;
