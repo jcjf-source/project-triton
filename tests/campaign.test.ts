@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
-  CAMPAIGN, currentObjective, fill, journal, objectiveText, resolveSpot, resolveStation, resolveSystem,
-  storyChoose, storyDone, storyEvent, storyOf, type Note,
+  ACTS, CAMPAIGN, currentObjective, fill, journal, objectiveGate, objectiveText, resolveSpot, resolveStation, resolveSystem,
+  route, storyChoose, TALK, storyDone, storyEvent, storyOf, storyTalk, type Note,
 } from '../src/sim/campaign';
 import { newPilot, recordJump, type Pilot } from '../src/sim/pilot';
 import { loadPilot, savePilot } from '../src/sim/save';
@@ -87,6 +87,8 @@ describe('playing the campaign', () => {
       expect(text).not.toMatch(/\{\w+\}/);
       expect(text).toContain('Kestrel');
       expect(currentObjective(p)).toBeNull();
+      // Every act after the first gets a title card.
+      expect(notes.filter((n) => n.kind === 'act').map((n) => n.kind === 'act' && n.name)).toEqual(Object.values(ACTS).slice(1));
       expect(objectiveText(p)).toBe('');
     });
   }
@@ -178,5 +180,66 @@ describe('story saves', () => {
     storyEvent(p, { type: 'dock', station: 'low-harbor' });
     savePilot(s, p);
     expect(storyOf(loadPilot(s)!).step).toBe(1);
+  });
+});
+
+describe('getting there', () => {
+  it('finds the shortest gate route, one hop at a time', () => {
+    const r = route('halden', 'sol');
+    expect(r.length).toBeGreaterThan(1);
+    let at = 'halden';
+    for (const g of r) {
+      expect(SYSTEMS[at].gates).toContain(g);
+      at = g.to;
+    }
+    expect(at).toBe('sol');
+    expect(route('sol', 'sol')).toEqual([]);
+  });
+
+  it('can reach every story location from the start', () => {
+    for (const { o } of objectives) {
+      const sys = 'station' in o ? resolveStation(o.station)!.system.id : o.kind === 'jump' ? o.to : o.kind === 'reach' || o.kind === 'destroy' ? o.system : 'halden';
+      if (sys !== 'halden') expect(route('halden', sys).length, sys).toBeGreaterThan(0);
+    }
+  });
+
+  it('tells you which gate to take when the objective is elsewhere', () => {
+    const p = newPilot('T', '#fff', 1);
+    storyOf(p).mission = CAMPAIGN.findIndex((m) => m.id === 'concord');
+    expect(objectiveGate(p, 'isolde')).toBeNull();
+    const gate = objectiveGate(p, 'halden')!;
+    expect(gate.id).toBe(route('halden', 'isolde')[0].id);
+    expect(objectiveText(p, 'halden')).toContain(`take the ${gate.name}`);
+    expect(objectiveText(p, 'isolde')).not.toContain('jump');
+  });
+});
+
+describe('people notice', () => {
+  it('changes bar talk as the story moves on', () => {
+    const p = newPilot('T', '#fff', 1);
+    const ward = CAMPAIGN.findIndex((m) => m.id === 'ward-six');
+    storyOf(p).mission = ward;
+    expect(storyTalk(p, 'saint-brannoc')).toEqual([]);
+    storyOf(p).mission = ward + 1;
+    expect(storyTalk(p, 'saint-brannoc').length).toBeGreaterThan(0);
+  });
+
+  it('reacts to each ending differently', () => {
+    const said = ['close', 'open', 'stay'].map((e) => {
+      const p = newPilot('T', '#fff', 1);
+      playThrough(p, e);
+      return ['farrow-relay', 'saint-brannoc', 'low-harbor', 'halvorsen-memorial', 'the-lantern'].flatMap((st) => storyTalk(p, st).map((l) => l.text)).join('|');
+    });
+    expect(new Set(said).size).toBe(3);
+    for (const s of said) expect(s.length).toBeGreaterThan(0);
+  });
+
+  it('only gossips at real stations, about real missions', () => {
+    const ids = new Set(CAMPAIGN.map((m) => m.id));
+    for (const t of TALK) {
+      expect(resolveStation(t.station), t.station).not.toBeNull();
+      for (const m of [t.after, t.until]) if (m) expect(ids.has(m), m).toBe(true);
+      if (t.ending) expect(['close', 'open', 'stay']).toContain(t.ending);
+    }
   });
 });

@@ -4,7 +4,7 @@
 
 ## The truth, in one paragraph
 
-Gates don't move you. They read you, end you, and build a fresh you on the far side. The record of every jump is kept, and the old you isn't deleted: it stays awake in "the gap" behind the first gate ever built, the Project Triton test gate near Neptune. Every gate in the network is a door onto that one gate. The gap is full now, and it leaks. That leak is the seep (`seepage.ts`): ships that look like you, voices counting your jumps, stations that think you've already docked. The Triton crew went through 4,113 times on day one. One of them, Oren Hask, came out to keep count. He's still counting.
+Gates don't move you. They read you, end you, and build a fresh you on the far side. The record of every jump is kept, and the old you isn't deleted: it stays awake in "the gap" behind the first gate ever built, the Project Triton test gate near Neptune. Every gate in the network is a door onto that one gate. The gap is full now, and it leaks. That leak is the seep (`seepage.ts`): ships that look like you, voices counting your jumps, stations that think you've already docked. Forty crew went through 4,113 times on day one, and forty-one came back. The spare, Oren Hask, stayed out at the test site to keep count. He's still counting. The Isolde Combine, which owns the gate franchise Concourse Transit, bills the Sol Directorate for storing every pattern, so nobody can afford to switch it off.
 
 ## How the horror builds
 
@@ -25,15 +25,17 @@ Each act moves the gates from "odd" to "personal" to "everyone".
 3. **More Hails Than Ships**: park near the Halden Gate so Ines can record it, jump, come back. She plays you your own hail.
 4. **Something in the Gap**: keep jumping until the gates show you something (or 8 jumps pass). Ines sends you to Saint Brannoc.
 5. **Frequent Traveller**: coolant for ward six. Dr. Moraine explains the second arrivals. A patient has your name. Ward six opens.
-6. **Ward Six**: destroy the escaped copy of you (flies your old paint and loadout). Its recorder matches yours.
-7. **Eleven Years**: medicine for Ada Wren, who explains what a gate really does.
-8. **Company Business**: Mr. Teller from Concourse offers a bribe. You refuse. Three Concourse auditors.
-9. **The Plaque**: Pell the gate inspector traces the carrier signal. Jump to Sol, bribe the archive clerk at Meridian Ring.
-10. **Day One**: the recorder buoy above Earth. Hask's log of the day the crew went through 4,113 times.
-11. **Halvorsen Memorial**: Triton Station, then the old test site, where Hask (number 4,113) is waiting.
-12. **The First Gate**: fly to the Triton Gate. Four of your past selves come out of it.
-13. **The Lantern**: go through. Meet the you from your first jump.
-14. **The Ledger**: the choice.
+6. **Ward Six**: destroy the escaped copy of you (flies your old ship, paint and loadout). Its recorder matches yours.
+7. **Weighing Ghosts** (Glasswing): Dr. Okon at the Parallax Observatory weighs ships by how the ice rings. Every ship leaves a gate 0.4 g lighter. A reading at the Hush Gate picks up the counting voice through her instruments.
+8. **Eleven Years**: medicine for Ada Wren, who explains what a gate really does.
+9. **Company Business**: Mr. Teller from Concourse offers a bribe. You refuse. Three Concourse auditors.
+10. **The Plaque**: Pell the gate inspector traces the carrier signal to Triton. The road to Sol runs through Isolde.
+11. **The Floor With No Button** (Isolde): Director Vey shows you the gate records department in Concord Spire and explains the storage billing. Combine enforcers at the Aurelian Gate. Then on to Sol and the archive at Meridian Ring.
+12. **Day One**: the recorder buoy above Earth. Hask's log: forty went through, forty-one came back.
+13. **Halvorsen Memorial**: Triton Station, then the old test site, where Hask, the forty-first, is waiting.
+14. **The First Gate**: fly to the Triton Gate. Four of your past selves come out of it.
+15. **The Lantern**: go through to Hush. Meet the you from your first jump, and Nadia Halvorsen, the test pilot.
+16. **The Ledger**: the choice.
 
 ## Endings
 
@@ -46,5 +48,5 @@ Each act moves the gates from "odd" to "personal" to "everyone".
 - `src/sim/campaign.ts`: the missions as data, plus a small state machine. The game reports `dock`, `jump`, `reach` and `kill` events, and gets back notes to show. Progress is saved on the pilot as `pilot.story`; older saves start the campaign from the beginning.
 - Objective kinds: `dock`, `deliver` (takes the cargo), `jump` (into a system), `wrong` (wait for a gate anomaly from `seepage.ts`, with a patience limit), `reach` (a point near a station, gate or planet), `destroy` (spawns named ships; `mirror` ones copy an earlier you via `pastSelf`), and `choose`.
 - Every place the story names is a real station, gate or system on the map: Acts IV and V play out in Sol (Meridian Ring in Earth orbit, Triton Station and Halvorsen Memorial beside Neptune, the Triton Gate) and in Hush (the Lantern).
-- In game: dialogue shows in the station bar, the current objective sits under the system name on the HUD and is added to the nav list (marked ◆), the station has a Journal tab listing everything you've learned, and arrivals start whispering once you reach Act II.
+- In game: dialogue shows in the station bar, the current objective sits under the system name on the HUD and is added to the nav list (marked ◆), the station has a Journal tab listing everything you've learned, and arrivals start whispering once you reach Act II, more often as `dread()` rises.
 - `tests/campaign.test.ts` plays the whole campaign to each ending and checks every place resolves.

@@ -3,8 +3,8 @@ import { FACTIONS } from '../sim/factions';
 import { hullOf, shotDamage, type HullDef } from '../sim/hulls';
 import { GUN_DAMAGE, HULL_MAX, newPilot, recordJump, SHIELD_MAX, shieldMax, type Pilot } from '../sim/pilot';
 import {
-  arrivalWhisper, currentMission, currentObjective, fill, journal, objectiveSpot, objectiveStation, objectiveText,
-  storyChoose, storyEvent, storyOf, type Note,
+  ACTS, arrivalWhisper, currentMission, currentObjective, fill, journal, objectiveGate, objectiveSpot, objectiveStation, objectiveSystem,
+  objectiveText, storyChoose, storyEvent, storyOf, storyTalk, type Note,
 } from '../sim/campaign';
 import { routeGate, visitedSystems } from '../sim/route';
 import { rumorsAt, type Rumor } from '../sim/rumors';
@@ -361,6 +361,7 @@ export class Game {
     if (!quiet) this.career.docked(st);
     notePrices(p, st);
     const story = storyEvent(p, { type: 'dock', station: st.id });
+    rumors.unshift(...storyTalk(p, st.id));
     this.save();
     if (!quiet) this.sound.clamp();
     this.setMode('docked');
@@ -383,8 +384,8 @@ export class Game {
         this.sound.comm();
         this.openStation(st, rumors, [...scenes, ...this.tellDocked(notes)]);
       },
-      mission: m ? `Act ${m.act}: ${m.title}` : '',
-      objective: objectiveText(p),
+      mission: m ? `Act ${m.act}, ${ACTS[m.act]}: ${m.title}` : '',
+      objective: objectiveText(p, this.world.def.id),
       journal: journal(p),
     });
   }
@@ -545,6 +546,7 @@ export class Game {
       if (n.kind === 'reward') this.hud.say(`${n.title} complete. ${n.credits} cr.`, 'good');
       if (n.kind === 'secret') this.hud.say(`Journal: ${n.text}`, 'good');
       if (n.kind === 'lines') for (const l of n.lines) this.hud.say(`${l.who}: ${l.text}`);
+      if (n.kind === 'act') this.hud.banner(`Act ${n.act}`, n.name);
     }
     if (notes.length) {
       this.sound.comm();
@@ -571,8 +573,11 @@ export class Game {
     this.storyNav = null;
     const spot = objectiveSpot(p);
     const st = def.stations.find((s) => s.id === objectiveStation(p));
+    const gate = objectiveGate(p, def.id);
     if (spot && spot.system === def.id) this.storyNav = { name: `\u25C6 ${spot.label}`, pos: v3(spot.pos) };
     else if (st) this.storyNav = { name: `\u25C6 ${st.name}`, pos: v3(st.pos) };
+    // Somewhere else: point at the next gate on the way.
+    else if (gate) this.storyNav = { name: `\u25C6 ${gate.name}, toward ${SYSTEMS[objectiveSystem(p)!]?.name}`, pos: v3(gate.pos) };
     if (this.storyNav) this.navs.push(this.storyNav);
     if (wasSelected || this.nav >= this.navs.length) this.nav = this.storyNav ? this.navs.length - 1 : 0;
 
@@ -583,14 +588,15 @@ export class Game {
     for (let i = s.kills; i < o.count; i++) {
       const home = at.clone().add(new THREE.Vector3().randomDirection().multiplyScalar(250));
       const was = o.mirror && p.jumps.length ? pastSelf(p) : null;
+      // A mirror flies the ship, paint and guns you had on some earlier jump.
       const n = new Pirate(home, home.clone().add(new THREE.Vector3().randomDirection().multiplyScalar(400)), {
         name: fill(p, o.name),
-        kind: o.mirror ? 'scout' : 'raider',
+        kind: o.mirror ? hullOf(was?.ship ?? p.ship).model : 'raider',
         paint: o.mirror ? (was?.paint ?? p.paint) : '#3f6fd0',
       });
       if (was) {
-        n.shield = n.shieldMax = SHIELD_MAX[was.loadout.shield];
-        n.damage = GUN_DAMAGE[was.loadout.gun] * 0.7;
+        n.shield = n.shieldMax = Math.round(SHIELD_MAX[was.loadout.shield] * hullOf(was.ship).shield);
+        n.damage = GUN_DAMAGE[was.loadout.gun] * 0.6;
       }
       n.bounty = o.mirror ? 0 : 250;
       this.addNpc(n);
@@ -949,7 +955,7 @@ export class Game {
     if (!alive) return;
 
     this.use = this.mode === 'flying' ? this.findUse() : null;
-    this.hud.objective(objectiveText(this.pilot));
+    this.hud.objective(objectiveText(this.pilot, this.world.def.id));
     const spot = this.mode === 'flying' ? objectiveSpot(this.pilot) : null;
     if (spot?.radius && spot.system === this.world.def.id && b.pos.distanceTo(v3(spot.pos)) < spot.radius) {
       this.tell(storyEvent(this.pilot, { type: 'reach', system: spot.system, pos: [b.pos.x, b.pos.y, b.pos.z] }));

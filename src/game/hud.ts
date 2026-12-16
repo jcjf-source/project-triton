@@ -34,6 +34,7 @@ export class Hud {
   private comms = document.createElement('div');
   private promptEl = document.createElement('div');
   private objectiveEl = document.createElement('div');
+  private bannerEl = document.createElement('div');
   private w = 0;
   private h = 0;
 
@@ -42,7 +43,8 @@ export class Hud {
     this.comms.className = 'comms';
     this.promptEl.className = 'prompt';
     this.objectiveEl.className = 'objective';
-    root.append(this.canvas, this.comms, this.promptEl, this.objectiveEl);
+    this.bannerEl.className = 'banner';
+    root.append(this.canvas, this.comms, this.promptEl, this.objectiveEl, this.bannerEl);
     this.resize();
   }
 
@@ -79,6 +81,17 @@ export class Hud {
   /** The current story objective, shown under the system name. Empty hides it. */
   objective(text: string): void {
     if (this.objectiveEl.textContent !== text) this.objectiveEl.textContent = text;
+  }
+
+  /** A title card across the middle of the screen that fades by itself, for a new act. */
+  banner(kicker: string, title: string): void {
+    const k = document.createElement('small'), t = document.createElement('strong');
+    k.textContent = kicker;
+    t.textContent = title;
+    this.bannerEl.replaceChildren(k, t);
+    this.bannerEl.classList.remove('show');
+    void this.bannerEl.offsetWidth;
+    this.bannerEl.classList.add('show');
   }
 
   clear(): void {

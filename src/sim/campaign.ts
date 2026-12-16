@@ -10,8 +10,8 @@
  */
 import type { Pilot } from './pilot';
 import { SYSTEMS } from './systems';
-import type { GoodId, StationDef, SystemDef, Vec3 } from './types';
-import type { Wrong } from './seepage';
+import type { GateDef, GoodId, StationDef, SystemDef, Vec3 } from './types';
+import { dread, type Wrong } from './seepage';
 
 // ---------------------------------------------------------------- data shapes
 
@@ -42,6 +42,14 @@ export interface Mission {
   secret?: string;
 }
 
+export const ACTS: Record<number, string> = {
+  1: 'Freight',
+  2: 'The Echo',
+  3: 'The Company',
+  4: 'Triton',
+  5: 'The Gap',
+};
+
 export interface StoryState {
   mission: number;
   step: number;
@@ -56,7 +64,8 @@ export type Note =
   | { kind: 'comm'; text: string }
   | { kind: 'lines'; title: string; lines: Line[] }
   | { kind: 'secret'; text: string }
-  | { kind: 'reward'; credits: number; title: string };
+  | { kind: 'reward'; credits: number; title: string }
+  | { kind: 'act'; act: number; name: string };
 
 // ---------------------------------------------------------------- places
 
@@ -83,6 +92,34 @@ export function resolveSpot(system: string, spot: Spot): Vec3 | null {
   return anchor.map((v, i) => v + spot.offset[i]) as Vec3;
 }
 
+/** Gates to take, in order, to get from one system to another. Empty if already there or unreachable. */
+export function route(from: string, to: string): GateDef[] {
+  if (from === to || !SYSTEMS[from] || !SYSTEMS[to]) return [];
+  const via = new Map<string, { gate: GateDef; from: string }>();
+  const seen = new Set([from]);
+  let edge = [from];
+  while (edge.length && !seen.has(to)) {
+    const next: string[] = [];
+    for (const id of edge) {
+      for (const g of SYSTEMS[id].gates) {
+        if (seen.has(g.to) || !SYSTEMS[g.to]) continue;
+        seen.add(g.to);
+        via.set(g.to, { gate: g, from: id });
+        next.push(g.to);
+      }
+    }
+    edge = next;
+  }
+  const path: GateDef[] = [];
+  for (let at = to; at !== from; ) {
+    const step = via.get(at);
+    if (!step) return [];
+    path.unshift(step.gate);
+    at = step.from;
+  }
+  return path;
+}
+
 // ---------------------------------------------------------------- the story
 
 const MARTA = 'Marta Quell, freight broker';
@@ -91,6 +128,9 @@ const INES = 'Ines Varga, relay operator';
 const MORAINE = 'Dr. Ilse Moraine';
 const ADA = 'Ada Wren, sublight pilot';
 const TELLER = 'Mr. Teller, Concourse Transit';
+const VEY = 'Director Vey, Isolde Combine';
+const ASTRO = 'Dr. Sefa Okon, Parallax Observatory';
+const NADIA = 'Woman in a Directorate flight suit';
 const INSPECTOR = 'Pell, gate inspector';
 const CLERK = 'Archive clerk';
 const HASK = 'Oren Hask';
@@ -229,7 +269,42 @@ export const CAMPAIGN: Mission[] = [
         say: [
           { who: MORAINE, text: "The recorder. Its jump log matches yours exactly, every jump, every cargo manifest, until one jump a few weeks back. Then it stops." },
           { who: MORAINE, text: "It thought it was you. It thought you were the copy." },
-          { who: MORAINE, text: "I don't know which of you was right. I don't think the gates know either. Go and talk to Ada Wren at Low Harbor. She worked it out before any of us." },
+          { who: MORAINE, text: "I don't know which of you was right. I don't think the gates know either." },
+          { who: MORAINE, text: "The Institute in Glasswing has been asking for our arrival records for a year. I always said no. Take them to Dr. Okon at the Parallax Observatory, and ask her what she's been measuring." },
+        ],
+      },
+    ],
+  },
+  {
+    id: 'parallax',
+    act: 2,
+    title: 'Weighing Ghosts',
+    reward: 1100,
+    secret: 'Every ship comes out of a gate a fraction of a gram lighter than it went in. The Glasswing Institute has been weighing what stays behind.',
+    objectives: [
+      {
+        kind: 'dock', station: 'parallax-observatory', hint: "Take Saint Brannoc's arrival records to the Parallax Observatory in Glasswing.",
+        say: [
+          { who: ASTRO, text: "Moraine finally let them go. Thank you. Sit, if you can find a chair under the printouts." },
+          { who: ASTRO, text: "The ice out here rings every time a ship jumps, anywhere in the lanes. We time it. We weigh the ship on the way in by how the ice rings, and again on the way out." },
+          { who: ASTRO, text: "Every ship leaves a gate lighter than it entered. Point four of a gram, give or take. Always." },
+          { who: ASTRO, text: "I need one clean reading with a pilot I can name. Fly out to the Hush Gate and hold still while my mirrors are on you. Don't go through it." },
+        ],
+      },
+      {
+        kind: 'reach', system: 'glasswing', spot: { anchor: 'glasswing-hush', offset: [1800, 600, -1400] }, label: 'Observatory reading point', radius: 450,
+        hint: 'Hold still near the Hush Gate for the Observatory.',
+        say: [
+          { who: ASTRO, text: "Reading. Steady. ...That's odd. The gate is ringing and nobody's in it." },
+          { who: VOICE, text: "...{jumps}... {callsign}... {jumps}..." },
+          { who: ASTRO, text: "Did you hear that? That came out of my instruments, not my radio. Come back in. Now, please." },
+        ],
+      },
+      {
+        kind: 'dock', station: 'parallax-observatory', hint: 'Return to the Parallax Observatory.',
+        say: [
+          { who: ASTRO, text: "Your reading. You've been through the gates {jumps} times. That's {jumps} times point four grams, and that's exactly what's missing from you. It isn't lost. It's somewhere." },
+          { who: ASTRO, text: "The Combine pays for this lab, and they asked me to stop publishing a year ago. Talk to someone they don't pay. Moraine says there's an old pilot at Low Harbor who flew here the long way." },
         ],
       },
     ],
@@ -244,13 +319,13 @@ export const CAMPAIGN: Mission[] = [
     secret: 'Gates do not move you. They read you, end you, and build you again on the far side. The record of every jump is kept, forever.',
     objectives: [
       {
-        kind: 'deliver', station: 'low-harbor', good: 'medicine', qty: 5, hint: "Bring Ada Wren 5 medicine from Saint Brannoc. Her lungs never recovered from the trip.",
+        kind: 'deliver', station: 'low-harbor', good: 'medicine', qty: 5, hint: "Bring Ada Wren at Low Harbor 5 medicine. Her lungs never recovered from the trip.",
         say: [
           { who: ADA, text: "Moraine's medicine. She remembers. Sit." },
           { who: ADA, text: "Everyone asks why I flew eleven years sublight. Here's the answer, since you stayed for it." },
           { who: ADA, text: "A gate doesn't carry you anywhere. It takes a very good look at you, writes it all down, and then you stop. Over there, it builds a fresh one from the notes. That one thinks it's you. Why wouldn't it?" },
           { who: ADA, text: "The notes are never thrown away. That's what wears the inner ring. Not ships. Notes. Every pilot who ever went through, still in there, all of them sure they're the real one." },
-          { who: ADA, text: "Somebody will come and see you about this conversation. Be polite. Then shoot them." },
+          { who: ADA, text: "Concourse runs the gates for the Isolde Combine, and the Combine owns everything else. Somebody will come and see you about this conversation. Be polite. Then shoot them." },
         ],
       },
     ],
@@ -260,12 +335,12 @@ export const CAMPAIGN: Mission[] = [
     act: 3,
     title: 'Company Business',
     reward: 2000,
-    secret: 'Concourse Transit knows. It has always known. Its auditors are sent after pilots who start counting.',
+    secret: "Concourse Transit, the Isolde Combine's gate franchise, knows. It has always known. Its auditors are sent after pilots who start counting.",
     objectives: [
       {
         kind: 'dock', station: 'cutters-yard', hint: "Someone from Concourse is waiting for you at Cutter's Yard.",
         say: [
-          { who: TELLER, text: "{callsign}. Thank you for coming. Concourse values its independent haulers. You've done {jumps} jumps with us. That's loyalty." },
+          { who: TELLER, text: "{callsign}. Thank you for coming. Concourse Transit, on behalf of the Isolde Combine, values its independent haulers. You've done {jumps} jumps with us. That's loyalty." },
           { who: TELLER, text: "There's been some talk. Hospital ships, old women, relay gossip. We'd like it to stop. There's a bonus in it, and a lifetime transit pass." },
           { who: TELLER, text: "No? That's fine. I'll let the auditors know you prefer to fly. Safe travels." },
         ],
@@ -297,14 +372,38 @@ export const CAMPAIGN: Mission[] = [
           { who: INSPECTOR, text: "Project Triton. First gate ever built, out at Neptune. All hands lost, very sad, lovely plaque. I tell that joke to everyone." },
           { who: INSPECTOR, text: "Here's what's not on the plaque. Every gate I inspect has a carrier signal on it. Always the same one. I traced it once. It goes all the way out to Triton." },
           { who: INSPECTOR, text: "The network isn't a lot of gates. It's one gate, with a lot of doors. The test gate never switched off. The notes go there." },
-          { who: INSPECTOR, text: "The Project files are at the Ceres archive, in Sol. Restricted, but archives are run by clerks, and clerks like coolant." },
+          { who: INSPECTOR, text: "The Project files are in the archive at Meridian Ring, in Sol. Sealed, but archives are run by clerks, and clerks like coolant. Bring some." },
+          { who: INSPECTOR, text: "The road to Sol runs through Isolde. The Combine will know you're coming. They always know who's coming. They're their gates." },
         ],
+      },
+    ],
+  },
+  {
+    id: 'concord',
+    act: 3,
+    title: 'The Floor With No Button',
+    reward: 1800,
+    secret: 'The Combine bills for storage. Every jump anyone has ever made is a line item in the gate records department of Concord Spire.',
+    objectives: [
+      {
+        kind: 'dock', station: 'concord-spire', hint: 'Stop at Concord Spire in Isolde, on the way to Sol.',
+        say: [
+          { who: VEY, text: "{callsign}. Come up. Not that lift. This one. It has no buttons. It knows where you're going." },
+          { who: VEY, text: "Teller was clumsy, and I apologise for the auditors. Let me be clearer than he was. This is the gate records department." },
+          { who: VEY, text: "Every jump ever made, filed. Yours too: {jumps} entries. We bill the Directorate for storage, per pattern, per year. Do you know what that's worth? Nobody can afford to switch it off. Nobody." },
+          { who: VEY, text: "You'll go to Sol anyway. Everyone who gets this far does. Take the Aurelian Gate. My enforcers will be waiting there, and they'll have read your file." },
+        ],
+      },
+      {
+        kind: 'destroy', system: 'isolde', spot: { anchor: 'isolde-aurelian', offset: [-2600, 400, -2200] }, label: 'Combine enforcers', name: 'Combine Enforcer', count: 2,
+        hint: 'Break through the Combine enforcers at the Aurelian Gate.',
+        say: [{ who: VEY, text: "Well flown. It changes nothing. Give my regards to Dr. Hask. Tell him the invoice is in the post." }],
       },
       { kind: 'jump', to: 'sol', hint: 'Travel to the Sol system.' },
       {
         kind: 'deliver', station: 'meridian-ring', good: 'coolant', qty: 8, hint: 'Bribe the archive clerk at Meridian Ring, in Earth orbit, with 8 coolant.',
         say: [
-          { who: CLERK, text: "The Triton box. Seven crew. Lead was a Dr. Oren Hask. The test log is one page long." },
+          { who: CLERK, text: "The Triton box. Forty crew, Directorate and civilian. Lead was a Dr. Oren Hask, pilot was a Nadia Halvorsen. The test log is one page long." },
           { who: CLERK, text: "Gate test, day one: the crew went through and back four thousand one hundred and thirteen times. In one day. Then the log stops." },
           { who: CLERK, text: "Last line, handwritten: 'We are counting. If we stop counting we lose track of which one is us.'" },
           { who: CLERK, text: "There's a recorder buoy from the Project still parked in high orbit. The Company never collected it. I'd want to know what it heard." },
@@ -319,7 +418,7 @@ export const CAMPAIGN: Mission[] = [
     act: 4,
     title: 'Day One',
     reward: 1200,
-    secret: 'The Triton crew went through the first gate 4,113 times in one day. Their voices are still on the carrier signal, counting.',
+    secret: 'Forty crew went through the first gate 4,113 times in one day, and forty-one came back. Their voices are still on the carrier signal, counting.',
     objectives: [
       {
         kind: 'reach', system: 'sol', spot: { anchor: 'meridian-ring', offset: [3200, 1800, -2600] }, label: 'Triton recorder buoy', radius: 400,
@@ -327,14 +426,14 @@ export const CAMPAIGN: Mission[] = [
         say: [
           { who: 'Recorder, Dr. Hask', text: "Jump one hundred and six. Everyone reports nominal. Everyone reports feeling exactly like themselves." },
           { who: 'Recorder, Dr. Hask', text: "Jump two thousand and nine. Nadia says there's someone else on the ring channel. She says it's her. We've started numbering ourselves." },
-          { who: 'Recorder, Dr. Hask', text: "Jump four thousand one hundred and thirteen. We can hear all of us now. We're going to stay on this side and keep count. Somebody has to." },
+          { who: 'Recorder, Dr. Hask', text: "Jump four thousand one hundred and thirteen. Forty of us went through. Forty-one came back. Nobody can agree which one is extra. We can hear all of us now. Somebody has to stay and keep count." },
           { who: VOICE, text: '...{jumps}. {callsign}, {jumps}. We have you.' },
         ],
       },
       {
         kind: 'dock', station: 'meridian-ring', hint: 'Return to Meridian Ring.',
         say: [
-          { who: CLERK, text: "You look terrible. The test site is still out by Neptune. Halvorsen Memorial, they call it now. Nobody visits. Nobody's meant to." },
+          { who: CLERK, text: "You look terrible. The test site is still out by Neptune. Halvorsen Memorial, after the pilot. Forty-one names on the wall. Nobody visits. Nobody's meant to." },
           { who: CLERK, text: "One more thing from the box. Hask's personnel file was updated last year. By Hask." },
         ],
       },
@@ -357,7 +456,8 @@ export const CAMPAIGN: Mission[] = [
         kind: 'dock', station: 'halvorsen-memorial', hint: 'Dock at Halvorsen Memorial, the old Project Triton test site.',
         say: [
           { who: HASK, text: "A visitor. And one who counts, I can hear it on you. Sit down, {callsign}." },
-          { who: HASK, text: "I'm Hask. Number four thousand one hundred and thirteen. The others are in the ring. I'm the one who came out to keep the ledger." },
+          { who: HASK, text: "I'm Hask. Number four thousand one hundred and thirteen. Forty went through on day one and forty-one came back. I'm the forty-first. The spare. So I stayed out here to keep the ledger." },
+          { who: HASK, text: "The Directorate knows. That's why the gates sit out past Neptune. They told everyone it was gravity." },
           { who: HASK, text: "Every jump in the network passes through the first gate. That one, out the window. A ship goes in, a ship comes out, and the old one stays in the gap, awake. That's the seep. The gap is full. It's leaking." },
           { who: HASK, text: "You've jumped {jumps} times. That's {jumps} of you in there. Some of them want out. Some of them are coming for you right now. Go and look at the Triton Gate. Take your guns." },
         ],
@@ -398,6 +498,8 @@ export const CAMPAIGN: Mission[] = [
         say: [
           { who: 'Pilot, first day', text: "Oh. Hi. You're me, aren't you? From later. I'm the one who took Marta's ration run. My first jump. I've been here ever since. It isn't so bad. It's quiet." },
           { who: 'Pilot, first day', text: "Did we ever upgrade the guns? I always wanted to." },
+          { who: NADIA, text: "Don't mind him, he's new. Well. He's old. You know what I mean. What year is it? No, don't tell me." },
+          { who: NADIA, text: "Nadia Halvorsen. I flew the first test. Every one of me flew it. I keep the lamps lit here so the new ones can find the bar." },
           { who: HASK, text: "There are a great many of them, {callsign}. Of everybody. Now you've seen it, you can choose." },
         ],
       },
@@ -471,13 +573,39 @@ export function fill(p: Pilot, text: string): string {
 }
 
 /** Words for the HUD, with the progress of a fight or a wait. */
-export function objectiveText(p: Pilot): string {
+/**
+ * Words for the HUD, with the progress of a fight or a delivery. Given the
+ * system you're in, it also says how far away the objective is.
+ */
+export function objectiveText(p: Pilot, here?: string): string {
   const o = currentObjective(p);
   if (!o) return '';
   const s = storyOf(p);
-  if (o.kind === 'destroy' && o.count > 1) return `${fill(p, o.hint)} (${s.kills}/${o.count})`;
-  if (o.kind === 'deliver') return `${o.hint} (${p.cargo[o.good] ?? 0}/${o.qty} aboard)`;
-  return fill(p, o.hint);
+  let text = fill(p, o.hint);
+  if (o.kind === 'destroy' && o.count > 1) text += ` (${s.kills}/${o.count})`;
+  if (o.kind === 'deliver') text += ` (${p.cargo[o.good] ?? 0}/${o.qty} aboard)`;
+  const gate = here ? objectiveGate(p, here) : null;
+  if (gate) {
+    const n = route(here!, objectiveSystem(p)!).length;
+    text += ` ${n} jump${n === 1 ? '' : 's'} away, take the ${gate.name}.`;
+  }
+  return text;
+}
+
+/** The system the current objective is in. */
+export function objectiveSystem(p: Pilot): string | null {
+  const o = currentObjective(p);
+  if (!o) return null;
+  if (o.kind === 'jump') return o.to;
+  if (o.kind === 'reach' || o.kind === 'destroy') return o.system;
+  if ('station' in o) return resolveStation(o.station)?.system.id ?? null;
+  return null;
+}
+
+/** The next gate toward the objective, if it is in another system. */
+export function objectiveGate(p: Pilot, here: string): GateDef | null {
+  const to = objectiveSystem(p);
+  return to && to !== here ? (route(here, to)[0] ?? null) : null;
 }
 
 /** Where the current objective wants you, if it is somewhere in space. */
@@ -537,6 +665,7 @@ function advance(p: Pilot, notes: Note[]): void {
   s.mission++;
   s.step = 0;
   const next = CAMPAIGN[s.mission];
+  if (next && next.act !== m.act) notes.push({ kind: 'act', act: next.act, name: ACTS[next.act] });
   if (next) notes.push({ kind: 'comm', text: `New story mission: ${next.title}. ${objectiveText(p)}` });
 }
 
@@ -610,7 +739,8 @@ export function journal(p: Pilot): string[] {
 /** For the HUD: a short bit of horror on arrival once you've started learning the truth. */
 export function arrivalWhisper(p: Pilot, random: () => number = Math.random): string | null {
   const act = currentMission(p)?.act ?? 5;
-  if (act < 2 || storyOf(p).flags.includes('ending-close') || random() > 0.25) return null;
+  // Gets chattier as the gates get worse (see dread() in seepage.ts).
+  if (act < 2 || storyOf(p).flags.includes('ending-close') || random() > 0.1 + dread(p) * 0.08) return null;
   const lines = [
     `Gate log: jump ${p.jumps.length} recorded. Pattern retained.`,
     `Open channel, faint: "...${p.jumps.length}..."`,
@@ -618,4 +748,50 @@ export function arrivalWhisper(p: Pilot, random: () => number = Math.random): st
     'Inner ring temperature nominal. Occupancy: unknown.',
   ];
   return lines[Math.floor(random() * lines.length)];
+}
+
+// ---------------------------------------------------------------- people talk
+
+/**
+ * Bar talk that changes as the story moves on, so the stations notice what
+ * you've done. `after` is a mission you've finished; `until` one you haven't.
+ */
+export interface Talk { station: string; after?: string; until?: string; ending?: string; line: Line }
+
+export const TALK: Talk[] = [
+  { station: 'low-harbor', after: 'inner-ring', until: 'ada-wren', line: { who: MARTA, text: "Ines at Farrow called about you. She never calls anyone. What did you do out there?" } },
+  { station: 'cutters-yard', after: 'more-hails', until: 'company-business', line: { who: DACE, text: "Another ring order from Concourse. Rush job. They want it thicker this time." } },
+  { station: 'farrow-relay', after: 'logbook', line: { who: INES, text: "Hail log's up to three extra a night now. One of them's always you. I've stopped reading it out." } },
+  { station: 'saint-brannoc', after: 'ward-six', line: { who: 'Orderly', text: "Ward six is closed again. We had to fit a new lock. On the inside of the door, this time." } },
+  { station: 'saint-brannoc', after: 'ward-six', until: 'ledger', line: { who: MORAINE, text: "I keep your chart in my desk now. Both of them." } },
+  { station: 'parallax-observatory', after: 'parallax', line: { who: ASTRO, text: "I reran your reading. The missing weight goes somewhere toward Sol. Neptune, roughly. I'd rather it went nowhere." } },
+  { station: 'low-harbor', after: 'ada-wren', until: 'ledger', line: { who: ADA, text: "Still flying the gates? I don't blame you. I just count my fingers every morning, that's all." } },
+  { station: 'concord-spire', after: 'concord', line: { who: 'Receptionist', text: "Director Vey is in a meeting. Director Vey is always in a meeting. Would you like to leave your name? We have it already." } },
+  { station: 'triton-station', after: 'memorial', until: 'ledger', line: { who: 'Customs officer', text: "You've been to the Memorial. You've got that look. Six hours in the queue, same as everyone. Sorry." } },
+  { station: 'halvorsen-memorial', after: 'first-gate', until: 'ledger', line: { who: 'Curator', text: "Someone keeps adding names to the wall. Small, in the corner. Yours is there twice now." } },
+  // After the ending.
+  { station: 'farrow-relay', ending: 'close', line: { who: INES, text: "Hail log matches the ship count. First time in nine years. I don't know what to do with my nights." } },
+  { station: 'saint-brannoc', ending: 'close', line: { who: MORAINE, text: "Ward six is empty. They all just went to sleep, the same night. I'm calling it peaceful. I'm calling it that." } },
+  { station: 'the-lantern', ending: 'close', line: { who: NADIA, text: "The lamps are out, but I left mine on. Somebody should." } },
+  { station: 'farrow-relay', ending: 'open', line: { who: INES, text: "Hail log's ten times the ship count and climbing. I've started answering them. They're mostly polite." } },
+  { station: 'saint-brannoc', ending: 'open', line: { who: MORAINE, text: "Every bed's full and the queue goes round the hull. They all say they've just arrived. Most of them are right." } },
+  { station: 'low-harbor', ending: 'open', line: { who: 'Bartender', text: "Had three of you in here last night. One paid. Tell the other two." } },
+  { station: 'halvorsen-memorial', ending: 'stay', line: { who: 'Curator', text: "The monitor reads a pilot at the old controls. It's your callsign. Can I get you anything? For them, I mean." } },
+  { station: 'the-lantern', ending: 'stay', line: { who: NADIA, text: "You're counting, aren't you. I can hear it. You're doing well. Oren never kept the rhythm." } },
+];
+
+function finished(p: Pilot, id: string): boolean {
+  const i = CAMPAIGN.findIndex((m) => m.id === id);
+  return i >= 0 && storyOf(p).mission > i;
+}
+
+/** What people at this station say about your story so far, newest first. */
+export function storyTalk(p: Pilot, station: string): Line[] {
+  const s = storyOf(p);
+  return TALK.filter((t) => t.station === station
+    && (!t.after || finished(p, t.after))
+    && (!t.until || !finished(p, t.until))
+    && (!t.ending || s.flags.includes(`ending-${t.ending}`)))
+    .reverse()
+    .map((t) => ({ who: t.line.who, text: fill(p, t.line.text) }));
 }
