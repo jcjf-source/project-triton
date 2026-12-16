@@ -34,6 +34,10 @@ const shipButtons = SHIP_IDS.map((id) => el('button', `${HULLS[id].name} (${HULL
   shipButtons.forEach((b, i) => b.classList.toggle('main', SHIP_IDS[i] === id));
 }));
 shipButtons[0].classList.add('main');
+const pirateButton = el('button', 'Pirate raider (snarl)', () => {
+  sound.setEngine('snarl');
+  shipButtons.forEach((b) => b.classList.remove('main'));
+});
 
 const throttle = el('input');
 throttle.type = 'range';
@@ -59,7 +63,7 @@ let side = 1;
 lab.append(
   el('h2', 'Sound lab'),
   el('p', 'Everything here is synthesised live. Pick a ship, drag the throttle, hold the buttons.'),
-  el('h3', 'Engines'), row(...shipButtons),
+  el('h3', 'Engines'), row(...shipButtons, pirateButton),
   el('label', 'Throttle'), throttle,
   row(
     hold('Hold: afterburner', (v) => { if (v && !state.boost) sound.ignite(); state.boost = v; state.speed = v ? 2.2 : state.throttle; }),

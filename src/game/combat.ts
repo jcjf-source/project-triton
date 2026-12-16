@@ -10,7 +10,7 @@ const MAX_SHOTS = 240;
 export type Team = 'player' | 'pirate' | 'civil' | 'unknown';
 
 const VOICE_OF: Record<HullKind, EngineVoice> = {
-  scout: 'turbine', fighter: 'howler', freighter: 'diesel', explorer: 'ion', raider: 'howler', hauler: 'diesel',
+  scout: 'turbine', fighter: 'howler', freighter: 'diesel', explorer: 'ion', raider: 'snarl', hauler: 'diesel',
 };
 
 /** Anything that flies, shoots or gets shot at, including the player. */
@@ -29,6 +29,8 @@ export class Ship {
   radius = 9;
   /** Damage that gets past the shield is divided by this. */
   armor = 1;
+  /** Pitch of this ship's gun sound. */
+  gunPitch = 1;
   voice: EngineVoice;
 
   constructor(name: string, team: Team, stats: FlightStats, kind: HullKind, paint: string) {
@@ -58,7 +60,16 @@ export class Ship {
   }
 }
 
-interface Shot { pos: THREE.Vector3; vel: THREE.Vector3; life: number; damage: number; from: Ship }
+/** How a bolt looks: length and width in metres, HDR colour, and the muzzle flash. */
+export interface BoltStyle { len: number; width: number; color: string; glow: number; flash: number }
+export const BOLTS: Record<'tack' | 'longnail' | 'sawtooth' | 'pirate', BoltStyle> = {
+  tack: { len: 9, width: 0.3, color: '#7fe0ff', glow: 3, flash: 5 },
+  longnail: { len: 18, width: 0.2, color: '#e4f4ff', glow: 4.5, flash: 6 },
+  sawtooth: { len: 7, width: 0.75, color: '#ffb050', glow: 3.5, flash: 10 },
+  pirate: { len: 10, width: 0.36, color: '#ff6a2a', glow: 3, flash: 5 },
+};
+
+interface Shot { pos: THREE.Vector3; vel: THREE.Vector3; life: number; damage: number; from: Ship; style: BoltStyle; color: THREE.Color }
 
 export class Shots {
   mesh: THREE.InstancedMesh;
@@ -67,7 +78,7 @@ export class Shots {
 
   constructor() {
     this.mesh = new THREE.InstancedMesh(
-      new THREE.BoxGeometry(0.35, 0.35, 11),
+      new THREE.BoxGeometry(1, 1, 1),
       new THREE.MeshBasicMaterial({ blending: THREE.AdditiveBlending, transparent: true, depthWrite: false }),
       MAX_SHOTS,
     );
@@ -76,10 +87,14 @@ export class Shots {
     this.mesh.setColorAt(0, new THREE.Color());
   }
 
-  fire(from: Ship, muzzle: THREE.Vector3, dir: THREE.Vector3): void {
+  private colors = new Map<BoltStyle, THREE.Color>();
+
+  fire(from: Ship, muzzle: THREE.Vector3, dir: THREE.Vector3, style: BoltStyle = from.team === 'player' ? BOLTS.tack : BOLTS.pirate): void {
     if (this.live.length >= MAX_SHOTS) this.live.shift();
+    let color = this.colors.get(style);
+    if (!color) this.colors.set(style, (color = new THREE.Color(style.color).multiplyScalar(style.glow)));
     // Shots inherit the shooter's velocity, which is what lead() assumes.
-    this.live.push({ pos: muzzle.clone(), vel: dir.clone().multiplyScalar(SHOT_SPEED).add(from.body.vel), life: SHOT_LIFE, damage: from.damage, from });
+    this.live.push({ pos: muzzle.clone(), vel: dir.clone().multiplyScalar(SHOT_SPEED).add(from.body.vel), life: SHOT_LIFE, damage: from.damage, from, style, color });
   }
 
   clear(): void {
@@ -106,12 +121,14 @@ export class Shots {
       s.pos.add(seg);
       return true;
     });
-    const m = new THREE.Matrix4(), q = new THREE.Quaternion(), one = new THREE.Vector3(1, 1, 1);
-    const mine = new THREE.Color('#7fe0ff').multiplyScalar(3), theirs = new THREE.Color('#ff7a3a').multiplyScalar(3);
+    const m = new THREE.Matrix4(), q = new THREE.Quaternion(), size = new THREE.Vector3();
     this.live.forEach((s, i) => {
       q.setFromUnitVectors(Shots.Z, rel.copy(s.vel).normalize());
-      this.mesh.setMatrixAt(i, m.compose(s.pos, q, one));
-      this.mesh.setColorAt(i, s.from.team === 'player' ? mine : theirs);
+      // Bolts stretch out of the muzzle over their first few metres instead of popping in full length.
+      const grow = Math.min(1, (SHOT_LIFE - s.life) * 12 + 0.25);
+      size.set(s.style.width, s.style.width, s.style.len * grow);
+      this.mesh.setMatrixAt(i, m.compose(s.pos, q, size));
+      this.mesh.setColorAt(i, s.color);
     });
     this.mesh.count = this.live.length;
     this.mesh.instanceMatrix.needsUpdate = true;
@@ -158,6 +175,7 @@ export class Sparks {
 }
 
 const PIRATE: FlightStats = { speed: 78, boost: 150, cruise: 300, turn: 1.05, accel: 1.8 };
+const PIRATE_FAST: FlightStats = { speed: 104, boost: 215, cruise: 320, turn: 1.45, accel: 2.6 };
 const HAULER: FlightStats = { speed: 60, boost: 60, cruise: 60, turn: 0.3, accel: 0.6 };
 const PIRATE_NAMES = ['Cinder', 'Moth', 'Rook', 'Tally', 'Grist', 'Haw', 'Sable', 'Nettle', 'Vandal', 'Pike'];
 const HAULER_NAMES = ['Patient Margaret', 'Second Mortgage', 'Ox of Heaven', 'Slow Thunder', 'Plain Dealing', 'Auntie Vee'];
@@ -188,12 +206,20 @@ export class Pirate extends Npc {
   bounty = 90 + Math.floor(Math.random() * 60);
 
   constructor(home: THREE.Vector3, at: THREE.Vector3, look?: { name: string; kind: HullKind; paint: string }) {
-    super(look?.name ?? PIRATE_NAMES[Math.floor(Math.random() * PIRATE_NAMES.length)], 'pirate', PIRATE, look?.kind ?? 'raider', look?.paint ?? '#a8371f');
+    // About one pirate in three flies a stolen interceptor: quicker and harder to pin down, but fragile.
+    const fast = !look && Math.random() < 0.3;
+    super(look?.name ?? PIRATE_NAMES[Math.floor(Math.random() * PIRATE_NAMES.length)], 'pirate', fast ? PIRATE_FAST : PIRATE,
+      look?.kind ?? (fast ? 'fighter' : 'raider'), look?.paint ?? (fast ? '#5a1d14' : '#a8371f'));
     this.home = home.clone();
     this.body.pos.copy(at);
-    this.hull = this.hullMax = 55;
-    this.shield = this.shieldMax = 25;
-    this.damage = 6;
+    this.hull = this.hullMax = fast ? 38 : 55;
+    this.shield = this.shieldMax = fast ? 20 : 25;
+    this.damage = fast ? 4.5 : 6;
+    this.radius = fast ? 8 : 9;
+    if (fast) {
+      this.gunPitch = 1.3;
+      this.bounty += 40;
+    }
   }
 
   think(dt: number, { player, playerReachable, fire }: AiWorld): void {
