@@ -33,7 +33,7 @@ Each act moves the gates from "odd" to "personal" to "everyone".
 11. **The Floor With No Button** (Isolde): Director Vey shows you the gate records department in Concord Spire and explains the storage billing. Combine enforcers at the Aurelian Gate. Then on to Sol and the archive at Meridian Ring.
 12. **Day One**: the recorder buoy above Earth. Hask's log: forty went through, forty-one came back.
 13. **Halvorsen Memorial**: Triton Station, then the old test site, where Hask, the forty-first, is waiting.
-14. **The First Gate**: fly to the Triton Gate. Four of your past selves come out of it.
+14. **The First Gate**: fly to the Triton Gate. Six of your past selves come out of it in three waves, the oldest last.
 15. **The Lantern**: go through to Hush. Meet the you from your first jump, and Nadia Halvorsen, the test pilot.
 16. **The Ledger**: the choice.
 
@@ -42,6 +42,14 @@ Each act moves the gates from "odd" to "personal" to "everyone".
 - **Close the First Gate.** The gap goes quiet and the copies stop. Concourse relights the network within a day, but every system's seep resets to zero and the gates are calm for a while.
 - **Open the ledger.** Everyone the gates ever kept comes home at once. Seep goes to maximum everywhere: twins, phantoms and hostile past selves for the rest of the game.
 - **Take the count.** You stay with the ledger, and a copy of you flies on. Seep settles at a low, permanent hum.
+
+## Afterwards
+
+Each ending gets a short epilogue chapter, so the choice lands somewhere you can see it.
+
+- **Eleven Years of Stories** (close): Ines's hail log finally matches the ship count, and Ada Wren tells you the only test anyone has ever passed.
+- **Homecoming** (open): medicine for an overrun Saint Brannoc, where the ward six copy of you wants to know if you upgraded the guns, then an empty Lantern.
+- **The Count** (stay): Hask has gone to see the sea. Fly past the Triton Gate and the you who stayed promises to count you every time.
 
 ## How it works in code
 

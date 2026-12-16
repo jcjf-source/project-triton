@@ -4,7 +4,7 @@ import { hullOf, shotDamage, type HullDef } from '../sim/hulls';
 import { GUN_DAMAGE, HULL_MAX, newPilot, recordJump, SHIELD_MAX, shieldMax, type Pilot } from '../sim/pilot';
 import {
   ACTS, arrivalWhisper, currentMission, currentObjective, fill, journal, objectiveGate, objectiveSpot, objectiveStation, objectiveSystem,
-  objectiveText, storyChoose, storyEvent, storyOf, storySoFar, storyTalk, type Line, type Note,
+  objectiveText, storyChoose, storyEvent, storyOf, storySoFar, storyTalk, waveSize, type Line, type Note,
 } from '../sim/campaign';
 import { routeGate, visitedSystems } from '../sim/route';
 import { rumorsAt, type Rumor } from '../sim/rumors';
@@ -574,7 +574,10 @@ export class Game {
       if (n.kind === 'reward') this.hud.say(`${n.title} complete. ${n.credits} cr.`, 'good');
       if (n.kind === 'secret') this.hud.say(`Journal: ${n.text}`, 'good');
       if (n.kind === 'lines') this.radio.push(...n.lines);
-      if (n.kind === 'act') this.hud.banner(`Act ${n.act}`, n.name);
+      if (n.kind === 'act') {
+        this.hud.banner(n.act > 5 ? 'Epilogue' : `Act ${n.act}`, n.name);
+        this.sting('knock');
+      }
     }
     if (notes.length) {
       this.sound.comm();
@@ -634,11 +637,14 @@ export class Game {
     if (this.storyNav) this.navs.push(this.storyNav);
     if (wasSelected || this.nav >= this.navs.length) this.nav = this.storyNav ? this.navs.length - 1 : 0;
 
-    const o = currentObjective(p), s = storyOf(p), key = `${s.mission}:${s.step}`;
-    if (o?.kind !== 'destroy' || !spot || spot.system !== def.id || this.storyKey === key) return;
+    const o = currentObjective(p), s = storyOf(p);
+    if (o?.kind !== 'destroy' || !spot || spot.system !== def.id) return;
+    // A fight in waves spawns the next wave once the last one is down.
+    const size = waveSize(o), wave = Math.floor(s.kills / size), key = `${s.mission}:${s.step}:${wave}`;
+    if (this.storyKey === key) return;
     this.storyKey = key;
     const at = v3(spot.pos);
-    for (let i = s.kills; i < o.count; i++) {
+    for (let i = s.kills; i < Math.min(o.count, (wave + 1) * size); i++) {
       const home = at.clone().add(new THREE.Vector3().randomDirection().multiplyScalar(250));
       const was = o.mirror && p.jumps.length ? pastSelf(p) : null;
       // A mirror flies the ship, paint and guns you had on some earlier jump.

@@ -33,7 +33,11 @@ export type Objective =
   /** Wait for the gates to show you something. Gives up politely after `patience` jumps, so nobody is stuck. */
   | { kind: 'wrong'; patience: number; hint: string; say: Line[] }
   | { kind: 'reach'; system: string; spot: Spot; label: string; radius: number; hint: string; say?: Line[] }
-  | { kind: 'destroy'; system: string; spot: Spot; label: string; name: string; count: number; mirror?: boolean; hint: string; say?: Line[] }
+  /**
+   * Spawns `count` named ships at the spot. With `waves`, they come a few at a time and `between`
+   * lines play as each wave falls.
+   */
+  | { kind: 'destroy'; system: string; spot: Spot; label: string; name: string; count: number; mirror?: boolean; waves?: number; between?: Line[]; hint: string; say?: Line[] }
   | { kind: 'choose'; station: string; hint: string; say: Line[]; options: Choice[] };
 
 export interface Choice { id: string; label: string; flag: string; say: Line[]; seep: number }
@@ -46,6 +50,8 @@ export interface Mission {
   reward: number;
   /** A secret written into the journal when the mission ends. */
   secret?: string;
+  /** Only happens if this story flag is set, such as the ending you chose. */
+  requires?: string;
 }
 
 export const ACTS: Record<number, string> = {
@@ -54,6 +60,7 @@ export const ACTS: Record<number, string> = {
   3: 'The Company',
   4: 'Triton',
   5: 'The Gap',
+  6: 'Afterwards',
 };
 
 export interface StoryState {
@@ -483,7 +490,11 @@ export const CAMPAIGN: Mission[] = [
         say: [{ who: VOICE, text: "One. Two. Three. Four. Five. Six. Seven. ...{jumps}. Hello, {callsign}. We've been waiting for the rest of us." }],
       },
       {
-        kind: 'destroy', system: 'sol', spot: { anchor: 'sol-hush', offset: [900, 400, 2400] }, label: 'Your past selves', name: '{callsign}', count: 4, mirror: true,
+        kind: 'destroy', system: 'sol', spot: { anchor: 'sol-hush', offset: [900, 400, 2400] }, label: 'Your past selves', name: '{callsign}', count: 6, mirror: true, waves: 3,
+        between: [
+          { who: VOICE, text: "That was jump {jumps}. Or near enough. There are more of us. There are always more of us." },
+          { who: HASK, text: "Hold on. The last ones are the oldest. They remember the least, and they want it most." },
+        ],
         hint: 'Survive your past selves.',
         say: [{ who: HASK, text: "They'll be back. They've nowhere else to be. If you want to see where they live, go through. I'll meet you at the Lantern. I've been once." }],
       },
@@ -547,6 +558,86 @@ export const CAMPAIGN: Mission[] = [
               { who: VOICE, text: "...{jumps}. {jumps}. You're doing fine. We have you." },
             ],
           },
+        ],
+      },
+    ],
+  },
+
+  // ================================================================ AFTERWARDS: one coda per ending
+  {
+    id: 'coda-close',
+    act: 6,
+    title: 'Eleven Years of Stories',
+    reward: 1000,
+    requires: 'ending-close',
+    secret: 'The hail log at Farrow matches the ship count. Ada Wren still counts her fingers every morning, but she says it out of habit now.',
+    objectives: [
+      {
+        kind: 'dock', station: 'farrow-relay', hint: 'Go and see Ines at Farrow Relay.',
+        say: [
+          { who: INES, text: "Nine years I've kept this log. Last night it matched. One hail, one ship. Every single one." },
+          { who: INES, text: "I keep waiting for the extra one. I think I'll be waiting a long time. I think I'll be glad." },
+          { who: INES, text: "Ada asked after you. She said to come the long way. She was joking. I think." },
+        ],
+      },
+      {
+        kind: 'dock', station: 'low-harbor', hint: 'Visit Ada Wren at Low Harbor.',
+        say: [
+          { who: ADA, text: "There you are. Sit. Coffee's been on since the last shift change, same as always." },
+          { who: ADA, text: "The gates still copy you, you know. Closing the first one didn't change that. It just means nobody's awake in there to mind." },
+          { who: ADA, text: "So here's what I think. You're you. You're the one sitting here. That's the only test anyone's ever passed." },
+          { who: ADA, text: "Now. Eleven years, Verge to Halden, no gate. Do you want the story or not?" },
+        ],
+      },
+    ],
+  },
+  {
+    id: 'coda-open',
+    act: 6,
+    title: 'Homecoming',
+    reward: 1000,
+    requires: 'ending-open',
+    secret: 'The copies are home. Saint Brannoc has stopped asking which one is real. So has everyone else, mostly.',
+    objectives: [
+      {
+        kind: 'deliver', station: 'saint-brannoc', good: 'medicine', qty: 12, hint: 'Bring 12 medicine to Saint Brannoc. They are overrun.',
+        say: [
+          { who: MORAINE, text: "Thank you. Put it anywhere. Anywhere there isn't a patient, which is nowhere." },
+          { who: MORAINE, text: "They keep arriving. Pilots from forty years ago, asking for ships that were scrapped. A dockhand who's here four times, all arguing about whose turn it is to go home." },
+          { who: MORAINE, text: "One of them is you, {callsign}. The one from ward six. I thought you'd killed it. It says you did, and it's not angry. It just wants to know if we ever upgraded the guns." },
+        ],
+      },
+      {
+        kind: 'dock', station: 'the-lantern', hint: 'Go back to the Lantern.',
+        say: [
+          { who: NADIA, text: "Empty. All the rooms. You did that. I stayed to turn the lamps off properly. Somebody should." },
+          { who: NADIA, text: "Thirty-nine of me went home. I don't know which one I am any more. I find I don't mind." },
+          { who: NADIA, text: "Go on. Fly. There's room out there now." },
+        ],
+      },
+    ],
+  },
+  {
+    id: 'coda-stay',
+    act: 6,
+    title: 'The Count',
+    reward: 1000,
+    requires: 'ending-stay',
+    secret: 'You fly. Somewhere past Neptune, you also sit and count. Neither of you minds, most days.',
+    objectives: [
+      {
+        kind: 'dock', station: 'halvorsen-memorial', hint: 'Visit Halvorsen Memorial.',
+        say: [
+          { who: 'Curator', text: "The old monitor shows someone at the controls now. Your callsign. Dr. Hask left this morning. He said he was going to see the sea." },
+          { who: 'Curator', text: "There's a message for you. From you. It just says: 'Fly past the gate when you can. It helps.'" },
+        ],
+      },
+      {
+        kind: 'reach', system: 'sol', spot: { anchor: 'sol-hush', offset: [0, 400, 1600] }, label: 'The Triton Gate', radius: 600,
+        hint: 'Fly past the Triton Gate.',
+        say: [
+          { who: VOICE, text: "...{jumps}. Hello. It's me. It's you. It's fine in here. Quiet. I know every one of them by name now." },
+          { who: VOICE, text: "Keep flying. Every time you go through, I'll count you. You'll never be lost. That's a promise." },
         ],
       },
     ],
@@ -641,6 +732,11 @@ export function objectiveStation(p: Pilot): string | null {
   return resolveStation(o.station)?.station.id ?? null;
 }
 
+/** How many ships of a fight come at once. */
+export function waveSize(o: Objective): number {
+  return o.kind === 'destroy' ? Math.ceil(o.count / (o.waves ?? 1)) : 0;
+}
+
 // ---------------------------------------------------------------- events
 
 export type StoryEvent =
@@ -663,7 +759,7 @@ export function storySoFar(p: Pilot): { title: string; lines: Line[] }[] {
   const s = storyOf(p);
   const out: { title: string; lines: Line[] }[] = [];
   CAMPAIGN.forEach((m, i) => {
-    if (i > s.mission) return;
+    if (i > s.mission || (m.requires && !s.flags.includes(m.requires))) return;
     const said: Line[] = [];
     m.objectives.forEach((o, j) => {
       if (i === s.mission && j >= s.step) return;
@@ -721,6 +817,8 @@ function advance(p: Pilot, notes: Note[]): void {
   }
   s.mission++;
   s.step = 0;
+  // Skip chapters that belong to an ending you didn't choose.
+  while (CAMPAIGN[s.mission]?.requires && !s.flags.includes(CAMPAIGN[s.mission].requires!)) s.mission++;
   const next = CAMPAIGN[s.mission];
   if (next && next.act !== m.act) notes.push({ kind: 'act', act: next.act, name: ACTS[next.act] });
   if (next) notes.push({ kind: 'comm', text: `New story mission: ${next.title}. ${objectiveText(p)}` });
@@ -751,6 +849,10 @@ export function storyEvent(p: Pilot, ev: StoryEvent): Note[] {
     if (ev.type === 'kill' && o.kind === 'destroy' && ev.name === fill(p, o.name)) {
       s.kills++;
       done = s.kills >= o.count;
+      const wave = waveSize(o);
+      if (!done && s.kills % wave === 0 && o.between?.length) {
+        notes.push(...lines(p, m.title, [o.between[(s.kills / wave - 1) % o.between.length]]));
+      }
       if (!done) notes.push({ kind: 'comm', text: objectiveText(p) });
     }
     if (!done) break;

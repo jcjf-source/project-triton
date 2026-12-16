@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   ACTS, CAMPAIGN, currentObjective, fill, journal, objectiveGate, objectiveText, resolveSpot, resolveStation, resolveSystem,
-  route, storyChoose, TALK, storySoFar, cheapestNear, VOICE, storyDone, storyEvent, storyOf, storyTalk, type Note,
+  route, storyChoose, TALK, waveSize, storySoFar, cheapestNear, VOICE, storyDone, storyEvent, storyOf, storyTalk, type Note,
 } from '../src/sim/campaign';
 import { newPilot, recordJump, type Pilot } from '../src/sim/pilot';
 import { loadPilot, savePilot } from '../src/sim/save';
@@ -37,9 +37,14 @@ describe('campaign data', () => {
     for (const { o } of objectives) if (o.kind === 'jump') expect(reachable.has(resolveSystem(o.to)!.id)).toBe(true);
   });
 
-  it('ends on a choice, and every mission between the first and last teaches you something', () => {
-    expect(CAMPAIGN.at(-1)!.objectives.at(-1)!.kind).toBe('choose');
-    for (const m of CAMPAIGN.slice(1, -1)) expect(m.secret, m.id).toBeTruthy();
+  it('builds to a choice, with one coda per ending, and every chapter but the first and the choice teaches you something', () => {
+    const ledger = CAMPAIGN.find((m) => m.id === 'ledger')!;
+    const choice = ledger.objectives.at(-1)!;
+    if (choice.kind !== 'choose') throw new Error('the ledger should end on a choice');
+    const codas = CAMPAIGN.filter((m) => m.requires);
+    expect(codas.map((m) => m.requires).sort()).toEqual(choice.options.map((c) => c.flag).sort());
+    expect(CAMPAIGN.indexOf(ledger)).toBe(CAMPAIGN.length - codas.length - 1);
+    for (const m of CAMPAIGN.slice(1)) if (m !== ledger) expect(m.secret, m.id).toBeTruthy();
   });
 
   it('escalates act by act', () => {
@@ -80,8 +85,9 @@ describe('playing the campaign', () => {
       const notes = playThrough(p, ending);
       expect(storyDone(p)).toBe(true);
       expect(storyOf(p).flags).toEqual([`ending-${ending}`]);
-      expect(p.credits).toBe(before + CAMPAIGN.reduce((a, m) => a + m.reward, 0));
-      expect(journal(p)).toHaveLength(CAMPAIGN.filter((m) => m.secret).length + 1);
+      const played = CAMPAIGN.filter((m) => !m.requires || m.requires === `ending-${ending}`);
+      expect(p.credits).toBe(before + played.reduce((a, m) => a + m.reward, 0));
+      expect(journal(p)).toHaveLength(played.filter((m) => m.secret).length + 1);
       // Templates are filled in, and the pilot is addressed by name.
       const text = notes.flatMap((n) => (n.kind === 'lines' ? n.lines.map((l) => l.text) : [])).join('\n');
       expect(text).not.toMatch(/\{\w+\}/);
@@ -260,8 +266,10 @@ describe('helping you along', () => {
     expect(storySoFar(p)).toEqual([]);
     playThrough(p, 'open');
     const so = storySoFar(p);
-    expect(so.map((s) => s.title)).toEqual(CAMPAIGN.filter((m) => m.objectives.some((o) => o.say?.length)).map((m) => m.title));
-    expect(so.at(-1)!.lines.at(-1)!.text).toContain('What did you do?');
+    expect(so.map((s) => s.title)).toEqual(CAMPAIGN.filter((m) => (!m.requires || m.requires === 'ending-open') && m.objectives.some((o) => o.say?.length)).map((m) => m.title));
+    const ledger = so.find((s) => s.title === 'The Ledger')!;
+    expect(ledger.lines.at(-1)!.text).toContain('What did you do?');
+    expect(so.at(-1)!.title).toBe('Homecoming');
   });
 
   it('makes the open channel sound wrong', () => {
@@ -270,5 +278,34 @@ describe('helping you along', () => {
     const voice = notes.flatMap((n) => (n.kind === 'lines' ? n.lines : [])).filter((l) => l.who === VOICE);
     expect(voice.length).toBeGreaterThan(3);
     for (const l of voice) expect(l.fx).toBe('ghost');
+  });
+});
+
+describe('set pieces', () => {
+  it('sends the past selves at the Triton Gate in waves, with a line between each', () => {
+    const p = newPilot('Kestrel', '#fff', 1);
+    const s = storyOf(p);
+    s.mission = CAMPAIGN.findIndex((m) => m.id === 'first-gate');
+    s.step = 1;
+    const o = currentObjective(p)!;
+    if (o.kind !== 'destroy') throw new Error('expected a fight');
+    const size = waveSize(o);
+    expect(size).toBeLessThan(o.count);
+    let spoken = 0;
+    for (let i = 1; i <= o.count; i++) {
+      const notes = storyEvent(p, { type: 'kill', name: 'Kestrel' });
+      if (i < o.count && notes.some((n) => n.kind === 'lines')) spoken++;
+    }
+    expect(spoken).toBe(Math.ceil(o.count / size) - 1);
+    expect(s.step).toBe(0);
+  });
+
+  it('skips the codas for endings you did not choose', () => {
+    const p = newPilot('T', '#fff', 1);
+    playThrough(p, 'stay');
+    const played = storySoFar(p).map((x) => x.title);
+    expect(played).toContain('The Count');
+    expect(played).not.toContain('Homecoming');
+    expect(played).not.toContain('Eleven Years of Stories');
   });
 });
