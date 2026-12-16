@@ -15,7 +15,7 @@ Nothing is broken. The gates are meant to be wrong, and to get worse the more yo
 
 | Event | Unlocks | What the player sees |
 |---|---|---|
-| `twin` | from the first event | A ship in one of your old paint jobs flies past you, toward the gate you just left, and is not there any more. |
+| `twin` | from the first event | A ship in one of your old paint jobs flies past you, toward the gate you just left, and is not there any more. At dread 3 it is a queue of four. |
 | `counter` | from the first event | The jump counter on the HUD ticks up on its own for a few seconds, then settles back. |
 | `dock` | from the first event | Next docking, the tower already has you in a bay, or cleared you ten minutes ago, or asks your passenger to stop transmitting. |
 | `bar` | after the first event | Next docking, a bar line that should not exist: you left something here last time; someone on the open channel counting your jumps. |
@@ -23,7 +23,16 @@ Nothing is broken. The gates are meant to be wrong, and to get worse the more yo
 | `long-transit` | after the first event | The tunnel slows, goes grey and quiet, and something knocks on the hull. |
 | `hail` | destination seepage > 0.15 | An earlier jump calls in on comms as if it just arrived: its jump number, hull and cargo. Later: it can see your lights and asks why you went on without it. |
 | `skew` | destination seepage > 0.15 | The arrival beacon corrects your clock. The gap grows with the seepage: seconds, then minutes, hours, days, years. |
+| `manifest` | destination seepage > 0.2 | A cargo scan finds one crate you never bought, sealed by an earlier jump. It is added to the hold if there is room. |
 | `return` | destination seepage > 0.3 | An earlier you, in its old paint and loadout, comes out of the gate behind you and attacks. No bounty. |
+
+### The gates themselves
+
+The system's seepage is fed to every gate in it (`World.gateSeep`) and to the transit tunnel:
+
+- **Gate swirl** shifts from clean blue to a bruised red, slows, hitches and starts turning back on itself. Past about 0.3, dark shapes press against the membrane from the far side.
+- **Inner ring** fades from ice blue to raw orange and browns out now and then, more often as it worsens.
+- **Tunnel** bruises the same way and stutters. A ship-shaped hole hangs in the light ahead of you whenever a copy is about to come through (`twin`, `return`, `phantom`, `long-transit`), and flickers in now and then once seepage passes 0.35.
 
 ### Dread stages
 
@@ -46,6 +55,7 @@ All in `src/sim/seepage.ts`, all deterministic from the pilot's own `rng`:
 - `pastSelf(p)`: an earlier `JumpRecord`, preferring one that looked different from today.
 - `takeArmed(p, 'dock' | 'bar')`: consumes an event that waits for the next docking.
 - Line builders: `wrongClearance`, `wrongRumor`, `hailLine`, `skewLine`.
+- `strayCargo(p)`: plays the `manifest` event (may add one unit of cargo) and returns the scan line.
 
 Pilot fields used: `jumps`, `seep`, `firstWrong`, `lastWrong`, `armed`, `rng`. Keep them stable; they are in players' saves.
 
@@ -53,6 +63,4 @@ If the campaign wants to end or cure the seepage, do it with a story flag in the
 
 ## Ideas not built yet
 
-- Seepage-tinted gate swirl and tunnel colour, so the gates themselves look sicker over time.
-- Cargo manifests that disagree with the hold by one unit after a jump.
 - At dread 3, a `return` copy that docks at a station before you and spends your credits.

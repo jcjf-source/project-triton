@@ -8,7 +8,7 @@ import {
 } from '../sim/campaign';
 import { rumorsAt, type Rumor } from '../sim/rumors';
 import { loadPilot, savePilot } from '../sim/save';
-import { afterJump, hailLine, pastSelf, seepOf, skewLine, takeArmed, wrongClearance, wrongRumor, type Wrong } from '../sim/seepage';
+import { afterJump, dread, hailLine, pastSelf, seepOf, skewLine, strayCargo, takeArmed, wrongClearance, wrongRumor, type Wrong } from '../sim/seepage';
 import { findStation, START_STATION, SYSTEMS } from '../sim/systems';
 import { notePrices } from '../sim/trade';
 import type { GateDef, StationDef } from '../sim/types';
@@ -76,7 +76,7 @@ export class Game {
   private hurt = 0;
   private deadT = 0;
   private laneRide: { lane: Lane; s: number; sign: number; speed: number; ambush: number } | null = null;
-  private transit: { gate: GateDef; t: number; length: number; wrong: Wrong | null; knocks: number } | null = null;
+  private transit: { gate: GateDef; t: number; length: number; wrong: Wrong | null; knocks: number; seep: number } | null = null;
   private counterSlip = 0;
   /** Story: the objective's nav entry, which fight has been spawned, and what to say after a jump. */
   private storyNav: Nav | null = null;
@@ -376,7 +376,8 @@ export class Game {
     this.hud.clear();
     this.sound.surge();
     this.flash = 1;
-    this.transit = { gate, t: 0, length: wrong === 'long-transit' ? 17 : 4.5, wrong, knocks: 0 };
+    const seep = Math.max(seepOf(p, rec.from), seepOf(p, rec.to));
+    this.transit = { gate, t: 0, length: wrong === 'long-transit' ? 17 : 4.5, wrong, knocks: 0, seep };
     // Building the next system takes a moment, so do it behind the flash.
     this.enterSystem(gate.to);
   }
@@ -415,8 +416,16 @@ export class Game {
     if (wrong === 'skew') this.hud.say(skewLine(this.pilot, this.world.def.id));
     if (wrong === 'counter') this.counterSlip = 9;
     if (wrong === 'twin') {
-      const from = at.clone().addScaledVector(inward, 1900).addScaledVector(right, 55);
-      this.addNpc(new Passerby(pastSelf(this.pilot).paint, from, at.clone().addScaledVector(right, 40)));
+      // Late on it is not one earlier you but a queue of them, all heading back to the gate.
+      const count = dread(this.pilot) >= 3 ? 4 : 1;
+      for (let i = 0; i < count; i++) {
+        const from = at.clone().addScaledVector(inward, 1900 + i * 260).addScaledVector(right, 55 + i * 8);
+        this.addNpc(new Passerby(pastSelf(this.pilot).paint, from, at.clone().addScaledVector(right, 40 + i * 8)));
+      }
+    }
+    if (wrong === 'manifest') {
+      this.hud.say(strayCargo(this.pilot), 'warn');
+      this.save();
     }
     if (wrong === 'return') {
       const was = pastSelf(this.pilot);
@@ -745,6 +754,7 @@ export class Game {
     lens.flash.value = this.flash;
     lens.hurt.value = this.hurt;
     lens.wrong.value = seep * 0.6;
+    this.world.gateSeep.value = seep;
 
     if (this.mode === 'transit') return this.frameTransit(dt);
     if (this.mode === 'title' || this.mode === 'docked') this.frameOrbit();
@@ -774,6 +784,11 @@ export class Game {
     const calm = x.wrong === 'long-transit' ? THREE.MathUtils.smoothstep(x.t, 3.5, 6) * (1 - THREE.MathUtils.smoothstep(x.t, x.length - 1, x.length)) : 0;
     u.calm.value = calm;
     u.t.value += dt;
+    u.seep.value = x.seep;
+    // Someone is in the tunnel ahead of you: always when a copy is about to get out, sometimes once it is bad.
+    const copy = x.wrong === 'twin' || x.wrong === 'return' || x.wrong === 'phantom' || x.wrong === 'long-transit';
+    const glimpse = copy ? THREE.MathUtils.smoothstep(x.t, 1.2, 2.2) : x.seep > 0.35 ? Number(Math.sin(u.t.value * 2.1) > 0.97) : 0;
+    u.ghost.value = glimpse * (1 - THREE.MathUtils.smoothstep(x.t, x.length - 0.6, x.length));
     this.sound.ambience(0.5 * (1 - calm), 0.8 * (1 - calm), 0);
     for (const at of [9, 9.5, 10, 13.2]) {
       if (x.knocks < at && x.t >= at && calm > 0) {
