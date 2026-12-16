@@ -26,7 +26,7 @@ Then open the address it prints. You need a desktop browser with WebGL 2, a mous
 | V | Scanner: pulse for signals, or scan whatever is close |
 | H, P or Esc | Pause and show controls |
 
-**Ships:** you start in a Wren. The Ship dealer tab at any station sells three more: the Kestrel interceptor (fast, four guns, tiny hold), the Drayhorse bulk hauler (slow, armored, two and a half times the hold) the Lantern explorer (fastest cruise, biggest shield) and the Bastion heavy gunship (three guns, heavy armour). The dealer shows each one on a turntable and repaints your ship for a small fee. Your upgrades carry over and your old hull is taken in part exchange.
+**Ships:** you start in a Wren. The Ship dealer tab at any station sells four more: the Kestrel interceptor (fast, four guns, tiny hold), the Drayhorse bulk hauler (slow, armored, two and a half times the hold) the Lantern explorer (fastest cruise, biggest shield) and the Bastion heavy gunship (three guns, heavy armour). The dealer shows each one on a turntable and repaints your ship for a small fee. Your upgrades carry over and your old hull is taken in part exchange.
 
 **First run:** fill your hold with rations at Low Harbor, take the Yard Spur lane to Cutter's Yard, and bring back alloy.
 
