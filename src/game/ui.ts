@@ -40,6 +40,8 @@ export interface StationStory {
   journal: string[];
   /** Every conversation so far, oldest first. */
   history: { title: string; lines: Line[] }[];
+  /** Kinds of gate anomaly you've seen, described. */
+  shown: string[];
 }
 
 export class Ui {
@@ -172,6 +174,7 @@ export class Ui {
           h('p', {}, story?.objective || 'There is nothing left to learn. Keep flying, if you can stand to.'),
           h('h3', {}, 'What you know'),
           story?.journal.length ? h('ol', {}, ...story.journal.map((j) => h('li', {}, j))) : h('p', { className: 'note' }, 'Nothing yet. The gates are just gates.'),
+          ...(story?.shown.length ? [h('h3', {}, 'What the gates have shown you'), h('ul', {}, ...story.shown.map((x) => h('li', {}, x)))] : []),
           ...(story?.history.length ? [h('h3', {}, 'The story so far'), ...story.history.map((sc) => h('details', {},
             h('summary', {}, sc.title),
             ...sc.lines.map((l) => h('blockquote', {}, h('cite', {}, l.who), h('p', {}, l.text)))))] : [])));

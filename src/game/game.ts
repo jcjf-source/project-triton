@@ -3,7 +3,7 @@ import { FACTIONS } from '../sim/factions';
 import { hullOf, shotDamage, type HullDef } from '../sim/hulls';
 import { GUN_DAMAGE, HULL_MAX, newPilot, recordJump, SHIELD_MAX, shieldMax, type Pilot } from '../sim/pilot';
 import {
-  ACTS, arrivalWhisper, currentMission, currentObjective, fill, journal, objectiveGate, objectiveSpot, objectiveStation, objectiveSystem,
+  ACTS, arrivalWhisper, choiceHere, shown, currentMission, currentObjective, fill, journal, objectiveGate, objectiveSpot, objectiveStation, objectiveSystem,
   objectiveText, storyChoose, storyEvent, storyOf, storySoFar, storyTalk, waveSize, type Line, type Note,
 } from '../sim/campaign';
 import { routeGate, visitedSystems } from '../sim/route';
@@ -384,8 +384,11 @@ export class Game {
   }
 
   private openStation(st: StationDef, rumors: Rumor[], scenes: { title: string; lines: { who: string; text: string }[] }[]): void {
-    const p = this.pilot, o = currentObjective(p), m = currentMission(p);
-    const choices = o?.kind === 'choose' && objectiveStation(p) === st.id ? o.options.map((c) => ({ id: c.id, label: c.label })) : [];
+    const p = this.pilot, m = currentMission(p);
+    // A choice waiting here shows what leads up to it, then its buttons.
+    const choice = choiceHere(p, st.id);
+    const choices = choice?.options ?? [];
+    if (choice?.lines.length) scenes = [...scenes, { title: choice.title, lines: choice.lines }];
     this.ui.station(st, p, rumors, { changed: () => this.save(), click: () => this.sound.click(), launch: () => this.launch(st), chart: () => starChart(this.chartOptions()) }, {
       scenes,
       choices,
@@ -399,6 +402,7 @@ export class Game {
       objective: objectiveText(p, this.world.def.id),
       journal: journal(p),
       history: storySoFar(p),
+      shown: shown(p),
     });
   }
 
