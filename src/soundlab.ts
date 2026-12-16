@@ -71,9 +71,9 @@ lab.append(
     el('button', 'Engine off / on', () => { state.alive = !state.alive; }),
   ),
   el('h3', 'Weapons'),
-  row(...guns.map(([k, name]) => el('button', name, () => sound.fire(k, { side: (side *= -1) })))),
+  row(...guns.map(([k, name]) => el('button', name, () => sound.fire(k, { side: (side *= -1), pitch: HULLS[ship].gunPitch })))),
   row(...guns.slice(0, 3).map(([k, name]) => el('button', `${name}, burst`, () => {
-    for (let i = 0; i < 8; i++) setTimeout(() => sound.fire(k, { side: (side *= -1) }), i * HULLS[ship].fireGap * 1000);
+    for (let i = 0; i < 8; i++) setTimeout(() => sound.fire(k, { side: (side *= -1), pitch: HULLS[ship].gunPitch }), i * HULLS[ship].fireGap * 1000);
   }))),
   el('h3', 'Hits and the rest'),
   row(
@@ -83,6 +83,12 @@ lab.append(
     el('button', 'You: hull', () => sound.hurt(false)),
     el('button', 'Explosion', () => sound.boom()),
     el('button', 'Out of energy', () => sound.dry()),
+    el('button', 'Shield down', () => sound.shieldDown()),
+    el('button', 'Hull klaxon', () => sound.warning()),
+    el('button', 'Target lock', () => sound.lock(true)),
+    el('button', 'Dock clamps', () => sound.clamp()),
+    el('button', 'Undock', () => sound.clamp(true)),
+    el('button', 'Collision', () => sound.bump(0.8)),
   ),
 );
 

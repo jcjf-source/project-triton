@@ -45,6 +45,7 @@ describe('hulls', () => {
 
   it('each sound different', () => {
     expect(new Set(hulls.map((h) => h.engine)).size).toBe(hulls.length);
+    expect(new Set(hulls.map((h) => h.gunPitch)).size).toBe(hulls.length);
   });
 });
 

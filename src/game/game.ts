@@ -71,6 +71,7 @@ export class Game {
   private hullDef!: HullDef;
   private wasBoosting = false;
   private wasCruising = false;
+  private klaxon = 0;
   private orbit = new THREE.Vector3();
   private flash = 0;
   private hurt = 0;
@@ -307,6 +308,7 @@ export class Game {
     notePrices(p, st);
     const story = storyEvent(p, { type: 'dock', station: st.id });
     this.save();
+    if (!quiet) this.sound.clamp();
     this.setMode('docked');
     this.autopilot = false;
     this.orbit.copy(v3(st.pos));
@@ -359,6 +361,7 @@ export class Game {
     if (this.storyNav) this.nav = this.navs.indexOf(this.storyNav);
     this.setMode('flying');
     this.sound.release();
+    this.sound.clamp(true);
     this.hud.say(`${st.name}: Clear skies, ${this.pilot.callsign}.`);
     this.career.launched(st);
   }
@@ -600,6 +603,7 @@ export class Game {
         b.vel.addScaledVector(n, into * 1.5);
         b.dropCruise();
         this.autopilot = false;
+        if (into > 12) this.sound.bump(into / 120);
         if (into > 45) this.damagePlayer(into * 0.12);
       }
     }
@@ -608,7 +612,9 @@ export class Game {
   private damagePlayer(amount: number): void {
     const s = this.player;
     const shielded = s.shield >= amount;
+    const hadShield = s.shield > 0;
     s.hit(amount);
+    if (hadShield && s.shield <= 0) this.sound.shieldDown();
     this.hurt = Math.min(1, this.hurt + (shielded ? 0.2 : 0.35) + amount * 0.02);
     s.body.dropCruise();
     this.sound.hurt(shielded);
@@ -664,7 +670,7 @@ export class Game {
       const off = dir.angleTo(fwd);
       if (off > GIMBAL) dir.lerpVectors(fwd, dir, GIMBAL / off).normalize();
       this.shots.fire(s, muzzle, dir);
-      this.sound.fire(GUN_SOUND[this.pilot.loadout.gun], { side: Math.sign(mount[0]) });
+      this.sound.fire(GUN_SOUND[this.pilot.loadout.gun], { side: Math.sign(mount[0]), pitch: h.gunPitch, vol: h.guns.length === 1 ? 1.3 : 1 });
     }
     return leadPoint;
   }
@@ -675,7 +681,8 @@ export class Game {
       .filter((n) => n.name && n.body.pos.distanceTo(at) < 6000)
       .sort((a, b) => Number(b.team === 'pirate') - Number(a.team === 'pirate') || a.body.pos.distanceTo(at) - b.body.pos.distanceTo(at));
     this.target = list.length ? list[(list.indexOf(this.target!) + 1) % list.length] : null;
-    this.sound.click();
+    if (this.target) this.sound.lock(this.target.team === 'pirate');
+    else this.sound.click();
   }
 
   private findUse(): Use | null {
@@ -719,6 +726,7 @@ export class Game {
     if (this.target && this.target.gone) this.target = null;
     if (!this.target && reachable) {
       this.target = this.npcs.find((n) => n instanceof Pirate && n.aware && n.body.pos.distanceTo(at) < 1500) ?? null;
+      if (this.target) this.sound.lock(true);
     }
 
     // Cleared zones fill up again, but never while the player is watching.
@@ -843,6 +851,11 @@ export class Game {
     const scanPrompt = this.mode === 'flying' ? this.career.prompt(b.pos) : '';
     this.hud.prompt(this.mode === 'lane' ? 'F  Leave the lane' : [this.use?.label, scanPrompt].filter(Boolean).join('     '));
     this.counterSlip = Math.max(0, this.counterSlip - dt);
+    // Klaxon while the hull is critical, faster as it gets worse.
+    if (s.hull / HULL_MAX < 0.3 && (this.klaxon -= dt) <= 0) {
+      this.klaxon = 0.9 + (s.hull / HULL_MAX) * 4;
+      this.sound.warning();
+    }
     const slip = this.counterSlip > 0 && this.counterSlip < 6 ? Math.floor((6 - this.counterSlip) * 3) : 0;
 
     const markers: Marker[] = this.navs.map((n, i) => ({ name: n.name, pos: n.pos, kind: 'nav' as const, selected: i === this.nav }));

@@ -439,9 +439,9 @@ export class Sound {
    * One shot. `side` pans the player's own guns left or right; `at` puts someone else's gun in 3D.
    * `vol` scales the whole thing.
    */
-  fire(kind: GunKind, opts: { side?: number; at?: Point; vol?: number } = {}): void {
+  fire(kind: GunKind, opts: { side?: number; at?: Point; vol?: number; pitch?: number } = {}): void {
     if (!this.ctx) return;
-    const v = opts.vol ?? 1, j = 1 + (Math.random() - 0.5) * 0.06;
+    const v = opts.vol ?? 1, j = (opts.pitch ?? 1) * (1 + (Math.random() - 0.5) * 0.06);
     const pan = (opts.side ?? 0) * 0.25;
     if (kind === 'tack') {
       // Pulse laser: a bright square-wave chirp over a hard click.
@@ -565,6 +565,52 @@ export class Sound {
   surge() { this.hiss(200, 5000, 1.1, 0.35); this.tone('sawtooth', 50, 260, 1.1, 0.12); }
   release() { this.hiss(5000, 120, 1.2, 0.4); }
   knock() { this.tone('sine', 95, 42, 0.16, 0.9); this.hiss(380, 80, 0.1, 0.4); }
+
+  /** Your shield just gave out: a falling electrical whine and a crackle. */
+  shieldDown() {
+    if (!this.ctx) return;
+    const b = this.bus(undefined, 0, 0.3);
+    this.voice(b.node, b.t, 'sawtooth', 1800, 90, 0.7, 0.12);
+    this.voice(b.node, b.t, 'square', 1210, 60, 0.6, 0.05);
+    this.burst(b.node, b.t, 'bandpass', 6000, 400, 0.5, 0.25, 2);
+  }
+
+  /** Hull critical: a two-tone cockpit klaxon. Call every second or two while it applies. */
+  warning() {
+    if (!this.ctx) return;
+    const b = this.bus(undefined, 0, 0, 0.8);
+    this.voice(b.node, b.t, 'triangle', 880, 880, 0.12, 0.3, 0.005);
+    this.voice(b.node, b.t + 0.15, 'triangle', 660, 660, 0.16, 0.3, 0.005);
+  }
+
+  /** Target lock: three rising pips, sharper for a hostile. */
+  lock(hostile = true) {
+    if (!this.ctx) return;
+    const b = this.bus(undefined, 0, 0, 0.7);
+    const base = hostile ? 1320 : 990;
+    for (let i = 0; i < 3; i++) this.voice(b.node, b.t + i * 0.045, hostile ? 'square' : 'sine', base * (1 + i * 0.12), base * (1 + i * 0.12), 0.035, 0.14);
+  }
+
+  /** Docking clamps: a heavy clunk, a ratchet and air hiss. Undocking runs it backwards-ish. */
+  clamp(undock = false) {
+    if (!this.ctx) return;
+    const b = this.bus(undefined, 0, 0.35);
+    const t = b.t + (undock ? 0.25 : 0);
+    this.voice(b.node, t, 'sine', 70, 35, 0.35, 0.7, 0.003);
+    for (const [r, g] of [[1, 0.1], [2.3, 0.06], [3.9, 0.04]]) this.voice(b.node, t, 'sine', 190 * r, 185 * r, 0.4, g);
+    for (let i = 0; i < 5; i++) this.burst(b.node, b.t + (undock ? 0 : 0.3) + i * 0.05, 'bandpass', 2500, 2200, 0.02, 0.12, 5);
+    this.burst(b.node, b.t + (undock ? 0 : 0.5), 'highpass', 3000, 6000, 0.6, 0.12, 0.7, 0.05);
+  }
+
+  /** Scraped or rammed something. `strength` 0..1. */
+  bump(strength: number) {
+    if (!this.ctx) return;
+    const k = Math.min(1, Math.max(0.1, strength));
+    const b = this.bus(undefined, 0, 0.3, k);
+    this.voice(b.node, b.t, 'sine', 85, 30, 0.4, 0.9, 0.003);
+    for (const [r, g] of [[1, 0.16], [1.73, 0.1], [3.1, 0.07], [4.7, 0.05]]) this.voice(b.node, b.t, 'sine', 120 * r, 110 * r, 0.7 / Math.sqrt(r), g);
+    this.burst(b.node, b.t, 'lowpass', 1800, 120, 0.35, 0.5);
+  }
 
   /** Cruise drive locks in after charging. */
   engage() {
