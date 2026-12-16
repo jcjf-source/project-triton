@@ -36,6 +36,7 @@ export const hearth: SystemDef = {
       pos: [-9000, -2500, -14000],
       prices: { rations: 0.8, alloy: 1.3, coolant: 0.75, medicine: 1.4, water: 0.5 },
       economy: 'agri',
+      style: 'platform',
       rumors: [
         { who: 'Lift operator', text: 'Seawater goes up, coolant comes out. It is not glamorous, but every ship in the lanes needs it.' },
         { who: 'Fisher', text: 'Pirates hide in the Chaff and pick off grain barges. Cooperative pays a bounty, if you can prove it.' },

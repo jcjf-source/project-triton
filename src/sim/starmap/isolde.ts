@@ -23,6 +23,7 @@ export const isolde: SystemDef = {
       pos: [0, 0, 0],
       prices: { rations: 1.35, alloy: 1.2, coolant: 1.15, medicine: 0.75 },
       economy: 'tourism',
+      style: 'spire',
       rumors: [
         { who: 'Actuary', text: 'Gate insurance is the most profitable policy we write. Ships never go missing in a gate. Officially.' },
         { who: 'Junior partner', text: 'There is a floor in the Spire with no button in the lift. It is the gate records department.' },

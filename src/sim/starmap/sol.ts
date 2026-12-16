@@ -53,6 +53,7 @@ export const sol: SystemDef = {
       pos: [-3000, 2000, 23500],
       prices: { rations: 1.35, alloy: 0.6, coolant: 1.25, medicine: 1.2 },
       economy: 'industrial',
+      style: 'platform',
       rumors: [
         { who: 'Foundry hand', text: 'We cast the first gate ring here. My grandmother poured it. She said it rang for a week after, with nothing touching it.' },
         { who: 'Union rep', text: 'Alloy from Tharsis goes straight to Triton and out the gates. Haul it, and haul rations back. Mars cannot feed itself.' },
@@ -66,6 +67,7 @@ export const sol: SystemDef = {
       pos: [1500, 2600, -9800],
       prices: { rations: 1.4, alloy: 0.75, coolant: 1.1, medicine: 1.35 },
       economy: 'tourism',
+      style: 'spire',
       rumors: [
         { who: 'Curator', text: 'The scrap we sell is from the original rig. Totally inert. Please do not keep it under your pillow.' },
         { who: 'Monitor tech', text: 'The old gate still draws power. A little more every year. Nobody connected it to anything.' },

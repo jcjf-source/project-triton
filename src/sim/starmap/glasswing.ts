@@ -36,6 +36,7 @@ export const glasswing: SystemDef = {
       pos: [-6000, 3000, -12000],
       prices: { rations: 1.35, alloy: 1.25, coolant: 1.1, medicine: 0.8 },
       economy: 'research',
+      style: 'observatory',
       rumors: [
         { who: 'Astronomer', text: 'We counted the gate flashes for a year. There are more arrivals than departures. Not many. Enough.' },
         { who: 'Station doctor', text: 'We stock more medicine than we can use. The staff do not sleep well. Take some, it does more good out there.' },

@@ -128,3 +128,10 @@ describe('star chart and routes', () => {
     expect([...visitedSystems(p)].sort()).toEqual(['halden', 'verge']);
   });
 });
+
+describe('station looks', () => {
+  it('uses many station shapes, not one model everywhere', () => {
+    const styles = new Set(systems.flatMap((s) => s.stations.map((st) => st.style ?? 'ring')));
+    expect(styles.size).toBeGreaterThanOrEqual(8);
+  });
+});

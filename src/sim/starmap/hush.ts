@@ -25,6 +25,7 @@ export const hush: SystemDef = {
       pos: [0, 0, 0],
       prices: { rations: 1.5, alloy: 0.6, coolant: 1.3, medicine: 1.45 },
       economy: 'frontier',
+      style: 'beacon',
       rumors: [
         { who: 'Keeper', text: 'Salvage is all we have to sell. There is a great deal of it. Most of it is newer than it should be.' },
         { who: 'Woman in a Directorate flight suit', text: 'What year is it? No, do not tell me. I just like to hear people say it.' },
