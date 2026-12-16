@@ -5,7 +5,7 @@ Nothing is broken. The gates are meant to be wrong, and to get worse the more yo
 ## What the repo establishes
 
 - **Every jump is a copy.** A gate takes a full snapshot of the ship on the way through (`JumpRecord`: callsign, paint, loadout, hull, cargo, time) and keeps every one, forever (`Pilot.jumps`). The player is the latest copy. The earlier ones are not gone.
-- **The wound widens.** Each jump adds seepage to both the origin and destination systems (`Pilot.seep`, 0 to 1, never heals on its own). Seepage drives how often things go wrong there, how far the lens distorts (`Lens.wrong`), and how loud the low drone gets.
+- **The wound widens.** Each jump adds seepage to both the origin and destination systems, and a little to every system you have ever been to (`Pilot.seep`, 0 to 1, never heals on its own). Seepage drives how often things go wrong there, how far the lens distorts (`Lens.wrong`), and how loud the low drone gets.
 - **It starts calm.** Nothing happens until jump `firstWrong` (5 to 10, per pilot). The first event is always a mild one. After that there are always at least two quiet jumps between events, and the chance rises with the destination's seepage.
 - **The lore points at the same thing.** Bar talk at the stations: the gate company constantly replacing an inner ring "nothing touches", the relay logging more hails than ships, a sublight pilot who took eleven years rather than a gate, a hospital that only admits frequent travellers, and the first gate test at Neptune: *Project Triton*, all hands lost.
 
@@ -52,6 +52,19 @@ From dread 2 the gates reach you in open space too, every few minutes (more ofte
 
 - **Gate hum.** Every gate sings a low clean fifth as you approach (within 3.5 km). As its system's seepage rises the upper note sours into a slow beat, and a breathy whisper swells and fades under it. You hear it inside the tunnel too, loudest in the long quiet transits.
 - **Ghost voice.** Hails and crowds come with a broken-up voice on the open channel: formant-ish noise bursts in a narrow radio band, with dropouts. Never words.
+
+### Pacing
+
+Measured on the real gate map over 150 pilots (locked by a test in `tests/sim.test.ts`):
+
+| Play style | First event | Dread 2 (median) | Dread 3 (median) |
+|---|---|---|---|
+| Trader: mostly back and forth on one route | jump 5 to 10 | about jump 16 | about jump 39 |
+| Roamer: any gate, every time | jump 5 to 10 | about jump 21 | about jump 51 |
+
+Roughly one jump in six has an event early on, rising to one in four later. Tune with `SEEP_BASE`, `SEEP_SPREAD` and `SEEP_NETWORK` in `seepage.ts`.
+
+To check every event end to end in a browser, run the dev server on port 5199 and `node scripts/smoke-gates.cjs`.
 
 ### Dread stages
 
