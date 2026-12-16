@@ -4,7 +4,8 @@ import { hash, makeRng } from '../sim/rng';
 import type { GateDef, LaneDef, StationDef, SystemDef, Vec3 } from '../sim/types';
 import { fitUV, hullMaterial, rockMaterial } from './render/materials';
 import { buildPlanet, pumpBakes, type PlanetParts } from './render/planet';
-import { bakeSky, buildStars, releaseSky, type Sky } from './render/sky';
+import { SYSTEMS } from '../sim/systems';
+import { bakeSky, buildStars, prewarmSky, pumpSkies, releaseSky, type Sky } from './render/sky';
 import { buildStar, type StarParts } from './render/star';
 import { dispose, glow } from './ships';
 import { buildLandmark, LANDMARK_RADIUS } from './landmarks';
@@ -345,6 +346,11 @@ export class World {
     scene.userData.sun = { pos: sunPos, radius: def.sun.radius, color: new THREE.Color(def.sun.color) };
 
     this.stars = buildStars(hash(def.id), look, this.sky.bandNormal);
+    // Get the skies behind this system's gates ready while the player flies around.
+    for (const gate of def.gates) {
+      const next = SYSTEMS[gate.to];
+      if (next) prewarmSky(resolveLook(next), v3(next.sun.pos).normalize(), hash(next.id));
+    }
     scene.add(this.stars);
 
     for (const p of def.planets) {
@@ -467,7 +473,7 @@ export class World {
     this.lastT = t;
     this.lastCam.copy(cam);
     this.scene.userData.camSpeed = this.camSpeed;
-    pumpBakes(this.renderer);
+    if (!pumpBakes(this.renderer)) pumpSkies(this.renderer);
     for (const o of this.animated) o.userData.update?.(t);
     for (const s of this.suns) s.update(t, cam);
     for (const p of this.planets) p.update(t);
