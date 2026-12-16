@@ -1,4 +1,5 @@
 import './style.css';
+import './story.css';
 import { Game } from './game/game';
 
 const canvas = document.querySelector<HTMLCanvasElement>('#game')!;

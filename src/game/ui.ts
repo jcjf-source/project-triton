@@ -38,6 +38,8 @@ export interface StationStory {
   mission: string;
   objective: string;
   journal: string[];
+  /** Every conversation so far, oldest first. */
+  history: { title: string; lines: Line[] }[];
 }
 
 export class Ui {
@@ -169,7 +171,10 @@ export class Ui {
           h('h3', {}, story?.mission || 'Story complete'),
           h('p', {}, story?.objective || 'There is nothing left to learn. Keep flying, if you can stand to.'),
           h('h3', {}, 'What you know'),
-          story?.journal.length ? h('ol', {}, ...story.journal.map((j) => h('li', {}, j))) : h('p', { className: 'note' }, 'Nothing yet. The gates are just gates.')));
+          story?.journal.length ? h('ol', {}, ...story.journal.map((j) => h('li', {}, j))) : h('p', { className: 'note' }, 'Nothing yet. The gates are just gates.'),
+          ...(story?.history.length ? [h('h3', {}, 'The story so far'), ...story.history.map((sc) => h('details', {},
+            h('summary', {}, sc.title),
+            ...sc.lines.map((l) => h('blockquote', {}, h('cite', {}, l.who), h('p', {}, l.text)))))] : [])));
       } else if (tab === 'map') {
         body.replaceChildren(hooks.chart?.() ?? h('p', { className: 'note' }, 'No chart available.'));
       } else if (tab === 'trade') {

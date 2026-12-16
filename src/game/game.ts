@@ -4,7 +4,7 @@ import { hullOf, shotDamage, type HullDef } from '../sim/hulls';
 import { GUN_DAMAGE, HULL_MAX, newPilot, recordJump, SHIELD_MAX, shieldMax, type Pilot } from '../sim/pilot';
 import {
   ACTS, arrivalWhisper, currentMission, currentObjective, fill, journal, objectiveGate, objectiveSpot, objectiveStation, objectiveSystem,
-  objectiveText, storyChoose, storyEvent, storyOf, storyTalk, type Note,
+  objectiveText, storyChoose, storyEvent, storyOf, storySoFar, storyTalk, type Line, type Note,
 } from '../sim/campaign';
 import { routeGate, visitedSystems } from '../sim/route';
 import { rumorsAt, type Rumor } from '../sim/rumors';
@@ -95,6 +95,11 @@ export class Game {
   private storyNav: Nav | null = null;
   private storyKey = '';
   private storyAfterJump: Note[] = [];
+  /** Story radio lines waiting their turn, so a conversation plays out instead of arriving all at once. */
+  private radio: Line[] = [];
+  private radioWait = 0;
+  /** A brief shiver on the lens when the open channel speaks. */
+  private storyFx = 0;
 
   constructor(canvas: HTMLCanvasElement, uiRoot: HTMLElement) {
     this.canvas = canvas;
@@ -392,6 +397,7 @@ export class Game {
       mission: m ? `Act ${m.act}, ${ACTS[m.act]}: ${m.title}` : '',
       objective: objectiveText(p, this.world.def.id),
       journal: journal(p),
+      history: storySoFar(p),
     });
   }
 
@@ -559,10 +565,14 @@ export class Game {
   /** Shows story notes in flight. Conversations scroll through the comms log. */
   private tell(notes: Note[]): void {
     for (const n of notes) {
-      if (n.kind === 'comm') this.hud.say(n.text);
+      // Comms wait behind any conversation still playing, so the order reads right.
+      if (n.kind === 'comm') {
+        if (this.radio.length || notes.some((x) => x.kind === 'lines')) this.radio.push({ who: '', text: n.text });
+        else this.hud.say(n.text);
+      }
       if (n.kind === 'reward') this.hud.say(`${n.title} complete. ${n.credits} cr.`, 'good');
       if (n.kind === 'secret') this.hud.say(`Journal: ${n.text}`, 'good');
-      if (n.kind === 'lines') for (const l of n.lines) this.hud.say(`${l.who}: ${l.text}`);
+      if (n.kind === 'lines') this.radio.push(...n.lines);
       if (n.kind === 'act') this.hud.banner(`Act ${n.act}`, n.name);
     }
     if (notes.length) {
@@ -573,13 +583,38 @@ export class Game {
   }
 
   /** Docked, conversations go on the station screen and the rest goes to comms. */
-  private tellDocked(notes: Note[]): { title: string; lines: { who: string; text: string }[] }[] {
+  private tellDocked(notes: Note[]): { title: string; lines: Line[] }[] {
     const scenes = [];
     for (const n of notes) {
       if (n.kind === 'lines') scenes.push({ title: n.title, lines: n.lines });
       else this.tell([n]);
     }
+    // One sting for the scene, a beat after the screen opens.
+    const fx = scenes.flatMap((s) => s.lines).find((l) => l.fx)?.fx;
+    if (fx) setTimeout(() => this.sting(fx), 1400);
     return scenes;
+  }
+
+  private sting(fx: 'ghost' | 'knock'): void {
+    if (fx === 'ghost') this.sound.ghostVoice(0.8);
+    else this.sound.knock();
+    this.storyFx = 1;
+  }
+
+  /** Plays queued story lines one at a time, each up long enough to read. */
+  private playRadio(dt: number): void {
+    this.radioWait -= dt;
+    if (this.radioWait > 0 || !this.radio.length) return;
+    const l = this.radio.shift()!;
+    if (!l.who) {
+      this.hud.say(l.text);
+      this.radioWait = 1;
+      return;
+    }
+    this.hud.transmission(l.who, l.text, !!l.fx);
+    if (l.fx) this.sting(l.fx);
+    else this.sound.comm();
+    this.radioWait = 1.6 + l.text.length * 0.035;
   }
 
   /** Puts the objective on the nav list, and spawns whatever it wants you to fight. */
@@ -614,6 +649,8 @@ export class Game {
       if (was) {
         n.shield = n.shieldMax = Math.round(SHIELD_MAX[was.loadout.shield] * hullOf(was.ship).shield);
         n.damage = GUN_DAMAGE[was.loadout.gun] * 0.6;
+        // Shooting it closes that jump, as with any returned copy.
+        this.copies.set(n, was.n);
       }
       n.bounty = o.mirror ? 0 : 250;
       this.addNpc(n);
@@ -903,7 +940,9 @@ export class Game {
     lens.t.value = this.time % 100;
     lens.flash.value = this.flash;
     lens.hurt.value = this.hurt;
-    lens.wrong.value = seep * 0.6;
+    this.storyFx = Math.max(0, this.storyFx - dt * 0.7);
+    lens.wrong.value = Math.max(seep * 0.6, this.storyFx * 0.8);
+    if (this.mode !== 'title') this.playRadio(dt);
     this.world.gateSeep.value = seep;
 
     if (this.mode === 'transit') return this.frameTransit(dt);
