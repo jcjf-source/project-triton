@@ -95,11 +95,13 @@ Surf surface(vec3 d){
     s.h = n*.4 + cracks*.5 + .25*crater(p*5.);
     vec3 c = mix(low, high, smoothstep(-.4, .5, n + .3));
     c = mix(c, low*.7, cracks*.6);
-    // Dark streaks blown downwind from geysers, Triton-style.
-    float st = fbm(vec3(p.x*1.5, p.y*14., p.z*1.5) + fbm(p*3., 3), 5);
-    c = mix(c, low*.35, smoothstep(.25, .6, st)*streaks*.8*smoothstep(.0, .5, d.y + .3));
-    // Bright nitrogen frost at the pole.
-    c = mix(c, high*1.05, smoothstep(.55, .85, -d.y + n*.2)*ice);
+    // A big bright polar cap of nitrogen frost, faintly pink, over the southern hemisphere.
+    float cap = smoothstep(.05, .45, -d.y + n*.25)*ice;
+    c = mix(c, mix(high, vec3(1., .9, .88), .35)*1.08, cap);
+    // Dark streaks blown downwind from geysers across the cap, Triton-style.
+    float st = fbm(vec3(p.x*1.2, p.y*10., p.z*1.2) + fbm(p*3., 3)*1.5, 5);
+    float plume = smoothstep(.3, .65, st)*smoothstep(.75, .3, hash13(floor(p*6.)));
+    c = mix(c, low*.4, plume*streaks*.85*(.25 + .75*cap));
     s.albedo = c; s.rough = .45 + .3*n; return s;
   }
 
@@ -156,38 +158,58 @@ Surf surface(vec3 d){
 }
 
 float cloud(vec3 d){
-  vec3 p = d*2. + seed*2.1;
+  vec3 p = d*1.6 + seed*2.1;
   if (kind == 6) p *= vec3(1., 6., 1.);
-  // Weather moves in bands: stretch the noise east-west and swirl it a little.
-  vec3 q = vec3(p.x*.7, p.y*1.6, p.z*.7);
-  vec3 w = vec3(fbm(q*1.1, 4), fbm(q*1.1 + 4.3, 4), fbm(q*1.1 + 8.1, 4));
-  float c = fbm(q*1.3 + w*1.1, 9)*.5 + .5;
-  c = smoothstep(1. - cloudCover*.85, 1. - cloudCover*.85 + .18, c);
-  float detail = fbm(p*9. + w*3., 5)*.5 + .5;
-  return clamp(c*(.45 + .75*detail), 0., .95);
+  // Strong domain warping gives swirls and fronts instead of round blobs.
+  vec3 w = vec3(fbm(p*1.5, 4), fbm(p*1.5 + 4.3, 4), fbm(p*1.5 + 8.1, 4));
+  float c = fbm(p*2. + w*1.6, 8)*.5 + .5;
+  // Cloud belts: wet at the equator and mid-latitudes, dry around 25 degrees.
+  float lat = abs(d.y);
+  c *= .8 + .2*cos(lat*11.);
+  c = smoothstep(1. - cloudCover*.9, 1. - cloudCover*.9 + .3, c);
+  float detail = fbm(p*10. + w*3., 5)*.5 + .5;
+  return clamp(c*(.5 + .7*detail), 0., .95);
+}
+
+uniform sampler2D hmap;
+float heightAt(ivec2 p, ivec2 size){
+  p.x = (p.x + size.x) % size.x;
+  p.y = clamp(p.y, 0, size.y - 1);
+  vec2 e = texelFetch(hmap, p, 0).rg;
+  return ((e.r*255. + e.g)/255. - .4)/.3;
 }
 
 void main(){
   vec3 d = dirOf(vUv);
   if (mode == 2) { gl_FragColor = vec4(1., 1., 1., cloud(d)); return; }
+  if (mode == 3) {
+    // Normal from the slope of the baked height field: no more surface() calls.
+    ivec2 size = textureSize(hmap, 0);
+    ivec2 p = ivec2(gl_FragCoord.xy);
+    float hE = heightAt(p + ivec2(1, 0), size), hW = heightAt(p - ivec2(1, 0), size);
+    float hN = heightAt(p + ivec2(0, 1), size), hS = heightAt(p - ivec2(0, 1), size);
+    float phi = vUv.x*2.*PI, th = (1. - vUv.y)*PI;
+    vec3 east = vec3(sin(phi), 0., cos(phi));
+    vec3 north = vec3(cos(phi)*cos(th), sin(th), -sin(phi)*cos(th));
+    float dLon = 2.*PI/float(size.x), dLat = PI/float(size.y);
+    float gE = (hE - hW)/(2.*dLon*max(sin(th), .05)), gN = (hN - hS)/(2.*dLat);
+    float k = kind == 7 ? .012 : kind == 4 ? .008 : kind == 3 ? .01 : .015;
+    vec3 n = normalize(d - (east*gE + north*gN)*k);
+    gl_FragColor = vec4(n*.5 + .5, texelFetch(hmap, p, 0).b);
+    return;
+  }
   Surf s = surface(d);
   if (mode == 0) { gl_FragColor = vec4(s.albedo, s.rough); return; }
-  // Normal from the slope of the height field around this point.
-  vec3 t1 = normalize(cross(abs(d.y) > .99 ? vec3(1., 0., 0.) : vec3(0., 1., 0.), d));
-  vec3 t2 = cross(d, t1);
-  float e = texel;
-  float hx = surface(normalize(d + t1*e)).h - surface(normalize(d - t1*e)).h;
-  float hy = surface(normalize(d + t2*e)).h - surface(normalize(d - t2*e)).h;
-  float k = kind == 7 ? .012 : kind == 4 ? .008 : kind == 3 ? .01 : .015;
-  vec3 n = normalize(d - (t1*hx + t2*hy)/(2.*e)*k);
-  gl_FragColor = vec4(n*.5 + .5, s.glow);
+  // mode 1: height, split over two 8-bit channels, and glow.
+  float hn = clamp(s.h*.3 + .4, 0., 1.)*255.;
+  gl_FragColor = vec4(floor(hn)/255., fract(hn), s.glow, 1.);
 }`;
 
 let bakeScene: THREE.Scene | null = null;
 let bakeMat: THREE.ShaderMaterial | null = null;
 const bakeCam = new THREE.Camera();
 
-function bake(renderer: THREE.WebGLRenderer, def: PlanetDef, mode: number, w: number, srgb: boolean): THREE.WebGLRenderTarget {
+function bake(renderer: THREE.WebGLRenderer, def: PlanetDef, mode: number, w: number, srgb: boolean, hmap: THREE.Texture | null = null): THREE.WebGLRenderTarget {
   if (!bakeMat) {
     bakeMat = new THREE.ShaderMaterial({
       vertexShader: BAKE_VERT,
@@ -197,7 +219,7 @@ function bake(renderer: THREE.WebGLRenderer, def: PlanetDef, mode: number, w: nu
       uniforms: {
         kind: { value: 0 }, mode: { value: 0 }, low: { value: new THREE.Color() }, high: { value: new THREE.Color() },
         seed: { value: 0 }, ice: { value: 0 }, bands: { value: 0 }, storm: { value: 0 }, streaks: { value: 0 },
-        lights: { value: 0 }, cloudCover: { value: 0 }, texel: { value: 0 },
+        lights: { value: 0 }, cloudCover: { value: 0 }, texel: { value: 0 }, hmap: { value: null },
       },
     });
     bakeScene = new THREE.Scene();
@@ -218,10 +240,13 @@ function bake(renderer: THREE.WebGLRenderer, def: PlanetDef, mode: number, w: nu
   u.lights.value = def.lights ? 1 : 0;
   u.cloudCover.value = def.clouds ?? 0;
   u.texel.value = (Math.PI * 2) / w;
+  u.hmap.value = hmap;
+  const raw = mode === 1;
   const target = new THREE.WebGLRenderTarget(w, w / 2, {
-    generateMipmaps: true,
-    minFilter: THREE.LinearMipmapLinearFilter,
-    magFilter: THREE.LinearFilter,
+    generateMipmaps: !raw,
+    depthBuffer: false,
+    minFilter: raw ? THREE.NearestFilter : THREE.LinearMipmapLinearFilter,
+    magFilter: raw ? THREE.NearestFilter : THREE.LinearFilter,
     wrapS: THREE.RepeatWrapping,
     colorSpace: srgb ? THREE.SRGBColorSpace : THREE.NoColorSpace,
     anisotropy: 8,
@@ -237,7 +262,56 @@ function bake(renderer: THREE.WebGLRenderer, def: PlanetDef, mode: number, w: nu
   }
   target.scissorTest = false;
   renderer.setRenderTarget(prev);
+  u.hmap.value = null;
   return target;
+}
+
+/*
+ * Baked maps are kept for recently seen planets, so flying back and forth between two
+ * systems does not bake them again. Entries in use are never evicted.
+ */
+interface Baked { surf: THREE.WebGLRenderTarget; norm: THREE.WebGLRenderTarget; cloud: THREE.WebGLRenderTarget | null; users: number; used: number }
+const bakedCache = new Map<string, Baked>();
+const KEEP_UNUSED = 10;
+let useClock = 0;
+
+function bakedFor(renderer: THREE.WebGLRenderer, def: PlanetDef, size: number): Baked {
+  const { name: _n, pos: _p, ...look } = def;
+  const key = JSON.stringify(look) + size;
+  let b = bakedCache.get(key);
+  if (!b) {
+    const heightRT = bake(renderer, def, 1, size, false);
+    b = {
+      surf: bake(renderer, def, 0, size, true),
+      norm: bake(renderer, def, 3, size, false, heightRT.texture),
+      cloud: (def.clouds ?? 0) > 0 ? bake(renderer, def, 2, size, false) : null,
+      users: 0,
+      used: 0,
+    };
+    heightRT.dispose();
+    bakedCache.set(key, b);
+  }
+  b.users++;
+  b.used = ++useClock;
+  evictBaked();
+  return b;
+}
+
+function releaseBaked(b: Baked) {
+  b.users--;
+  b.used = ++useClock;
+}
+
+// Eviction waits until the next planet is built, so a system's own planets survive leaving and coming straight back.
+function evictBaked() {
+  const idle = [...bakedCache.entries()].filter(([, e]) => e.users <= 0).sort((x, y) => x[1].used - y[1].used);
+  while (idle.length > KEEP_UNUSED) {
+    const [key, e] = idle.shift()!;
+    e.surf.dispose();
+    e.norm.dispose();
+    e.cloud?.dispose();
+    bakedCache.delete(key);
+  }
 }
 
 /** One-dimensional ring density, shared by the ring and the shadow it throws on the planet. */
@@ -276,10 +350,10 @@ export function buildPlanet(renderer: THREE.WebGLRenderer, def: PlanetDef, sunDi
   tilt.rotation.z = def.tilt ?? 0.2 * Math.sin(def.seed);
   group.add(tilt);
   const R = def.radius;
-  const size = quality >= 1 && R > 2500 ? 2048 : 1024;
+  const size = quality >= 1 && R > 4000 ? 2048 : 1024;
 
-  const surfRT = bake(renderer, def, 0, size, true);
-  const normRT = bake(renderer, def, 1, size, false);
+  const baked = bakedFor(renderer, def, size);
+  const surfRT = baked.surf, normRT = baked.norm;
   const glow = new THREE.Color(def.lights ?? '#000000');
 
   const ringWorldNormal = new THREE.Vector3(0, 1, 0);
@@ -342,9 +416,8 @@ export function buildPlanet(renderer: THREE.WebGLRenderer, def: PlanetDef, sunDi
   tilt.add(body);
 
   let clouds: THREE.Mesh | null = null;
-  let cloudRT: THREE.WebGLRenderTarget | null = null;
-  if ((def.clouds ?? 0) > 0) {
-    cloudRT = bake(renderer, def, 2, size, false);
+  const cloudRT = baked.cloud;
+  if (cloudRT) {
     const cm = new THREE.MeshStandardMaterial({
       map: cloudRT.texture,
       transparent: true,
@@ -509,10 +582,15 @@ export function buildPlanet(renderer: THREE.WebGLRenderer, def: PlanetDef, sunDi
       body.rotation.y = t * spin;
       if (clouds) clouds.rotation.y = t * spin * 1.25 + 0.3;
     },
+    // Frees the meshes but hands the baked maps back to the cache. Call before disposing the scene.
     dispose() {
-      surfRT.dispose();
-      normRT.dispose();
-      cloudRT?.dispose();
+      group.removeFromParent();
+      group.traverse((o) => {
+        const m = o as THREE.Mesh;
+        m.geometry?.dispose();
+        (m.material as THREE.Material | undefined)?.dispose();
+      });
+      releaseBaked(baked);
     },
   };
 }

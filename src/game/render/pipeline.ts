@@ -212,6 +212,13 @@ export class Pipeline {
   readonly output: THREE.WebGLRenderTarget;
   private quad = new FullScreenQuad();
   private size = new THREE.Vector2();
+  /** Render scale, 0.6..1. Drops when frames run slow, creeps back when there is headroom. */
+  scale = 1;
+  private frameMs = 16;
+  private frames = 0;
+  private last = 0;
+  private failedAt = 2;
+  private failedTime = 0;
 
   constructor(renderer: THREE.WebGLRenderer) {
     this.renderer = renderer;
@@ -223,7 +230,7 @@ export class Pipeline {
 
   resize() {
     const s = this.renderer.getDrawingBufferSize(this.size);
-    const w = Math.floor(s.x), h = Math.floor(s.y);
+    const w = Math.floor(s.x * this.scale), h = Math.floor(s.y * this.scale);
     this.hdr?.dispose();
     this.shafts?.dispose();
     for (const m of this.mips) m.dispose();
@@ -240,7 +247,33 @@ export class Pipeline {
     this.quad.render(this.renderer);
   }
 
+  /** Dynamic resolution: watch frame times and step the render scale with some hysteresis. */
+  private adapt() {
+    const now = performance.now();
+    const dt = now - this.last;
+    this.last = now;
+    if (dt <= 0 || dt > 100) return;
+    this.frameMs += (dt - this.frameMs) * 0.05;
+    if (++this.frames < 90) return;
+    this.frames = 0;
+    let next = this.scale;
+    if (this.frameMs > 21 && this.scale > 0.6) {
+      this.failedAt = this.scale;
+      this.failedTime = now;
+      next = Math.max(0.6, this.scale - 0.1);
+    } else if (this.frameMs < 17.5 && this.scale < 1) {
+      // Don't climb back to a scale that was too slow in the last 30 seconds.
+      const blocked = this.scale + 0.1 >= this.failedAt - 1e-3 && now - this.failedTime < 30000;
+      if (!blocked) next = Math.min(1, this.scale + 0.1);
+    }
+    if (next !== this.scale) {
+      this.scale = Math.round(next * 10) / 10;
+      this.resize();
+    }
+  }
+
   render(scene: THREE.Scene, camera: THREE.PerspectiveCamera) {
+    this.adapt();
     const r = this.renderer;
     const look = scene.userData.look as SystemLook | undefined;
     const sun = scene.userData.sun as SunInfo | undefined;

@@ -4,7 +4,7 @@ import { hash, makeRng } from '../sim/rng';
 import type { GateDef, LaneDef, StationDef, SystemDef, Vec3 } from '../sim/types';
 import { fitUV, hullMaterial, rockMaterial } from './render/materials';
 import { buildPlanet, type PlanetParts } from './render/planet';
-import { bakeSky, buildStars } from './render/sky';
+import { bakeSky, buildStars, releaseSky, type Sky } from './render/sky';
 import { buildStar, type StarParts } from './render/star';
 import { dispose, glow } from './ships';
 
@@ -203,7 +203,7 @@ export class World {
   private stars: THREE.Points;
   private dust: THREE.Points;
   private dustSeed = Float32Array.from({ length: DUST * 3 }, () => Math.random() * DUST_BOX);
-  private sky: ReturnType<typeof bakeSky>;
+  private sky: Sky;
   private suns: StarParts[] = [];
   private planets: PlanetParts[] = [];
   private light: THREE.DirectionalLight;
@@ -326,7 +326,7 @@ export class World {
         return l.from.clone().addScaledVector(l.dir, t).distanceTo(p) < 180 + size;
       });
     for (let k = 0; k < kinds; k++) {
-      const geo = new THREE.IcosahedronGeometry(1, 4);
+      const geo = new THREE.IcosahedronGeometry(1, 3);
       const p = geo.attributes.position;
       const n = noise3(seed + k);
       const v = new THREE.Vector3();
@@ -390,9 +390,11 @@ export class World {
   }
 
   dispose() {
-    dispose(this.scene);
+    // Planets and sky go first: their baked textures are cached, so the scene sweep must not free them.
     for (const p of this.planets) p.dispose();
-    this.sky.target.dispose();
-    this.sky.env.dispose();
+    this.scene.background = null;
+    this.scene.environment = null;
+    releaseSky(this.sky);
+    dispose(this.scene);
   }
 }

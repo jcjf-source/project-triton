@@ -10,7 +10,42 @@ const STYLES = { wisps: 0, clouds: 1, veil: 2, sparse: 3 } as const;
  * dust lanes, a galactic band, and thousands of faint stars. The same cubemap, run
  * through PMREM, is the image-based light that every PBR surface reflects.
  */
-export function bakeSky(renderer: THREE.WebGLRenderer, look: SystemLook, sunDir: THREE.Vector3, seed: number) {
+export interface Sky { target: THREE.WebGLCubeRenderTarget; env: THREE.WebGLRenderTarget; bandNormal: THREE.Vector3; key: string; users: number; used: number }
+
+// Skies of recently visited systems are kept, so a round trip through a gate does not bake again.
+const skyCache = new Map<string, Sky>();
+const KEEP_SKIES = 1;
+let skyClock = 0;
+
+export function bakeSky(renderer: THREE.WebGLRenderer, look: SystemLook, sunDir: THREE.Vector3, seed: number): Sky {
+  const key = JSON.stringify([look.nebula, look.stars.brightness, sunDir.toArray(), seed]);
+  let sky = skyCache.get(key);
+  if (!sky) {
+    sky = { ...bakeSkyNow(renderer, look, sunDir, seed), key, users: 0, used: 0 };
+    skyCache.set(key, sky);
+  }
+  sky.users++;
+  sky.used = ++skyClock;
+  evictSkies();
+  return sky;
+}
+
+export function releaseSky(sky: Sky): void {
+  sky.users--;
+  sky.used = ++skyClock;
+}
+
+function evictSkies(): void {
+  const idle = [...skyCache.values()].filter((s) => s.users <= 0).sort((a, b) => a.used - b.used);
+  while (idle.length > KEEP_SKIES) {
+    const s = idle.shift()!;
+    s.target.dispose();
+    s.env.dispose();
+    skyCache.delete(s.key);
+  }
+}
+
+function bakeSkyNow(renderer: THREE.WebGLRenderer, look: SystemLook, sunDir: THREE.Vector3, seed: number) {
   const rnd = makeRng(seed);
   const bandNormal = new THREE.Vector3(rnd() - 0.5, 2 + rnd(), rnd() - 0.5).normalize();
   const n = look.nebula;
@@ -30,13 +65,16 @@ export function bakeSky(renderer: THREE.WebGLRenderer, look: SystemLook, sunDir:
       sunD: { value: sunDir },
       seed: { value: (Math.abs(seed) % 97) + 0.37 },
       starGain: { value: look.stars.brightness },
+      pass: { value: 0 },
+      neb: { value: null },
     },
     vertexShader: 'varying vec3 d; void main(){ d = position; gl_Position = projectionMatrix*modelViewMatrix*vec4(position, 1.); }',
     fragmentShader: /* glsl */ `
       varying vec3 d;
       uniform vec3 a, b, core, bandN, sunD;
       uniform float density, dust, band, seed, starGain;
-      uniform int style;
+      uniform int style, pass;
+      uniform samplerCube neb;
       ${SIMPLEX}
 
       float cloudAt(vec3 q, float bandW){
@@ -68,6 +106,13 @@ export function bakeSky(renderer: THREE.WebGLRenderer, look: SystemLook, sunDir:
         float e = dot(p, bandN);
         float bandW = exp(-e*e*10.);
         vec3 q = p*1.7 + seed;
+        if (pass == 1) {
+          // Second pass, full size: the smooth nebula comes from the small cubemap, stars are added sharp.
+          vec4 n = textureCube(neb, p);
+          vec3 st = stars(p, 380., .985 - bandW*band*.01) + stars(p, 900., .992 - bandW*band*.012);
+          gl_FragColor = vec4(n.rgb + st*starGain*mix(1., n.a, .8), 1.);
+          return;
+        }
 
         // Several shells give the clouds depth: near ones are offset, far ones fainter.
         vec3 glow = vec3(0.);
@@ -89,19 +134,22 @@ export function bakeSky(renderer: THREE.WebGLRenderer, look: SystemLook, sunDir:
         vec3 sky = glow*absorb;
         // The unresolved glow of billions of stars along the band.
         sky += vec3(.9, .85, .8)*bandW*band*(.012 + .02*(fbm(q*4., 5)*.5 + .5))*absorb;
-        // Faint resolved stars, denser along the band.
-        vec3 st = stars(p, 380., .985 - bandW*band*.01) + stars(p, 900., .992 - bandW*band*.012);
-        sky += st*starGain*mix(1., absorb, .8);
         // A hint of the sun scattering through local dust.
         sky += core*pow(max(dot(p, sunD), 0.), 6.)*.04*density;
-        gl_FragColor = vec4(sky, 1.);
+        gl_FragColor = vec4(sky, absorb);
       }`,
   });
   const sky = new THREE.Mesh(new THREE.SphereGeometry(10, 64, 48), mat);
   const scene = new THREE.Scene();
   scene.add(sky);
+  // The nebula is smooth, so it is baked small (the expensive part), then stars are added at full size.
+  const small = new THREE.WebGLCubeRenderTarget(384, { type: THREE.HalfFloatType });
+  new THREE.CubeCamera(0.1, 100, small).update(renderer, scene);
   const target = new THREE.WebGLCubeRenderTarget(1024, { type: THREE.HalfFloatType, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter });
+  mat.uniforms.pass.value = 1;
+  mat.uniforms.neb.value = small.texture;
   new THREE.CubeCamera(0.1, 100, target).update(renderer, scene);
+  small.dispose();
   const pmrem = new THREE.PMREMGenerator(renderer);
   const env = pmrem.fromCubemap(target.texture);
   pmrem.dispose();
