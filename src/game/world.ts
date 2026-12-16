@@ -3,7 +3,7 @@ import { resolveLook, type SystemLook } from '../sim/look';
 import { hash, makeRng } from '../sim/rng';
 import type { GateDef, LaneDef, StationDef, SystemDef, Vec3 } from '../sim/types';
 import { fitUV, hullMaterial, rockMaterial } from './render/materials';
-import { buildPlanet, type PlanetParts } from './render/planet';
+import { buildPlanet, pumpBakes, type PlanetParts } from './render/planet';
 import { bakeSky, buildStars, releaseSky, type Sky } from './render/sky';
 import { buildStar, type StarParts } from './render/star';
 import { dispose, glow } from './ships';
@@ -289,12 +289,14 @@ export class World {
   private light: THREE.DirectionalLight;
   private sunDir: THREE.Vector3;
   private shadowSweep = 0;
+  private renderer: THREE.WebGLRenderer;
   private lastT = 0;
   private lastCam = new THREE.Vector3();
   private camSpeed = 0;
 
   constructor(renderer: THREE.WebGLRenderer, def: SystemDef) {
     this.def = def;
+    this.renderer = renderer;
     const { scene } = this;
     const look = (this.look = resolveLook(def));
     const sunPos = v3(def.sun.pos);
@@ -346,7 +348,9 @@ export class World {
     scene.add(this.stars);
 
     for (const p of def.planets) {
-      const parts = buildPlanet(renderer, p, this.sunDir);
+      // Bake the planets that look biggest from the first station first.
+      const near = def.stations[0] ? v3(def.stations[0].pos) : new THREE.Vector3();
+      const parts = buildPlanet(renderer, p, this.sunDir, 1, p.radius / Math.max(1, v3(p.pos).distanceTo(near) - p.radius));
       parts.group.traverse((o) => (o.userData.noShadow = true));
       this.planets.push(parts);
       scene.add(parts.group);
@@ -463,6 +467,7 @@ export class World {
     this.lastT = t;
     this.lastCam.copy(cam);
     this.scene.userData.camSpeed = this.camSpeed;
+    pumpBakes(this.renderer);
     for (const o of this.animated) o.userData.update?.(t);
     for (const s of this.suns) s.update(t, cam);
     for (const p of this.planets) p.update(t);
