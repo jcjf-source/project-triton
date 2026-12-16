@@ -3,7 +3,7 @@ import { dataPrice, explored, sellData } from '../sim/exploration';
 import { abandon, accept, boardAt, cannotAccept, canSupply, deliverSupply, MAX_ACTIVE } from '../sim/missions';
 import { findStation, SYSTEMS } from '../sim/systems';
 import { bestKnownSale, buy, buyPrice, ECONOMIES, economyOf, GOOD_IDS, GOODS, marketEvents, sell, sellPrice } from '../sim/trade';
-import { cargoUsed, HOLD_SIZE, type Pilot } from '../sim/pilot';
+import { cargoUsed, holdSize, type Pilot } from '../sim/pilot';
 import type { StationDef } from '../sim/types';
 import { h } from './ui';
 
@@ -23,7 +23,7 @@ function ago(s: number): string {
 export function marketTab(st: StationDef, p: Pilot, act: Act): Node[] {
   const t = p.playSeconds;
   const events = marketEvents(t).filter((e) => e.station === st.id);
-  const room = HOLD_SIZE[p.loadout.hold] - cargoUsed(p);
+  const room = holdSize(p) - cargoUsed(p);
   return [
     h('p', { className: 'note' }, `${ECONOMIES[economyOf(st)].name} economy. Prices move as you trade and recover over time.`),
     ...events.map((e) => h('p', { className: e.kind === 'shortage' ? 'news up' : 'news down' }, e.text)),

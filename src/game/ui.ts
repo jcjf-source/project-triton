@@ -1,6 +1,7 @@
-import { cargoUsed, HOLD_SIZE, HULL_MAX, type Pilot } from '../sim/pilot';
+import { dps, hullOf, HULLS, SHIP_IDS, swapCost } from '../sim/hulls';
+import { cargoUsed, GUN_DAMAGE, HOLD_SIZE, holdSize, HULL_MAX, SHIELD_MAX, type Pilot } from '../sim/pilot';
 import type { Rumor } from '../sim/rumors';
-import { repair, repairCost, upgrade, UPGRADES } from '../sim/trade';
+import { buyShip, repair, repairCost, shipRefusal, upgrade, UPGRADES } from '../sim/trade';
 import { cartographyTab, marketTab, missionsTab, newsItems } from './career-ui';
 import type { Loadout, StationDef, Tier } from '../sim/types';
 
@@ -90,11 +91,33 @@ export class Ui {
     ));
   }
 
+  private hullCard(p: Pilot, id: keyof typeof HULLS, onBuy: () => void): HTMLElement {
+    const hd = HULLS[id], mine = (p.ship ?? 'wren') === id;
+    const cost = swapCost(p.ship ?? 'wren', id), why = shipRefusal(p, id);
+    const stat = (label: string, value: string) => h('div', {}, h('dt', {}, label), h('dd', {}, value));
+    return h('div', { className: `hull${mine ? ' mine' : ''}` },
+      h('div', { className: 'hull-head' },
+        h('div', {}, h('strong', {}, hd.name), h('span', {}, ` ${hd.role}`)),
+        mine ? h('span', { className: 'note' }, 'Your ship')
+          : h('button', { disabled: !!why, title: why === 'cargo' ? 'Sell cargo first: it will not fit' : '', onclick: onBuy },
+            why === 'cargo' ? 'Hold too small for your cargo' : cost >= 0 ? `Buy, ${cost.toLocaleString('en')} cr` : `Swap, get ${(-cost).toLocaleString('en')} cr`)),
+      h('p', { className: 'note' }, hd.blurb),
+      h('dl', { className: 'stats' },
+        stat('Speed', String(hd.flight.speed)),
+        stat('Burner', String(hd.flight.boost)),
+        stat('Cruise', String(hd.flight.cruise)),
+        stat('Turn', hd.flight.turn.toFixed(1)),
+        stat('Armor', `${Math.round(hd.armor * 100)}%`),
+        stat('Shield', String(Math.round(SHIELD_MAX[p.loadout.shield] * hd.shield))),
+        stat('Hold', String(Math.round(HOLD_SIZE[p.loadout.hold] * hd.hold))),
+        stat('Guns', `${hd.guns.length}, ${Math.round(dps(hd, GUN_DAMAGE[p.loadout.gun]))} dps`)));
+  }
+
   station(st: StationDef, p: Pilot, rumors: Rumor[], hooks: { changed: () => void; launch: () => void; click: () => void }): void {
-    let tab: 'bar' | 'trade' | 'jobs' | 'carto' | 'ship' = 'bar';
+    let tab: 'bar' | 'trade' | 'jobs' | 'carto' | 'ship' | 'dealer' = 'bar';
     const body = h('div', { className: 'body' });
     const status = h('p', { className: 'status' });
-    const names = { bar: st.bar, trade: 'Market', jobs: 'Jobs', carto: 'Cartographer', ship: 'Shipyard' };
+    const names = { bar: st.bar, trade: 'Market', jobs: 'Jobs', carto: 'Cartographer', ship: 'Shipyard', dealer: 'Ship dealer' };
     const tabs = (Object.keys(names) as (keyof typeof names)[]).map((id) => {
       const b = h('button', { onclick: () => { tab = id; hooks.click(); render(); } }, names[id]);
       b.dataset.tab = id;
@@ -109,7 +132,7 @@ export class Ui {
 
     const render = () => {
       tabs.forEach((b) => b.classList.toggle('on', b.dataset.tab === tab));
-      status.textContent = `${p.credits.toLocaleString('en')} cr, hold ${cargoUsed(p)}/${HOLD_SIZE[p.loadout.hold]}, hull ${Math.round(p.hull)}%`;
+      status.textContent = `${p.credits.toLocaleString('en')} cr, ${hullOf(p.ship).name}, hold ${cargoUsed(p)}/${holdSize(p)}, hull ${Math.round(p.hull)}%`;
       if (tab === 'bar') {
         body.replaceChildren(
           h('p', { className: 'blurb' }, st.blurb),
@@ -121,7 +144,7 @@ export class Ui {
         body.replaceChildren(...missionsTab(st, p, act));
       } else if (tab === 'carto') {
         body.replaceChildren(...cartographyTab(st, p, act));
-      } else {
+      } else if (tab === 'ship') {
         const cost = repairCost(p);
         body.replaceChildren(
           h('div', { className: 'item' }, h('div', {}, h('strong', {}, 'Hull'), h('span', {}, `${Math.round(p.hull)} of ${HULL_MAX}`)),
@@ -132,6 +155,10 @@ export class Ui {
               now === 3 ? h('span', { className: 'note' }, 'Best available')
                 : h('button', { disabled: p.credits < u.cost[next], onclick: act(() => upgrade(p, slot)) }, `${u.tiers[next]}, ${u.cost[next].toLocaleString('en')} cr`));
           }));
+      } else if (tab === 'dealer') {
+        body.replaceChildren(
+          h('p', { className: 'blurb' }, 'Your guns, shield and hold upgrades move to the new hull. The dealer takes your old one in part exchange.'),
+          ...SHIP_IDS.map((id) => this.hullCard(p, id, act(() => buyShip(p, id)))));
       }
     };
     render();

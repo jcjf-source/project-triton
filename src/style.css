@@ -92,3 +92,10 @@ h3 { font-size: 19px; font-weight: 600; margin: 22px 0 6px; }
 .job p { color: var(--dim); font-size: 15px; }
 .job .pay { display: flex; flex-direction: column; align-items: flex-end; gap: 8px; white-space: nowrap; }
 .job .pay > span { font-size: 18px; color: var(--amber); font-variant-numeric: tabular-nums; }
+.hull { padding: 14px 0 16px; border-bottom: 1px solid var(--line); display: grid; gap: 6px; }
+.hull.mine strong { color: var(--amber); }
+.hull-head { display: flex; justify-content: space-between; align-items: center; gap: 16px; }
+.hull-head span { color: var(--dim); }
+.stats { display: grid; grid-template-columns: repeat(4, 1fr); gap: 4px 12px; margin: 4px 0 0; font-variant-numeric: tabular-nums; }
+.stats dt { color: var(--dim); font-size: 13px; }
+.stats dd { margin: 0; }

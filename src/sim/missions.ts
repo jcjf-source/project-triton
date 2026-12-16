@@ -1,6 +1,6 @@
 import { career, standing, type Mission } from './career';
 import { randomSpot } from './exploration';
-import { cargoUsed, HOLD_SIZE, type Pilot } from './pilot';
+import { cargoUsed, holdSize, type Pilot } from './pilot';
 import { hash, makeRng } from './rng';
 import { findStation, SYSTEMS } from './systems';
 import { baseMult, GOOD_IDS, GOODS } from './trade';
@@ -140,7 +140,7 @@ export function boardAt(p: Pilot, st: StationDef): Mission[] {
 export function cannotAccept(p: Pilot, m: Mission): string | null {
   const c = career(p);
   if (c.missions.length >= MAX_ACTIVE) return `You can carry ${MAX_ACTIVE} jobs at once.`;
-  if (m.kind === 'courier' && HOLD_SIZE[p.loadout.hold] - cargoUsed(p) < (m.units ?? 0)) return 'Not enough room in the hold.';
+  if (m.kind === 'courier' && holdSize(p) - cargoUsed(p) < (m.units ?? 0)) return 'Not enough room in the hold.';
   if (m.kind === 'escort' && c.missions.some((o) => o.kind === 'escort')) return 'One escort at a time.';
   return null;
 }

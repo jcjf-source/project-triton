@@ -1,4 +1,5 @@
 import { reservedCargo, type CareerState } from './career';
+import { hullOf, START_SHIP, type ShipId } from './hulls';
 import { step } from './rng';
 import { START_STATION } from './systems';
 import type { GoodId, JumpRecord, Loadout, Tier } from './types';
@@ -7,6 +8,8 @@ export interface Pilot {
   version: 1;
   callsign: string;
   paint: string;
+  /** Saves from before the shipyard have no ship. Read it with hullOf(p.ship). */
+  ship?: ShipId;
   credits: number;
   hull: number;
   loadout: Loadout;
@@ -42,6 +45,7 @@ export function newPilot(callsign: string, paint: string, seed: number): Pilot {
     version: 1,
     callsign: callsign.trim().slice(0, 16) || 'Wayward',
     paint,
+    ship: START_SHIP,
     credits: 800,
     hull: HULL_MAX,
     loadout: { gun: 1, shield: 1, hold: 1 },
@@ -68,12 +72,22 @@ export function recordJump(p: Pilot, from: string, to: string): JumpRecord {
     at: Math.round(p.playSeconds),
     callsign: p.callsign,
     paint: p.paint,
+    ship: p.ship ?? START_SHIP,
     loadout: { ...p.loadout },
     hull: Math.round(p.hull),
     cargo: { ...p.cargo },
   };
   p.jumps.push(rec);
   return rec;
+}
+
+/** Hold capacity: the hold upgrade scaled by the hull. */
+export function holdSize(p: Pilot): number {
+  return Math.round(HOLD_SIZE[p.loadout.hold] * hullOf(p.ship).hold);
+}
+
+export function shieldMax(p: Pilot): number {
+  return Math.round(SHIELD_MAX[p.loadout.shield] * hullOf(p.ship).shield);
 }
 
 /** Hold space in use, including sealed mission freight. */

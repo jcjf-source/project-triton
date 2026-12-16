@@ -1,5 +1,5 @@
 import { career, type DataItem } from './career';
-import { cargoUsed, HOLD_SIZE, type Pilot } from './pilot';
+import { cargoUsed, holdSize, type Pilot } from './pilot';
 import { hash, makeRng } from './rng';
 import { SYSTEMS } from './systems';
 import type { GoodId, SystemDef, Vec3 } from './types';
@@ -196,7 +196,7 @@ export function scanSite(p: Pilot, site: Site): ScanResult {
   c.data.push(data);
   const lines = [site.text];
   if (site.salvage) {
-    const n = Math.min(site.salvage.units, HOLD_SIZE[p.loadout.hold] - cargoUsed(p));
+    const n = Math.min(site.salvage.units, holdSize(p) - cargoUsed(p));
     if (n > 0) {
       p.cargo[site.salvage.good] = (p.cargo[site.salvage.good] ?? 0) + n;
       lines.push(`Salvaged ${n} ${site.salvage.good}.`);

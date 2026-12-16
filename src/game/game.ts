@@ -1,16 +1,17 @@
 import * as THREE from 'three';
 import { FACTIONS } from '../sim/factions';
-import { GUN_DAMAGE, HULL_MAX, newPilot, recordJump, SHIELD_MAX, type Pilot } from '../sim/pilot';
+import { hullOf, shotDamage, type HullDef } from '../sim/hulls';
+import { GUN_DAMAGE, HULL_MAX, newPilot, recordJump, SHIELD_MAX, shieldMax, type Pilot } from '../sim/pilot';
 import { rumorsAt } from '../sim/rumors';
 import { loadPilot, savePilot } from '../sim/save';
 import { afterJump, hailLine, pastSelf, seepOf, skewLine, takeArmed, wrongClearance, wrongRumor, type Wrong } from '../sim/seepage';
 import { findStation, START_STATION, SYSTEMS } from '../sim/systems';
 import { notePrices } from '../sim/trade';
 import type { GateDef, StationDef } from '../sim/types';
-import { Sound } from './audio';
+import { Sound, type GunKind } from './audio';
 import { CareerControl } from './career';
 import { Follower, Hauler, Passerby, Pirate, Ship, Shots, SHOT_SPEED, Sparks, type Npc } from './combat';
-import { IDLE, lead, PLAYER_FLIGHT, type Controls } from './flight';
+import { CRUISE_CHARGE, IDLE, lead, type Controls } from './flight';
 import { Hud, type Marker } from './hud';
 import { Input } from './input';
 import { Post, Tunnel } from './post';
@@ -23,7 +24,7 @@ interface Nav { name: string; pos: THREE.Vector3 }
 interface Use { label: string; go: () => void }
 
 const LANE_SPEED = 2600;
-const FIRE_GAP = 0.16;
+const GUN_SOUND: Record<number, GunKind> = { 1: 'tack', 2: 'longnail', 3: 'sawtooth' };
 const GIMBAL = 0.55;
 const RESPAWN = 100;
 
@@ -62,7 +63,10 @@ export class Game {
   private mouseFlight = true;
   private energy = 1;
   private cool = 0;
-  private gunSide = 1;
+  private gun = 0;
+  private hullDef!: HullDef;
+  private wasBoosting = false;
+  private wasCruising = false;
   private orbit = new THREE.Vector3();
   private flash = 0;
   private hurt = 0;
@@ -202,11 +206,9 @@ export class Game {
     const def = SYSTEMS[id];
     this.world = new World(this.renderer, def);
 
-    if (this.player) dispose(this.player.mesh);
-    const p = this.pilot;
-    const s = (this.player = new Ship(p.callsign, 'player', PLAYER_FLIGHT, 'scout', p.paint));
-    s.hull = p.hull;
-    this.fitShip();
+    this.makePlayer();
+    const s = this.player;
+    s.hull = this.pilot.hull;
     s.shield = s.shieldMax;
     // World.dispose empties the old scene, so shared effects must be re-created with the new one.
     this.shots = new Shots();
@@ -244,9 +246,28 @@ export class Game {
     }
   }
 
+  /** Builds the player's ship from the hull they own. Call again after the shipyard swaps it. */
+  private makePlayer(): void {
+    const p = this.pilot, h = (this.hullDef = hullOf(p.ship));
+    const old = this.player;
+    if (old) dispose(old.mesh);
+    const s = (this.player = new Ship(p.callsign, 'player', { ...h.flight }, h.model, p.paint));
+    s.radius = h.radius;
+    s.armor = h.armor;
+    if (old) {
+      s.body.pos.copy(old.body.pos);
+      s.body.quat.copy(old.body.quat);
+      s.mesh.visible = old.mesh.visible;
+      this.world.scene.add(s.mesh);
+    }
+    this.gun = 0;
+    this.fitShip();
+    this.sound.setEngine(h.engine);
+  }
+
   private fitShip(): void {
-    this.player.damage = GUN_DAMAGE[this.pilot.loadout.gun];
-    this.player.shieldMax = SHIELD_MAX[this.pilot.loadout.shield];
+    this.player.damage = shotDamage(this.hullDef, GUN_DAMAGE[this.pilot.loadout.gun]);
+    this.player.shieldMax = shieldMax(this.pilot);
   }
 
   private addNpc(n: Npc): void {
@@ -285,6 +306,7 @@ export class Game {
   private launch(st: StationDef): void {
     this.save();
     this.ui.close();
+    if (this.hullDef.id !== hullOf(this.pilot.ship).id) this.makePlayer();
     const s = this.player, b = s.body;
     s.hull = this.pilot.hull;
     this.fitShip();
@@ -361,8 +383,8 @@ export class Game {
     }
     if (wrong === 'return') {
       const was = pastSelf(this.pilot);
-      const n = new Pirate(at, at.clone().addScaledVector(inward, 2300), { name: was.callsign, kind: 'scout', paint: was.paint });
-      n.shield = n.shieldMax = SHIELD_MAX[was.loadout.shield];
+      const n = new Pirate(at, at.clone().addScaledVector(inward, 2300), { name: was.callsign, kind: hullOf(was.ship).model, paint: was.paint });
+      n.shield = n.shieldMax = Math.round(SHIELD_MAX[was.loadout.shield] * hullOf(was.ship).shield);
       n.damage = GUN_DAMAGE[was.loadout.gun] * 0.6;
       n.bounty = 0;
       this.addNpc(n);
@@ -478,10 +500,11 @@ export class Game {
 
   private damagePlayer(amount: number): void {
     const s = this.player;
+    const shielded = s.shield >= amount;
     s.hit(amount);
-    this.hurt = Math.min(1, this.hurt + 0.35 + amount * 0.02);
+    this.hurt = Math.min(1, this.hurt + (shielded ? 0.2 : 0.35) + amount * 0.02);
     s.body.dropCruise();
-    this.sound.hurt();
+    this.sound.hurt(shielded);
     if (s.hull > 0 || this.mode === 'dead') return;
     this.setMode('dead');
     this.deadT = 3.5;
@@ -520,16 +543,21 @@ export class Game {
         aim = angle < 0.045 ? leadPoint.clone() : this.camera.position.clone().addScaledVector(ray, leadPoint.distanceTo(this.camera.position));
       }
     }
-    if (this.input.firing && this.cool <= 0 && this.energy > 0.03 && b.cruise === 'off') {
-      this.cool = FIRE_GAP;
-      this.energy -= 0.022;
-      this.gunSide *= -1;
-      const muzzle = new THREE.Vector3(this.gunSide * 2.7, -0.4, -3).applyQuaternion(b.quat).add(b.pos);
+    const h = this.hullDef;
+    if (this.input.firing && this.cool <= 0 && b.cruise === 'off' && this.energy <= 0.03) {
+      this.cool = 0.35;
+      this.sound.dry();
+    } else if (this.input.firing && this.cool <= 0 && this.energy > 0.03 && b.cruise === 'off') {
+      this.cool = h.fireGap;
+      // Energy per second of fire is about the same for every hull; more guns means smaller bites.
+      this.energy -= 0.022 * (h.fireGap / 0.16);
+      const mount = h.guns[this.gun++ % h.guns.length];
+      const muzzle = new THREE.Vector3(...mount).applyQuaternion(b.quat).add(b.pos);
       const dir = aim.sub(muzzle).normalize(), fwd = b.forward();
       const off = dir.angleTo(fwd);
       if (off > GIMBAL) dir.lerpVectors(fwd, dir, GIMBAL / off).normalize();
       this.shots.fire(s, muzzle, dir);
-      this.sound.shot();
+      this.sound.fire(GUN_SOUND[this.pilot.loadout.gun], { side: Math.sign(mount[0]) });
     }
     return leadPoint;
   }
@@ -565,7 +593,7 @@ export class Game {
         playerReachable: reachable,
         fire: (from, muzzle, dir) => {
           this.shots.fire(from, muzzle, dir);
-          this.sound.shot(THREE.MathUtils.clamp(1 - muzzle.distanceTo(at) / 1500, 0, 0.6));
+          this.sound.fire('pirate', { at: muzzle, vol: 1.3 });
         },
       });
       if (n.gone) continue;
@@ -573,10 +601,11 @@ export class Game {
       n.syncMesh();
     }
     this.shots.update(dt, reachable ? [this.player, ...this.npcs] : this.npcs, (ship, shot) => {
-      this.sparks.burst(shot.pos, ship.shield > 0 ? '#8fd8ff' : '#ffb36a', 4, 7, 40, 0.35);
+      const shielded = ship.shield > 0;
+      this.sparks.burst(shot.pos, shielded ? '#8fd8ff' : '#ffb36a', 4, 7, 40, 0.35);
       if (ship === this.player) return this.damagePlayer(shot.damage);
       ship.hit(shot.damage);
-      if (shot.from === this.player) this.sound.impact();
+      if (shot.from === this.player) this.sound.impact(shielded, shot.pos);
       if (ship.hull <= 0) this.killed(ship as Npc);
     });
     this.npcs = this.npcs.filter((n) => !n.gone);
@@ -595,7 +624,7 @@ export class Game {
 
   private killed(n: Npc): void {
     this.sparks.explode(n.body.pos);
-    this.sound.boom(THREE.MathUtils.clamp(1.2 - n.body.pos.distanceTo(this.player.body.pos) / 2000, 0.1, 1));
+    this.sound.boom(1, n.body.pos);
     if (n instanceof Pirate) {
       this.pilot.kills++;
       this.pilot.credits += n.bounty;
@@ -669,7 +698,7 @@ export class Game {
       const c = this.controls(dt);
       boost = c.boost;
       b.step(dt, c);
-      this.energy = THREE.MathUtils.clamp(this.energy + dt * (boost ? -0.24 : 0.17), 0, 1);
+      this.energy = THREE.MathUtils.clamp(this.energy + dt * (boost ? -this.hullDef.boostDrain : this.hullDef.recharge), 0, 1);
       this.collide();
     } else if ((this.deadT -= dt) <= 0) return this.respawn();
 
@@ -686,7 +715,8 @@ export class Game {
     const speed = b.vel.length();
     const fast = THREE.MathUtils.clamp(speed / LANE_SPEED, 0, 1);
     const alive = this.mode !== 'dead';
-    this.sound.ambience(alive ? 0.25 + Math.min(0.75, speed / 280) : 0, Math.min(1, fast * 1.4), seepOf(this.pilot, this.world.def.id));
+    this.engineSound(boost, speed, alive);
+    this.sound.ambience(null, Math.min(1, fast * 1.4), seepOf(this.pilot, this.world.def.id));
     // updateNpcs may have just killed the player.
     if (!alive) return;
 
@@ -728,11 +758,40 @@ export class Game {
     }, this.camera, b.pos, this.input.x, this.input.y);
   }
 
+  /** Feeds the engine synth, places the ears, and gives nearby ships their engine voices. */
+  private engineSound(boost: boolean, speed: number, alive: boolean): void {
+    const b = this.player.body, cam = this.camera;
+    const lane = this.mode === 'lane';
+    if (boost && !this.wasBoosting) this.sound.ignite();
+    if (b.cruise === 'on' && !this.wasCruising) this.sound.engage();
+    this.wasBoosting = boost;
+    this.wasCruising = b.cruise === 'on';
+    const turn = Math.min(1, (Math.abs(b.ang.x) + Math.abs(b.ang.y)) / b.stats.turn * 0.6 + Math.abs(this.input.axis('KeyA', 'KeyD')) * 0.7);
+    this.sound.flight({
+      throttle: lane ? 1 : b.throttle,
+      speed: speed / b.stats.speed,
+      boost: boost || lane,
+      cruise: lane ? 'on' : b.cruise,
+      charge: b.cruise === 'charging' ? b.cruiseT / CRUISE_CHARGE : 0,
+      turn: this.mode === 'flying' ? turn : 0,
+      drift: b.drift,
+      alive,
+    });
+    const fwd = new THREE.Vector3(0, 0, -1).applyQuaternion(cam.quaternion), up = new THREE.Vector3(0, 1, 0).applyQuaternion(cam.quaternion);
+    this.sound.listen(cam.position, fwd, up);
+    const near = this.npcs
+      .filter((n) => n.mesh.visible && n.body.pos.distanceToSquared(b.pos) < 2500 * 2500)
+      .sort((m, n) => m.body.pos.distanceToSquared(b.pos) - n.body.pos.distanceToSquared(b.pos))
+      .map((n) => ({ id: n, voice: n.voice, pos: n.body.pos, vel: n.body.vel, throttle: n.body.throttle, boost: n.body.vel.length() > n.body.stats.speed * 1.2 }));
+    this.sound.traffic(near, cam.position, b.vel);
+  }
+
   private updateCamera(dt: number): void {
     const b = this.player.body, cam = this.camera;
     const rush = THREE.MathUtils.clamp(b.vel.length() / 420, 0, 1), lane = this.mode === 'lane' ? 1 : 0;
     this.camQuat.slerp(b.quat, 1 - Math.exp(-5.5 * dt));
-    cam.position.set(0, 4.6, 19 + rush * 5).applyQuaternion(this.camQuat).add(b.pos);
+    const back = this.hullDef.camera;
+    cam.position.set(0, back * 0.24, back + rush * 5).applyQuaternion(this.camQuat).add(b.pos);
     cam.quaternion.copy(this.camQuat);
     if (this.hurt > 0.05) cam.position.add(new THREE.Vector3().randomDirection().multiplyScalar(this.hurt * 0.35));
     const fov = 62 + rush * 8 + lane * 16;

@@ -83,6 +83,8 @@ export interface JumpRecord {
   at: number;
   callsign: string;
   paint: string;
+  /** Missing from jumps made before the shipyard opened. */
+  ship?: string;
   loadout: Loadout;
   hull: number;
   cargo: Partial<Record<GoodId, number>>;
