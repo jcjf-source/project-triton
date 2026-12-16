@@ -32,7 +32,9 @@ Then open the address it prints. You need a desktop browser with WebGL 2, a mous
 - `src/game/`: everything you see and hear. Flight, combat, rendering, HUD, sound.
 - `tests/`: run with `npm test`.
 
-**Spoilers:** `src/sim/seepage.ts` decides what goes wrong and when. Skip it, and the parts of `src/game/game.ts` that use it, if you want to be surprised.
+Architecture overview: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
+
+**Spoilers:** [docs/GATES.md](docs/GATES.md) and `src/sim/seepage.ts` decide what goes wrong and when. Skip it, and the parts of `src/game/game.ts` that use it, if you want to be surprised.
 
 To add a star system, add an entry to `src/sim/systems.ts` and link it with a pair of gates. The tests check that gates connect and nothing is buried in a planet.
 

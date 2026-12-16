@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { GUN_DAMAGE, HULL_MAX, newPilot, recordJump, SHIELD_MAX, type Pilot } from '../sim/pilot';
 import { rumorsAt } from '../sim/rumors';
 import { loadPilot, savePilot } from '../sim/save';
-import { afterJump, pastSelf, seepOf, takeArmed, wrongClearance, wrongRumor, type Wrong } from '../sim/seepage';
+import { afterJump, hailLine, pastSelf, seepOf, skewLine, takeArmed, wrongClearance, wrongRumor, type Wrong } from '../sim/seepage';
 import { findStation, START_STATION, SYSTEMS } from '../sim/systems';
 import type { GateDef, StationDef } from '../sim/types';
 import { Sound } from './audio';
@@ -322,7 +322,13 @@ export class Game {
     this.nav = this.navs.findIndex((n) => n.pos === mouth);
 
     const right = new THREE.Vector3(1, 0, 0).applyQuaternion(b.quat);
-    if (wrong === 'phantom') this.addNpc(new Follower(this.pilot.callsign, at.clone()));
+    // Spawn it where it wants to be, behind you. At the gate it would start inside its own vanishing range.
+    if (wrong === 'phantom') this.addNpc(new Follower(this.pilot.callsign, b.pos.clone().addScaledVector(inward, -Follower.TRAIL)));
+    if (wrong === 'hail') {
+      this.hud.say(hailLine(this.pilot), 'warn');
+      this.sound.comm();
+    }
+    if (wrong === 'skew') this.hud.say(skewLine(this.pilot, this.world.def.id));
     if (wrong === 'counter') this.counterSlip = 9;
     if (wrong === 'twin') {
       const from = at.clone().addScaledVector(inward, 1900).addScaledVector(right, 55);

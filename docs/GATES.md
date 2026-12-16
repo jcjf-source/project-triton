@@ -1,0 +1,58 @@
+# The gates (spoilers)
+
+Nothing is broken. The gates are meant to be wrong, and to get worse the more you use them. This is the slow-building horror under the trading game. If you want to play it fresh, stop here.
+
+## What the repo establishes
+
+- **Every jump is a copy.** A gate takes a full snapshot of the ship on the way through (`JumpRecord`: callsign, paint, loadout, hull, cargo, time) and keeps every one, forever (`Pilot.jumps`). The player is the latest copy. The earlier ones are not gone.
+- **The wound widens.** Each jump adds seepage to both the origin and destination systems (`Pilot.seep`, 0 to 1, never heals). Seepage drives how often things go wrong there, how far the lens distorts (`Lens.wrong`), and how loud the low drone gets.
+- **It starts calm.** Nothing happens until jump `firstWrong` (5 to 10, per pilot). The first event is always a mild one. After that there are always at least two quiet jumps between events, and the chance rises with the destination's seepage.
+- **The lore points at the same thing.** Bar talk at the stations: the gate company constantly replacing an inner ring "nothing touches", the relay logging more hails than ships, a sublight pilot who took eleven years rather than a gate, a hospital that only admits frequent travellers, and the first gate test at Neptune: *Project Triton*, all hands lost.
+
+## How it shows up
+
+`afterJump()` in `src/sim/seepage.ts` picks at most one event per jump. `Game.arrive()` and `Game.dock()` play it.
+
+| Event | Unlocks | What the player sees |
+|---|---|---|
+| `twin` | from the first event | A ship in one of your old paint jobs flies past you, toward the gate you just left, and is not there any more. |
+| `counter` | from the first event | The jump counter on the HUD ticks up on its own for a few seconds, then settles back. |
+| `dock` | from the first event | Next docking, the tower already has you in a bay, or cleared you ten minutes ago, or asks your passenger to stop transmitting. |
+| `bar` | after the first event | Next docking, a bar line that should not exist: you left something here last time; someone on the open channel counting your jumps. |
+| `phantom` | after the first event | An invisible contact with your callsign holds station 1.4 km behind you. Turn and close on it and it is gone. |
+| `long-transit` | after the first event | The tunnel slows, goes grey and quiet, and something knocks on the hull. |
+| `hail` | destination seepage > 0.15 | An earlier jump calls in on comms as if it just arrived: its jump number, hull and cargo. Later: it can see your lights and asks why you went on without it. |
+| `skew` | destination seepage > 0.15 | The arrival beacon corrects your clock. The gap grows with the seepage: seconds, then minutes, hours, days, years. |
+| `return` | destination seepage > 0.3 | An earlier you, in its old paint and loadout, comes out of the gate behind you and attacks. No bounty. |
+
+### Dread stages
+
+`dread(p)` summarises how far gone things are, from the worst seepage anywhere. It only ever rises.
+
+| Stage | When | Effect today |
+|---|---|---|
+| 0 | before the first event | nothing |
+| 1 | first event seen | base tower and bar lines |
+| 2 | worst seepage ≥ 0.2 | tower says your transponder answers twice; a bartender passes on a message from "you"; gate techs clean the inner ring |
+| 3 | worst seepage ≥ 0.45 | tower says you undocked an hour ago and never came back; the stool beside you is warm; hails turn personal |
+
+## API for other systems (campaign, missions)
+
+All in `src/sim/seepage.ts`, all deterministic from the pilot's own `rng`:
+
+- `afterJump(p, rec): Wrong | null`: call once after `recordJump`. Listen for the result to trigger story beats.
+- `dread(p): 0 | 1 | 2 | 3`: escalation stage, for gating campaign chapters or dialogue.
+- `seepOf(p, systemId)`: seepage of one system.
+- `pastSelf(p)`: an earlier `JumpRecord`, preferring one that looked different from today.
+- `takeArmed(p, 'dock' | 'bar')`: consumes an event that waits for the next docking.
+- Line builders: `wrongClearance`, `wrongRumor`, `hailLine`, `skewLine`.
+
+Pilot fields used: `jumps`, `seep`, `firstWrong`, `lastWrong`, `armed`, `rng`. Keep them stable; they are in players' saves.
+
+If the campaign wants to end or cure the seepage, do it with a story flag in the campaign layer (for example after the Triton relay shutdown) rather than removing anything here.
+
+## Ideas not built yet
+
+- Seepage-tinted gate swirl and tunnel colour, so the gates themselves look sicker over time.
+- Cargo manifests that disagree with the hold by one unit after a jump.
+- At dread 3, a `return` copy that docks at a station before you and spends your credits.
