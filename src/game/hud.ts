@@ -60,6 +60,19 @@ export class Hud {
   /** Recent plain comms lines with when they were said, for the gates to play back. */
   readonly heard: { text: string; at: number }[] = [];
 
+  /** Someone talking to you over the radio: their name, then what they said. Stays up longer when it's long. */
+  transmission(who: string, text: string, eerie = false): void {
+    const line = document.createElement('p'), cite = document.createElement('cite');
+    line.className = eerie ? 'radio eerie' : 'radio';
+    cite.textContent = who;
+    line.append(cite, ` ${text}`);
+    this.comms.append(line);
+    while (this.comms.children.length > 6) this.comms.firstChild!.remove();
+    const hold = Math.max(9000, 4000 + text.length * 70);
+    setTimeout(() => line.classList.add('old'), hold);
+    setTimeout(() => line.remove(), hold + 2000);
+  }
+
   say(text: string, tone: '' | 'warn' | 'good' | 'echo' = ''): void {
     if (!tone) {
       this.heard.push({ text, at: performance.now() });

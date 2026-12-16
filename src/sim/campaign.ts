@@ -10,12 +10,18 @@
  */
 import type { Pilot } from './pilot';
 import { SYSTEMS } from './systems';
+import { baseMult } from './trade';
 import type { GateDef, GoodId, StationDef, SystemDef, Vec3 } from './types';
 import { dread, type Wrong } from './seepage';
 
 // ---------------------------------------------------------------- data shapes
 
-export interface Line { who: string; text: string }
+export interface Line {
+  who: string;
+  text: string;
+  /** A sound and a shiver on the lens when this line plays. Lines from the open channel always get 'ghost'. */
+  fx?: 'ghost' | 'knock';
+}
 
 /** A point in space, given relative to a station or gate so it survives map edits. */
 export interface Spot { anchor: string; offset: Vec3 }
@@ -134,7 +140,7 @@ const NADIA = 'Woman in a Directorate flight suit';
 const INSPECTOR = 'Pell, gate inspector';
 const CLERK = 'Archive clerk';
 const HASK = 'Oren Hask';
-const VOICE = 'Open channel';
+export const VOICE = 'Open channel';
 
 export const CAMPAIGN: Mission[] = [
   // ================================================================ ACT I: FREIGHT
@@ -197,7 +203,7 @@ export const CAMPAIGN: Mission[] = [
         kind: 'dock', station: 'farrow-relay', hint: 'Return to Farrow Relay.',
         say: [
           { who: INES, text: "Here. The gate, empty. Then you go in. Then this." },
-          { who: INES, text: "That's your hail, {callsign}. Coming out of the ring on the Verge side. While you were arriving in Halden." },
+          { who: INES, text: "That's your hail, {callsign}. Coming out of the ring on the Verge side. While you were arriving in Halden.", fx: 'ghost' },
           { who: INES, text: "I've worked this relay nine years. I've had a feeling about the gates for eight of them. Keep flying. Tell me if they ever show you anything." },
         ],
       },
@@ -247,7 +253,7 @@ export const CAMPAIGN: Mission[] = [
         say: [
           { who: MORAINE, text: "There's a patient who asked for you by name. Arrived eleven days ago. Wouldn't say from where." },
           { who: MORAINE, text: "I wasn't going to tell you. But you should see the name on the chart. It says {callsign}." },
-          { who: MORAINE, text: "...Ward six is open. It was closed. Somebody opened it from the inside. There's a ship leaving the hospital bay." },
+          { who: MORAINE, text: "...Ward six is open. It was closed. Somebody opened it from the inside. There's a ship leaving the hospital bay.", fx: 'knock' },
         ],
       },
     ],
@@ -459,7 +465,7 @@ export const CAMPAIGN: Mission[] = [
           { who: HASK, text: "I'm Hask. Number four thousand one hundred and thirteen. Forty went through on day one and forty-one came back. I'm the forty-first. The spare. So I stayed out here to keep the ledger." },
           { who: HASK, text: "The Directorate knows. That's why the gates sit out past Neptune. They told everyone it was gravity." },
           { who: HASK, text: "Every jump in the network passes through the first gate. That one, out the window. A ship goes in, a ship comes out, and the old one stays in the gap, awake. That's the seep. The gap is full. It's leaking." },
-          { who: HASK, text: "You've jumped {jumps} times. That's {jumps} of you in there. Some of them want out. Some of them are coming for you right now. Go and look at the Triton Gate. Take your guns." },
+          { who: HASK, text: "You've jumped {jumps} times. That's {jumps} of you in there. Some of them want out. Some of them are coming for you right now. Go and look at the Triton Gate. Take your guns.", fx: 'knock' },
         ],
       },
     ],
@@ -496,7 +502,7 @@ export const CAMPAIGN: Mission[] = [
       {
         kind: 'dock', station: 'the-lantern', hint: 'Dock at the Lantern.',
         say: [
-          { who: 'Pilot, first day', text: "Oh. Hi. You're me, aren't you? From later. I'm the one who took Marta's ration run. My first jump. I've been here ever since. It isn't so bad. It's quiet." },
+          { who: 'Pilot, first day', fx: 'ghost', text: "Oh. Hi. You're me, aren't you? From later. I'm the one who took Marta's ration run. My first jump. I've been here ever since. It isn't so bad. It's quiet." },
           { who: 'Pilot, first day', text: "Did we ever upgrade the guns? I always wanted to." },
           { who: NADIA, text: "Don't mind him, he's new. Well. He's old. You know what I mean. What year is it? No, don't tell me." },
           { who: NADIA, text: "Nadia Halvorsen. I flew the first test. Every one of me flew it. I keep the lamps lit here so the new ones can find the bar." },
@@ -583,11 +589,21 @@ export function objectiveText(p: Pilot, here?: string): string {
   const s = storyOf(p);
   let text = fill(p, o.hint);
   if (o.kind === 'destroy' && o.count > 1) text += ` (${s.kills}/${o.count})`;
-  if (o.kind === 'deliver') text += ` (${p.cargo[o.good] ?? 0}/${o.qty} aboard)`;
+  if (o.kind === 'deliver') {
+    const have = p.cargo[o.good] ?? 0;
+    text += ` (${have}/${o.qty} aboard)`;
+    const buy = have < o.qty && here ? cheapestNear(o.good, here) : null;
+    if (buy) {
+      const where = buy.jumps ? `${buy.station.name}, ${buy.jumps} jump${buy.jumps === 1 ? '' : 's'}` : buy.station.name;
+      text += ` Cheap at ${where}.`;
+      return text;
+    }
+  }
   const gate = here ? objectiveGate(p, here) : null;
   if (gate) {
     const n = route(here!, objectiveSystem(p)!).length;
-    text += ` ${n} jump${n === 1 ? '' : 's'} away, take the ${gate.name}.`;
+    // "Jump to X" one gate away already says it all.
+    if (o.kind !== 'jump' || n > 1) text += ` ${n} jump${n === 1 ? '' : 's'} away, take the ${gate.name}.`;
   }
   return text;
 }
@@ -634,7 +650,48 @@ export type StoryEvent =
   | { type: 'kill'; name: string };
 
 function lines(p: Pilot, title: string, say: Line[] | undefined): Note[] {
-  return say?.length ? [{ kind: 'lines', title, lines: say.map((l) => ({ who: l.who, text: fill(p, l.text) })) }] : [];
+  return say?.length ? [{ kind: 'lines', title, lines: say.map((l) => fillLine(p, l)) }] : [];
+}
+
+function fillLine(p: Pilot, l: Line): Line {
+  const fx = l.fx ?? (l.who === VOICE ? 'ghost' : undefined);
+  return { who: l.who, text: fill(p, l.text), ...(fx ? { fx } : {}) };
+}
+
+/** Everything that has been said to you so far, mission by mission, for the journal. */
+export function storySoFar(p: Pilot): { title: string; lines: Line[] }[] {
+  const s = storyOf(p);
+  const out: { title: string; lines: Line[] }[] = [];
+  CAMPAIGN.forEach((m, i) => {
+    if (i > s.mission) return;
+    const said: Line[] = [];
+    m.objectives.forEach((o, j) => {
+      if (i === s.mission && j >= s.step) return;
+      said.push(...(o.say ?? []));
+      if (o.kind === 'choose') {
+        const picked = o.options.find((c) => s.flags.includes(c.flag));
+        if (picked) said.push(...picked.say);
+      }
+    });
+    if (said.length) out.push({ title: m.title, lines: said.map((l) => fillLine(p, l)) });
+  });
+  return out;
+}
+
+/** The nearest station that sells a good cheaply, and how many jumps away it is. */
+export function cheapestNear(good: GoodId, here: string): { station: StationDef; jumps: number } | null {
+  let best: { station: StationDef; jumps: number; score: number } | null = null;
+  for (const sys of Object.values(SYSTEMS)) {
+    const jumps = sys.id === here ? 0 : route(here, sys.id).length || Infinity;
+    for (const st of sys.stations) {
+      const mult = baseMult(st, good);
+      if (mult > 0.85 || jumps === Infinity) continue;
+      // A cheap good one jump further is worth about a tenth off the price.
+      const score = mult + jumps * 0.1;
+      if (!best || score < best.score) best = { station: st, jumps, score };
+    }
+  }
+  return best && { station: best.station, jumps: best.jumps };
 }
 
 function sameStation(want: string, got: string): boolean {

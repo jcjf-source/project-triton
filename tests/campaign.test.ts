@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   ACTS, CAMPAIGN, currentObjective, fill, journal, objectiveGate, objectiveText, resolveSpot, resolveStation, resolveSystem,
-  route, storyChoose, TALK, storyDone, storyEvent, storyOf, storyTalk, type Note,
+  route, storyChoose, TALK, storySoFar, cheapestNear, VOICE, storyDone, storyEvent, storyOf, storyTalk, type Note,
 } from '../src/sim/campaign';
 import { newPilot, recordJump, type Pilot } from '../src/sim/pilot';
 import { loadPilot, savePilot } from '../src/sim/save';
@@ -241,5 +241,34 @@ describe('people notice', () => {
       for (const m of [t.after, t.until]) if (m) expect(ids.has(m), m).toBe(true);
       if (t.ending) expect(['close', 'open', 'stay']).toContain(t.ending);
     }
+  });
+});
+
+describe('helping you along', () => {
+  it('points deliveries at somewhere that sells the goods cheaply', () => {
+    const p = newPilot('T', '#fff', 1);
+    storyEvent(p, { type: 'dock', station: 'low-harbor' });
+    const buy = cheapestNear('rations', 'halden')!;
+    expect(buy.station.prices.rations ?? 0).toBeLessThan(0.86);
+    expect(objectiveText(p, 'halden')).toContain(`Cheap at ${buy.station.name}`);
+    p.cargo.rations = 10;
+    expect(objectiveText(p, 'halden')).not.toContain('Cheap at');
+  });
+
+  it('keeps every conversation for the journal, in order, ending with your choice', () => {
+    const p = newPilot('T', '#fff', 1);
+    expect(storySoFar(p)).toEqual([]);
+    playThrough(p, 'open');
+    const so = storySoFar(p);
+    expect(so.map((s) => s.title)).toEqual(CAMPAIGN.filter((m) => m.objectives.some((o) => o.say?.length)).map((m) => m.title));
+    expect(so.at(-1)!.lines.at(-1)!.text).toContain('What did you do?');
+  });
+
+  it('makes the open channel sound wrong', () => {
+    const p = newPilot('T', '#fff', 1);
+    const notes = playThrough(p, 'stay');
+    const voice = notes.flatMap((n) => (n.kind === 'lines' ? n.lines : [])).filter((l) => l.who === VOICE);
+    expect(voice.length).toBeGreaterThan(3);
+    for (const l of voice) expect(l.fx).toBe('ghost');
   });
 });
