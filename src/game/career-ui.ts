@@ -76,7 +76,7 @@ function missionRow(m: Mission, here: string, action: Node | null, extra?: strin
   const j = jumpsBetween(here, m.system);
   const where = j === 0 ? `${SYSTEMS[m.system]?.name}, this system` : `${SYSTEMS[m.system]?.name}, ${j} jump${j > 1 ? 's' : ''}`;
   const meta = [KIND_LABEL[m.kind], '★'.repeat(m.risk), m.duration ? `${Math.round(m.duration / 60)} min` : 'no time limit', where].join('  ·  ');
-  return h('div', { className: 'job' },
+  return h('div', { className: m.priority ? 'job priority' : 'job' },
     h('div', {},
       h('strong', {}, m.title),
       h('span', { className: 'meta' }, meta),

@@ -1,12 +1,12 @@
 import * as THREE from 'three';
 import { career, changeRep, repLabel, repWith, type Mission } from '../sim/career';
 import {
-  completeChart, explored, knownSignals, pulse, SCAN_RANGE, scanSite, scannerOf, sitesIn, surveyPlanet, surveyRange, surveysIn,
+  completeChart, clearSpot, explored, knownSignals, pulse, SCAN_RANGE, scanSite, scannerOf, sitesIn, surveyPlanet, surveyRange, surveysIn,
   type Site, type Survey,
 } from '../sim/exploration';
 import { danger } from '../sim/regions';
 import { FACTIONS } from '../sim/factions';
-import { bountyKill, complete, customs, customsChance, pickUp, deliverCourier, expire, fail, MARK_RANGE, missionTarget, onDeath } from '../sim/missions';
+import { bountyKill, complete, customs, customsChance, distressReward, pickUp, deliverCourier, expire, fail, MARK_RANGE, missionTarget, onDeath } from '../sim/missions';
 import type { Pilot } from '../sim/pilot';
 import { findStation, SYSTEMS } from '../sim/systems';
 import type { StationDef } from '../sim/types';
@@ -32,6 +32,8 @@ const LEASH_FAIL = 11000;
 class Convoy extends Npc {
   private dest: THREE.Vector3;
   threatened = false;
+  /** Disabled and drifting, for distress calls. */
+  parked = false;
 
   constructor(name: string, from: THREE.Vector3, dest: THREE.Vector3) {
     super(name, 'civil', CONVOY, 'hauler', '#c9a24a');
@@ -45,6 +47,11 @@ class Convoy extends Npc {
   }
 
   think(dt: number): void {
+    if (this.parked) {
+      this.body.vel.multiplyScalar(Math.exp(-dt));
+      this.body.pos.addScaledVector(this.body.vel, dt);
+      return;
+    }
     const s = this.body.steer(this.dest);
     const left = this.body.pos.distanceTo(this.dest);
     this.body.throttle = this.threatened ? 0.25 : Math.min(1, left / 2500 + 0.2);
@@ -64,6 +71,9 @@ class Raider extends Pirate {
   }
 }
 
+interface Distress { npc: Convoy; raiders: Raider[]; at: THREE.Vector3; t: number; reward: number; sprung: boolean }
+const DISTRESS_NAMES = ['Mended Net', 'Brother Ox', 'Late Harvest', 'Saltwife', 'Quiet Anna', 'Fourth Attempt', 'Dray of Hollin'];
+
 interface Escort { mission: Mission; npc: Convoy; from: THREE.Vector3; dest: THREE.Vector3; ambushes: number[]; warned: boolean }
 interface Scan { id: string; name: string; at: THREE.Vector3; range: number; t: number; finish: () => void }
 
@@ -81,6 +91,9 @@ export class CareerControl {
   private wrecks = new Map<string, THREE.Object3D>();
   private bounty = new Map<Npc, string>();
   private escort: Escort | null = null;
+  private distress: Distress | null = null;
+  /** Seconds of flight until the next distress call may come in. */
+  private nextDistress = 200 + Math.random() * 200;
   private scan: Scan | null = null;
   private wave: { mesh: THREE.Mesh; t: number; range: number } | null = null;
   private cool = 0;
@@ -109,6 +122,7 @@ export class CareerControl {
     this.props.clear();
     this.bounty.clear();
     this.escort = null;
+    this.distress = null;
     this.scan = null;
     this.wave = null;
     this.wrecks.clear();
@@ -344,6 +358,7 @@ export class CareerControl {
       this.say(`Job failed: ${m.title}. Out of time.`, 'warn');
       if (this.escort?.mission === m) this.escort = null;
     }
+    this.updateDistress(dt, player, flying);
 
     if (this.wave) {
       const w = this.wave;
@@ -416,6 +431,65 @@ export class CareerControl {
     }
   }
 
+  /** Now and then, someone nearby calls for help. Answering pays; ignoring costs nothing but conscience. */
+  private updateDistress(dt: number, player: Ship, flying: boolean): void {
+    if (!this.world) return;
+    const def = this.world.def;
+    const d = this.distress;
+    if (!d) {
+      if (!flying || this.escort || !def.pirates.length) return;
+      if ((this.nextDistress -= dt) > 0) return;
+      this.nextDistress = 260 + Math.random() * 280;
+      const dir = new THREE.Vector3().randomDirection().setY((Math.random() - 0.5) * 0.3).normalize();
+      const at = player.body.pos.clone().addScaledVector(dir, 4500 + Math.random() * 3000);
+      if (!clearSpot(def, [at.x, at.y, at.z], 400)) return;
+      const npc = new Convoy(DISTRESS_NAMES[Math.floor(Math.random() * DISTRESS_NAMES.length)], at, at.clone().add(dir));
+      npc.parked = true;
+      npc.shield = 0;
+      npc.hull = npc.hullMax * 0.7;
+      this.hooks.addNpc(npc);
+      this.distress = { npc, raiders: [], at, t: 0, reward: distressReward(def, repWith(this.p, def.faction)), sprung: false };
+      this.say(`Distress call: the ${npc.name}, drives down, raiders closing. ${(player.body.pos.distanceTo(at) / 1000).toFixed(1)} km. Marked.`, 'warn');
+      this.hooks.sound.alarm();
+      return;
+    }
+    d.t += dt;
+    const gap = player.body.pos.distanceTo(d.at);
+    // The raiders show up as you do, so the freighter is not dead before you can get there.
+    if (!d.sprung && gap < 4000) {
+      d.sprung = true;
+      const count = 2 + Math.round(danger(def) * 2);
+      for (let i = 0; i < count; i++) {
+        const from = d.at.clone().add(new THREE.Vector3().randomDirection().multiplyScalar(900));
+        const r = new Raider(d.at, from);
+        r.prey = d.npc;
+        d.raiders.push(r);
+        this.hooks.addNpc(r);
+      }
+      this.say(`${d.npc.name}: There they are! Please hurry!`, 'warn');
+    }
+    if (d.npc.gone) {
+      this.distress = null;
+      this.say(`The ${d.npc.name} is gone. Too late.`, 'warn');
+      return;
+    }
+    if (!d.sprung && d.t > 150) {
+      this.distress = null;
+      this.say(`Distress signal from the ${d.npc.name} has stopped.`);
+      d.npc.remove();
+      return;
+    }
+    if (d.sprung && d.raiders.every((r) => r.gone)) {
+      this.distress = null;
+      this.p.credits += d.reward;
+      career(this.p).earned.missions += d.reward;
+      changeRep(this.p, def.faction, 3);
+      this.say(`${d.npc.name}: You saved our lives. It is not much, but take ${d.reward.toLocaleString('en')} cr.`, 'good');
+      this.hooks.sound.comm();
+      d.npc.remove();
+    }
+  }
+
   /** What V would do here, for the on-screen prompt. */
   prompt(at: THREE.Vector3): string {
     if (this.scan) return `Scanning ${this.scan.name}  ${Math.floor((this.scan.t / scannerOf(this.p).time) * 100)}%   (V to cancel)`;
@@ -429,6 +503,7 @@ export class CareerControl {
       const t = missionTarget(m);
       if (t && t.system === this.system && m.pos) out.push({ name: t.name, pos: v3(t.pos), kind: 'mission', selected: false });
     }
+    if (this.distress) out.push({ name: `Distress: ${this.distress.npc.name}`, pos: this.distress.at, kind: 'mission', selected: false });
     return out;
   }
 
@@ -444,13 +519,14 @@ export class CareerControl {
       const name = d.stations.find((s) => s.id === this.escort!.mission.to)?.name ?? d.gates.find((g) => g.id === this.escort!.mission.to)?.name ?? 'Escort destination';
       out.push({ name: `Escort: ${name}`, pos: this.escort.dest });
     }
+    if (this.distress) out.push({ name: `Distress: ${this.distress.npc.name}`, pos: this.distress.at });
     knownSignals(this.p, this.system).forEach((s, i) => out.push({ name: `Signal ${i + 1}`, pos: v3(s.pos) }));
     return out;
   }
 
   /** Changes whenever the list from navs() would. */
   navsKey(): string {
-    return `${this.system}|${career(this.p).missions.map((m) => m.id).join(',')}|${knownSignals(this.p, this.system).length}|${!!this.escort}`;
+    return `${this.system}|${career(this.p).missions.map((m) => m.id).join(',')}|${knownSignals(this.p, this.system).length}|${!!this.escort}|${!!this.distress}`;
   }
 
   /** True once after navs() changes. */
@@ -496,6 +572,7 @@ export class CareerControl {
       if (m.kind === 'escort') what = this.escort?.mission === m ? `${m.title}  hull ${Math.round((this.escort.npc.hull / this.escort.npc.hullMax) * 100)}%` : `${m.title}  (launch from ${findStation(m.from)?.station.name})`;
       return `${what}${away}${clock}`;
     });
+    if (this.distress) lines.unshift(`Distress: the ${this.distress.npc.name}  hull ${Math.round((this.distress.npc.hull / this.distress.npc.hullMax) * 100)}%  ~${this.distress.reward} cr`);
     if (c.found.length && this.world) {
       const left = knownSignals(p, this.system).length;
       lines.push(`${this.world.def.name} charted ${Math.round(explored(p, this.system) * 100)}%${left ? `, ${left} signal${left > 1 ? 's' : ''} unscanned` : ''}`);

@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { career, changeRep, rankOf, repLabel, repWith } from '../src/sim/career';
 import { danger, remoteness } from '../src/sim/regions';
 import { clearSpot, completeChart, dataPrice, scannerOf, explored, pulse, scanSite, sellData, sitesIn, surveyPlanet, surveysIn } from '../src/sim/exploration';
-import { accept, boardAt, bountyKill, cannotAccept, complete, customs, missionTarget, pickUp, deliverCourier, deliverSupply, expire, jumpsBetween, MAX_ACTIVE, onDeath } from '../src/sim/missions';
+import { accept, boardAt, bountyKill, cannotAccept, complete, customs, distressReward, missionTarget, pickUp, deliverCourier, deliverSupply, expire, jumpsBetween, MAX_ACTIVE, onDeath } from '../src/sim/missions';
 import { cargoUsed, HOLD_SIZE, holdSize, newPilot } from '../src/sim/pilot';
 import { loadPilot, savePilot } from '../src/sim/save';
 import { findStation, SYSTEMS } from '../src/sim/systems';
@@ -382,5 +382,21 @@ describe('round 4: cost basis and complete charts', () => {
     expect(bonus.value).toBeGreaterThan(0);
     expect(completeChart(p, 'verge')).toBeNull();
     expect(explored(p, 'verge')).toBe(1);
+  });
+});
+
+describe('round 5: priority work and distress calls', () => {
+  it('saves a priority job for trusted pilots, at half again the pay', () => {
+    const plain = boardAt(newPilot('T', '#fff', 5), harbor);
+    const trusted = boardAt(newPilotWithRep(60), harbor);
+    expect(plain.some((m) => m.priority)).toBe(false);
+    const pri = trusted.filter((m) => m.priority);
+    expect(pri).toHaveLength(1);
+    expect(pri[0].title).toMatch(/^Priority: /);
+  });
+
+  it('pays more for distress calls in rough space and from friends', () => {
+    expect(distressReward(SYSTEMS.brackwater, 0)).toBeGreaterThan(distressReward(SYSTEMS.hearth, 0));
+    expect(distressReward(SYSTEMS.halden, 80)).toBeGreaterThan(distressReward(SYSTEMS.halden, 0));
   });
 });

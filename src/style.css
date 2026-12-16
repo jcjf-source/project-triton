@@ -140,3 +140,5 @@ h3 { font-size: 19px; font-weight: 600; margin: 22px 0 6px; }
 .market .aboard span { color: var(--dim); font-size: 14px; }
 .market td.row { gap: 4px; }
 .market td button { padding: 4px 7px; }
+.job.priority strong { color: #ffe066; }
+.job.priority { border-left: 3px solid #ffe066; padding-left: 10px; }

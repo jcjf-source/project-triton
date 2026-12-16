@@ -166,6 +166,15 @@ export function boardAt(p: Pilot, st: StationDef): Mission[] {
       out.push(m);
     }
   }
+  // Factions that trust you save their best work for you.
+  if (rep >= 40) {
+    const best = out.filter((m) => m.kind !== 'supply' && !m.contraband).sort((a, b) => b.reward - a.reward)[0];
+    if (best) {
+      best.priority = true;
+      best.title = `Priority: ${best.title}`;
+      best.reward = round10(best.reward * 1.5);
+    }
+  }
   return out;
 }
 
@@ -301,4 +310,9 @@ export function missionTarget(m: Mission): { system: string; name: string; pos: 
   if (m.kind === 'escort') return null;
   const at = m.to ? findStation(m.to) : null;
   return at ? { system: at.system.id, name: at.station.name, pos: at.station.pos } : null;
+}
+
+/** Pay for answering a distress call: more in rough space, more from friends. */
+export function distressReward(sys: SystemDef, rep: number): number {
+  return round10((320 + danger(sys) * 380) * repPay(rep));
 }
