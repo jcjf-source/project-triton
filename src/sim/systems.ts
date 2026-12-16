@@ -43,6 +43,7 @@ export const SYSTEMS: Record<string, SystemDef> = {
         pos: [-13000, 600, -13000],
         prices: { rations: 1.3, alloy: 0.65, coolant: 1.2, medicine: 1.25 },
         economy: 'refinery',
+        style: 'rock',
       },
     ],
     lanes: [
@@ -85,6 +86,7 @@ export const SYSTEMS: Record<string, SystemDef> = {
         pos: [0, 0, 0],
         prices: { rations: 1.45, alloy: 1.35, coolant: 0.65, medicine: 1.35 },
         economy: 'research',
+        style: 'observatory',
       },
       {
         id: 'saint-brannoc',
@@ -94,6 +96,7 @@ export const SYSTEMS: Record<string, SystemDef> = {
         pos: [15500, -900, -9500],
         prices: { rations: 1.2, alloy: 1.15, coolant: 1.35, medicine: 0.6 },
         economy: 'medical',
+        style: 'ship',
       },
     ],
     lanes: [

@@ -7,6 +7,7 @@ import { buildPlanet, type PlanetParts } from './render/planet';
 import { bakeSky, buildStars, releaseSky, type Sky } from './render/sky';
 import { buildStar, type StarParts } from './render/star';
 import { dispose, glow } from './ships';
+import { buildStyledStation } from './stations';
 
 export const v3 = (p: Vec3) => new THREE.Vector3(...p);
 
@@ -81,6 +82,7 @@ function windowTexture(seed: number): THREE.CanvasTexture {
 }
 
 function buildStation(def: StationDef): THREE.Group {
+  if (def.style && def.style !== 'ring') return buildStyledStation(def, def.style, windowTexture);
   const g = new THREE.Group();
   const seed = hash(def.id);
   const rnd = makeRng(seed);

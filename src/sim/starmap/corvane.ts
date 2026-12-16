@@ -22,6 +22,7 @@ export const corvane: SystemDef = {
       pos: [0, 0, 0],
       prices: { rations: 1.25, coolant: 1.4, medicine: 1.3 },
       economy: 'mining',
+      style: 'rock',
       rumors: [
         { who: 'Guild clerk', text: 'Alloy is cheap because we are drowning in it. Coolant is dear because the sun never lets up.' },
         { who: 'Old cutter', text: 'Found a rock in the Grind last year that was warm inside. Not hot. Warm, like a hand.' },
@@ -36,6 +37,7 @@ export const corvane: SystemDef = {
       pos: [-9500, 300, -9000],
       prices: { rations: 1.45, alloy: 0.55, coolant: 1.3, medicine: 1.35 },
       economy: 'refinery',
+      style: 'rock',
       rumors: [
         { who: 'Smelter', text: 'Brackwater runners come through the far gate for cheap plate. They pay in cash and they do not haggle. Worrying, that.' },
         { who: 'Shift boss', text: 'Do not fly the Grind in cruise. Rocks do not move for anyone.' },

@@ -11,6 +11,9 @@ export type Tier = 1 | 2 | 3;
 
 export interface Rumor { who: string; text: string }
 
+/** What a station looks like. 'ring' (the default) is the classic spinning wheel. */
+export type StationStyle = 'ring' | 'spire' | 'rock' | 'hulk' | 'platform' | 'yard' | 'observatory' | 'beacon' | 'fortress' | 'ship';
+
 export interface StationDef {
   id: string;
   name: string;
@@ -21,6 +24,8 @@ export interface StationDef {
   prices: Partial<Record<GoodId, number>>;
   /** Optional. Without it, economy.ts picks one from the station id. */
   economy?: Economy;
+  /** Shape of the station. Defaults to 'ring'. */
+  style?: StationStyle;
   /** Who runs the station, when it differs from the system's faction. */
   faction?: string;
   /** Overheard at the bar. Older stations keep theirs in rumors.ts. */

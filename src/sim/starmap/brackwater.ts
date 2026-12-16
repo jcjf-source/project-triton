@@ -22,6 +22,7 @@ export const brackwater: SystemDef = {
       pos: [0, 0, 0],
       prices: { rations: 1.3, alloy: 1.1, coolant: 0.7, medicine: 1.5 },
       economy: 'frontier',
+      style: 'hulk',
       rumors: [
         { who: 'Captain with one eye', text: 'Shoot first in the Wrecks. Anything there that is not shooting at you is a corpse or a lie.' },
         { who: 'Fence', text: 'Coolant falls off Directorate convoys all the time. Gravity is terrible out here.' },
@@ -36,6 +37,7 @@ export const brackwater: SystemDef = {
       pos: [-12000, -1500, -12000],
       prices: { rations: 1.4, alloy: 1.25, coolant: 1.2, medicine: 0.7 },
       economy: 'medical',
+      style: 'hulk',
       rumors: [
         { who: 'Cook', text: 'Half of it is real medicine. Saint Brannoc never asks which half.' },
         { who: 'Lookout', text: 'Directorate cutters patrol the Corvane gate some weeks. Some weeks they are buying.' },
