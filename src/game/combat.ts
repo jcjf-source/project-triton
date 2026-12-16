@@ -288,3 +288,21 @@ export class Passerby extends Npc {
     if (left.dot(this.body.forward()) < 0) this.remove();
   }
 }
+
+/** Holds perfectly still and watches. Goes when you get close, or when you look away long enough. */
+export class Witness extends Npc {
+  private life: number;
+
+  constructor(name: string, at: THREE.Vector3, life: number) {
+    super(name, 'unknown', { ...PIRATE, speed: 0 }, 'scout', '#000');
+    this.body.pos.copy(at);
+    this.mesh.visible = false;
+    this.life = life;
+  }
+
+  think(dt: number, { player }: AiWorld): void {
+    this.body.vel.set(0, 0, 0);
+    this.life -= dt;
+    if (this.life < 0 || this.body.pos.distanceTo(player.body.pos) < 700) this.remove();
+  }
+}

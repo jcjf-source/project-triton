@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { cargoUsed, newPilot, recordJump } from '../src/sim/pilot';
 import { loadPilot, savePilot } from '../src/sim/save';
-import { afterJump, dread, hailLine, skewLine, strayCargo, wrongClearance, wrongRumor, type Wrong } from '../src/sim/seepage';
+import { afterJump, crowdLine, crowdSize, dread, hailLine, skewLine, strayCargo, wrongClearance, wrongRumor, type Wrong } from '../src/sim/seepage';
 import { SYSTEMS } from '../src/sim/systems';
 import { buy, buyPrice, GOOD_IDS, repair, sell, sellPrice, upgrade } from '../src/sim/trade';
 
@@ -123,6 +123,7 @@ describe('the gates get worse', () => {
       for (const s of seen.slice(0, 1)) expect(['twin', 'dock', 'counter']).toContain(s.wrong);
       for (const s of seen) {
         if (['hail', 'skew', 'return', 'manifest'].includes(s.wrong)) expect(s.dread).toBeGreaterThanOrEqual(1);
+        if (s.wrong === 'crowd') expect(s.dread).toBeGreaterThanOrEqual(3);
       }
       if (seen.some((s) => s.wrong === 'hail' || s.wrong === 'skew')) heard++;
       expect(Object.values(p.seep).every((v) => v <= 1)).toBe(true);
@@ -153,6 +154,17 @@ describe('the gates get worse', () => {
     p.cargo.rations = 10_000;
     expect(strayCargo(p)).toMatch(/more than the hold can carry/);
     expect(p.cargo.rations).toBe(10_000);
+  });
+
+  it('gathers a bigger crowd the longer you keep jumping', () => {
+    const p = newPilot('Ash', '#fff', 9);
+    const early = crowdSize(p);
+    for (let i = 0; i < 120; i++) recordJump(p, 'halden', 'verge');
+    const late = crowdSize(p);
+    expect(early).toBeGreaterThanOrEqual(4);
+    expect(late).toBeGreaterThan(early);
+    expect(late).toBeLessThanOrEqual(14);
+    expect(crowdLine(p, late)).toContain('reads Ash');
   });
 
   it('lets the clock drift from seconds to years', () => {

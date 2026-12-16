@@ -174,6 +174,7 @@ export class Sound {
   private npcEngines: { synth: EngineSynth; panner: PannerNode; id: object | null }[] = [];
   private wind!: { filter: BiquadFilterNode; gain: GainNode };
   private drone!: { gain: GainNode };
+  private gateHum: { gain: GainNode; sour: OscillatorNode; whisper: GainNode; breath: GainNode } | null = null;
   private engineVoice: EngineVoice = 'turbine';
   muted = false;
 
@@ -230,11 +231,75 @@ export class Sound {
     dg.connect(this.master);
     this.drone = { gain: dg };
 
+    this.buildGateHum(ctx);
+
     for (let i = 0; i < NPC_VOICES; i++) {
       const panner = this.panner();
       panner.connect(this.master);
       this.npcEngines.push({ synth: this.npcSynth('turbine', panner), panner, id: null });
     }
+  }
+
+  /**
+   * The note a gate sings when you are near it. A clean fifth while it is healthy. As it sickens the
+   * upper note sours into a slow beat and a breathy whisper rises underneath, swelling and falling.
+   */
+  private buildGateHum(ctx: BaseAudioContext): void {
+    const gain = new GainNode(ctx, { gain: 0 });
+    const low = new OscillatorNode(ctx, { type: 'sine', frequency: 82.4 });
+    const sour = new OscillatorNode(ctx, { type: 'sine', frequency: 123.6 });
+    const shine = new OscillatorNode(ctx, { type: 'triangle', frequency: 329.6 });
+    const shineGain = new GainNode(ctx, { gain: 0.18 });
+    low.connect(gain);
+    sour.connect(gain);
+    shine.connect(shineGain).connect(gain);
+    // The whisper: bandpassed noise, its level breathing on a very slow LFO.
+    const src = new AudioBufferSourceNode(ctx, { buffer: this.noise, loop: true });
+    const band = new BiquadFilterNode(ctx, { type: 'bandpass', frequency: 1300, Q: 4 });
+    const whisper = new GainNode(ctx, { gain: 0 });
+    const breath = new GainNode(ctx, { gain: 0 });
+    const lfo = new OscillatorNode(ctx, { type: 'sine', frequency: 0.23 });
+    lfo.connect(breath).connect(whisper.gain);
+    src.connect(band).connect(whisper).connect(gain);
+    gain.connect(this.master);
+    gain.connect(new GainNode(ctx, { gain: 0.6 })).connect(this.verb);
+    for (const o of [low, sour, shine, lfo]) o.start();
+    src.start();
+    this.gateHum = { gain, sour, whisper, breath };
+  }
+
+  /** Call every frame. `near` 0..1 is how close the nearest gate is, `seep` how wrong it is. */
+  gate(near: number, seep: number): void {
+    if (!this.ctx || !this.gateHum) return;
+    const t = this.ctx.currentTime, h = this.gateHum;
+    h.gain.gain.setTargetAtTime(near * near * 0.14, t, 0.4);
+    h.sour.frequency.setTargetAtTime(123.6 * (1 - seep * 0.045), t, 2);
+    const w = Math.max(0, seep - 0.15) * 0.9;
+    h.whisper.gain.setTargetAtTime(w * 0.5, t, 1);
+    h.breath.gain.setTargetAtTime(w * 0.5, t, 1);
+  }
+
+  /**
+   * Somebody talking on an open channel, too broken up to make out. Formant-ish noise bursts in a
+   * narrow radio band, with dropouts. `vol` scales it.
+   */
+  ghostVoice(vol = 1): void {
+    if (!this.ctx) return;
+    const b = this.bus(undefined, 0, 0.45, vol);
+    const radio = new BiquadFilterNode(this.ctx, { type: 'bandpass', frequency: 1100, Q: 1.4 });
+    radio.connect(b.node);
+    let at = b.t + 0.15;
+    const syllables = 7 + Math.floor(Math.random() * 6);
+    // bus() disconnects after four seconds, so keep the whole message inside that.
+    for (let i = 0; i < syllables && at - b.t < 3.2; i++) {
+      const len = 0.07 + Math.random() * 0.16;
+      const f = 450 + Math.random() * 1400;
+      this.burst(radio, at, 'bandpass', f, f * (0.7 + Math.random() * 0.6), len, 1.4, 6, 0.02);
+      this.voice(radio, at, 'sawtooth', 95 + Math.random() * 30, 80 + Math.random() * 20, len, 0.05, 0.02);
+      // Words, then a gap where the signal drops.
+      at += len + (Math.random() < 0.25 ? 0.35 + Math.random() * 0.3 : 0.03 + Math.random() * 0.06);
+    }
+    this.burst(b.node, b.t, 'highpass', 3000, 2000, at - b.t + 0.2, 0.05, 0.5, 0.05);
   }
 
   private impulse(seconds: number): AudioBuffer {
