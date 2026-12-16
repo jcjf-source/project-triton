@@ -1,3 +1,12 @@
+import { LOOKS } from './look';
+import { aurelian } from './starmap/aurelian';
+import { brackwater } from './starmap/brackwater';
+import { corvane } from './starmap/corvane';
+import { glasswing } from './starmap/glasswing';
+import { hearth } from './starmap/hearth';
+import { hush } from './starmap/hush';
+import { isolde } from './starmap/isolde';
+import { sol } from './starmap/sol';
 import type { StationDef, SystemDef } from './types';
 
 /*
@@ -8,6 +17,8 @@ export const SYSTEMS: Record<string, SystemDef> = {
   halden: {
     id: 'halden',
     name: 'Halden',
+    faction: 'halden-compact',
+    blurb: 'A warm, busy freight hub. Rations out, alloy in, and gates to three neighbours.',
     sun: { pos: [-60000, 14000, -90000], radius: 7000, color: '#ffd9a0' },
     nebula: ['#123a52', '#7a3f1d'],
     ambient: '#42566b',
@@ -32,8 +43,14 @@ export const SYSTEMS: Record<string, SystemDef> = {
     lanes: [
       { id: 'halden-main', name: 'Halden Main Lane', from: [1400, 200, -1800], to: [1400, 600, -26500], rings: 12 },
       { id: 'yard-spur', name: 'Yard Spur', from: [-1600, 100, -1400], to: [-11600, 500, -11700], rings: 8 },
+      { id: 'harvest-run', name: 'Harvest Run', from: [1900, 0, 900], to: [24000, 800, 7000], rings: 11 },
+      { id: 'corvane-haul', name: 'Corvane Haul', from: [-1700, -100, 1500], to: [-20000, -1200, 14000], rings: 11 },
     ],
-    gates: [{ id: 'halden-verge', name: 'Verge Gate', pos: [1400, 600, -28800], to: 'verge', toGate: 'verge-halden' }],
+    gates: [
+      { id: 'halden-verge', name: 'Verge Gate', pos: [1400, 600, -28800], to: 'verge', toGate: 'verge-halden' },
+      { id: 'halden-hearth', name: 'Hearth Gate', pos: [26200, 880, 7600], to: 'hearth', toGate: 'hearth-halden' },
+      { id: 'halden-corvane', name: 'Corvane Gate', pos: [-21900, -1300, 15300], to: 'corvane', toGate: 'corvane-halden' },
+    ],
     planets: [
       { name: 'Halden Prime', pos: [12500, -5500, -17000], radius: 5200, low: '#1d4257', high: '#b79a6c', air: '#7fc4e8', seed: 11 },
       { name: 'Tam', pos: [-30000, 2500, -24000], radius: 1500, low: '#4b4642', high: '#8c8378', air: '#6d7c88', seed: 5 },
@@ -47,9 +64,12 @@ export const SYSTEMS: Record<string, SystemDef> = {
   verge: {
     id: 'verge',
     name: 'Verge',
+    faction: 'verge-free',
+    blurb: 'The edge of the old map. A relay, a hospital that stopped moving, and gates nobody charts.',
     sun: { pos: [80000, -9000, -70000], radius: 4200, color: '#b9ccff' },
     nebula: ['#2a1d4d', '#0f4a4a'],
     ambient: '#4a4866',
+    look: LOOKS.storm,
     stations: [
       {
         id: 'farrow-relay',
@@ -71,8 +91,14 @@ export const SYSTEMS: Record<string, SystemDef> = {
     lanes: [
       { id: 'verge-main', name: 'Verge Main Lane', from: [-1500, 0, -1700], to: [-6500, 900, -21500], rings: 10 },
       { id: 'ward-spur', name: 'Ward Spur', from: [1900, -100, -1200], to: [14000, -800, -8600], rings: 7 },
+      { id: 'brackwater-road', name: 'Brackwater Road', from: [-1900, 100, 1300], to: [-22000, 1500, 9000], rings: 11 },
+      { id: 'glasswing-lane', name: 'Glasswing Lane', from: [1700, -200, 1600], to: [16000, -1500, 20000], rings: 11 },
     ],
-    gates: [{ id: 'verge-halden', name: 'Halden Gate', pos: [-7050, 1000, -23700], to: 'halden', toGate: 'halden-verge' }],
+    gates: [
+      { id: 'verge-halden', name: 'Halden Gate', pos: [-7050, 1000, -23700], to: 'halden', toGate: 'halden-verge' },
+      { id: 'verge-brackwater', name: 'Brackwater Gate', pos: [-24150, 1650, 9820], to: 'brackwater', toGate: 'brackwater-verge' },
+      { id: 'verge-glasswing', name: 'Glasswing Gate', pos: [17400, -1650, 21800], to: 'glasswing', toGate: 'glasswing-verge' },
+    ],
     planets: [
       { name: 'Verge', pos: [6000, -11000, -24000], radius: 7000, low: '#241d38', high: '#6f7fa6', air: '#8e86e0', seed: 23 },
     ],
@@ -82,6 +108,14 @@ export const SYSTEMS: Record<string, SystemDef> = {
       { pos: [3800, 900, -12500], count: 3 },
     ],
   },
+  hearth,
+  corvane,
+  brackwater,
+  isolde,
+  aurelian,
+  sol,
+  glasswing,
+  hush,
 };
 
 export const START_STATION = 'low-harbor';

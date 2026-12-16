@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { FlightBody, IDLE, lead, type FlightStats } from './flight';
+import type { EngineVoice } from '../sim/hulls';
 import { buildShip, dispose, glow, setEngines, type HullKind } from './ships';
 
 export const SHOT_SPEED = 900;
@@ -7,6 +8,10 @@ const SHOT_LIFE = 1.3;
 const MAX_SHOTS = 240;
 
 export type Team = 'player' | 'pirate' | 'civil' | 'unknown';
+
+const VOICE_OF: Record<HullKind, EngineVoice> = {
+  scout: 'turbine', fighter: 'howler', freighter: 'diesel', explorer: 'ion', raider: 'howler', hauler: 'diesel',
+};
 
 /** Anything that flies, shoots or gets shot at, including the player. */
 export class Ship {
@@ -22,19 +27,23 @@ export class Ship {
   shieldWait = 0;
   damage = 10;
   radius = 9;
+  /** Damage that gets past the shield is divided by this. */
+  armor = 1;
+  voice: EngineVoice;
 
   constructor(name: string, team: Team, stats: FlightStats, kind: HullKind, paint: string) {
     this.name = name;
     this.team = team;
     this.body = new FlightBody(stats);
     this.mesh = buildShip(kind, paint);
+    this.voice = VOICE_OF[kind];
   }
 
   hit(damage: number): void {
     this.shieldWait = 4;
     const soaked = Math.min(this.shield, damage);
     this.shield -= soaked;
-    this.hull -= damage - soaked;
+    this.hull -= (damage - soaked) / this.armor;
   }
 
   regen(dt: number): void {
@@ -239,8 +248,10 @@ export class Hauler extends Npc {
   }
 }
 
-/** Keeps station behind the player. */
+/** Keeps station behind the player. Gone if you turn and close on it, or after a while. */
 export class Follower extends Npc {
+  static readonly TRAIL = 1400;
+  static readonly SHY = 800;
   private life = 45;
 
   constructor(name: string, at: THREE.Vector3) {
@@ -250,11 +261,11 @@ export class Follower extends Npc {
   }
 
   think(dt: number, { player }: AiWorld): void {
-    const want = player.body.forward().multiplyScalar(-1400).add(player.body.pos);
+    const want = player.body.forward().multiplyScalar(-Follower.TRAIL).add(player.body.pos);
     this.body.vel.copy(want.sub(this.body.pos)).multiplyScalar(0.5);
     this.body.pos.addScaledVector(this.body.vel, dt);
     this.life -= dt;
-    if (this.life < 0 || this.body.pos.distanceTo(player.body.pos) < 800) this.remove();
+    if (this.life < 0 || this.body.pos.distanceTo(player.body.pos) < Follower.SHY) this.remove();
   }
 }
 

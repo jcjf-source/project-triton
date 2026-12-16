@@ -2,8 +2,14 @@ import type { LookOverrides } from './look';
 import type { PlanetKind, RingDef } from './planets';
 
 export type Vec3 = [number, number, number];
-export type GoodId = 'rations' | 'alloy' | 'coolant' | 'medicine';
+export type GoodId =
+  | 'rations' | 'water' | 'ore' | 'alloy' | 'coolant'
+  | 'fuel' | 'machinery' | 'electronics' | 'medicine' | 'luxuries';
+/** What a station makes and needs. Drives prices for any good the station does not set itself. See economy.ts. */
+export type Economy = 'agri' | 'industrial' | 'refinery' | 'mining' | 'research' | 'medical' | 'frontier' | 'military' | 'tourism';
 export type Tier = 1 | 2 | 3;
+
+export interface Rumor { who: string; text: string }
 
 export interface StationDef {
   id: string;
@@ -11,8 +17,14 @@ export interface StationDef {
   bar: string;
   blurb: string;
   pos: Vec3;
-  /** Multiplier on each good's base price. Below 1 = produced here. */
-  prices: Record<GoodId, number>;
+  /** Multiplier on a good's base price. Below 1 = produced here. Goods left out are priced from `economy`. */
+  prices: Partial<Record<GoodId, number>>;
+  /** Optional. Without it, economy.ts picks one from the station id. */
+  economy?: Economy;
+  /** Who runs the station, when it differs from the system's faction. */
+  faction?: string;
+  /** Overheard at the bar. Older stations keep theirs in rumors.ts. */
+  rumors?: Rumor[];
 }
 export interface LaneDef { id: string; name: string; from: Vec3; to: Vec3; rings: number }
 export interface GateDef { id: string; name: string; pos: Vec3; to: string; toGate: string }
@@ -42,6 +54,10 @@ export interface PirateZone { pos: Vec3; count: number }
 export interface SystemDef {
   id: string;
   name: string;
+  /** Key into FACTIONS: who holds this system. */
+  faction: string;
+  /** One or two lines for maps and arrival text. */
+  blurb: string;
   sun: { pos: Vec3; radius: number; color: string };
   /** A second star, for binary systems. */
   companion?: { pos: Vec3; radius: number; color: string };
@@ -67,6 +83,8 @@ export interface JumpRecord {
   at: number;
   callsign: string;
   paint: string;
+  /** Missing from jumps made before the shipyard opened. */
+  ship?: string;
   loadout: Loadout;
   hull: number;
   cargo: Partial<Record<GoodId, number>>;

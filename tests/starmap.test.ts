@@ -1,0 +1,96 @@
+import { describe, expect, it } from 'vitest';
+import { FACTIONS } from '../src/sim/factions';
+import { rumorsAt } from '../src/sim/rumors';
+import { SYSTEMS } from '../src/sim/systems';
+import type { Vec3 } from '../src/sim/types';
+
+const systems = Object.values(SYSTEMS);
+const dist = (a: Vec3, b: Vec3) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
+
+describe('star map', () => {
+  it('has at least ten populated systems, filed under their own ids', () => {
+    expect(systems.length).toBeGreaterThanOrEqual(10);
+    for (const [key, sys] of Object.entries(SYSTEMS)) {
+      expect(sys.id).toBe(key);
+      expect(sys.stations.length).toBeGreaterThan(0);
+    }
+  });
+
+  it('puts Neptune and Triton in Sol', () => {
+    const names = SYSTEMS.sol.planets.map((p) => p.name);
+    expect(names).toContain('Neptune');
+    expect(names).toContain('Triton');
+    expect(SYSTEMS.sol.stations.map((s) => s.id)).toContain('triton-station');
+  });
+
+  it('uses each id once across the whole map', () => {
+    for (const ids of [systems.flatMap((s) => s.stations.map((o) => o.id)), systems.flatMap((s) => s.gates.map((o) => o.id)), systems.flatMap((s) => s.lanes.map((o) => o.id))]) {
+      expect(new Set(ids).size).toBe(ids.length);
+    }
+  });
+
+  it('can reach every system from the start', () => {
+    const seen = new Set(['halden']);
+    const queue = ['halden'];
+    while (queue.length) for (const g of SYSTEMS[queue.shift()!].gates) if (!seen.has(g.to)) seen.add(g.to), queue.push(g.to);
+    expect([...seen].sort()).toEqual(Object.keys(SYSTEMS).sort());
+  });
+
+  it('gives every system and station a known faction', () => {
+    for (const sys of systems) {
+      expect(FACTIONS[sys.faction], sys.id).toBeDefined();
+      expect(sys.blurb.length).toBeGreaterThan(10);
+      for (const st of sys.stations) if (st.faction) expect(FACTIONS[st.faction], st.id).toBeDefined();
+    }
+  });
+
+  it('gives every station something to talk about', () => {
+    for (const st of systems.flatMap((s) => s.stations)) expect(rumorsAt(st.id).length, st.id).toBeGreaterThan(1);
+  });
+
+  it('looks different from system to system', () => {
+    const skies = systems.map((s) => s.nebula.join());
+    expect(new Set(skies).size).toBe(skies.length);
+    const looks = systems.filter((s) => s.look).map((s) => s.look);
+    expect(new Set(looks).size).toBe(looks.length);
+  });
+});
+
+describe('system layout', () => {
+  it('ends a lane near every gate and every station', () => {
+    for (const sys of systems) {
+      const ends = sys.lanes.flatMap((l) => [l.from, l.to]);
+      for (const p of [...sys.gates, ...sys.stations]) {
+        expect(Math.min(...ends.map((e) => dist(e, p.pos))), `${sys.id}/${p.id}`).toBeLessThan(3000);
+      }
+    }
+  });
+
+  it('keeps gates well apart', () => {
+    for (const sys of systems) {
+      for (const a of sys.gates) for (const b of sys.gates) if (a !== b) expect(dist(a.pos, b.pos)).toBeGreaterThan(8000);
+    }
+  });
+
+  it('keeps lanes, stations and gates out of rings and suns', () => {
+    for (const sys of systems) {
+      const points = [...sys.stations.map((s) => s.pos), ...sys.gates.map((g) => g.pos)];
+      for (const l of sys.lanes) {
+        for (let t = 0; t <= 1; t += 0.02) points.push(l.from.map((v, i) => v + (l.to[i] - v) * t) as Vec3);
+      }
+      const stars = [sys.sun, ...(sys.companion ? [sys.companion] : [])];
+      for (const q of points) {
+        for (const s of stars) expect(dist(q, s.pos)).toBeGreaterThan(s.radius * 4);
+        for (const pl of sys.planets) {
+          if (pl.rings) expect(dist(q, pl.pos), `${sys.id}/${pl.name}`).toBeGreaterThan(pl.radius * pl.rings.outer + 800);
+        }
+      }
+    }
+  });
+
+  it('keeps pirates off the docking ring', () => {
+    for (const sys of systems) {
+      for (const z of sys.pirates) for (const st of sys.stations) expect(dist(z.pos, st.pos), sys.id).toBeGreaterThan(3500);
+    }
+  });
+});

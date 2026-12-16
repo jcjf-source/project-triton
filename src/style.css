@@ -22,6 +22,8 @@ canvas { display: block; }
 .comms .old { opacity: 0; }
 .comms .warn { color: #ff8a70; }
 .comms .good { color: var(--amber); }
+.objective { position: absolute; left: 24px; top: 68px; max-width: min(420px, 40vw); font-size: 14px; color: var(--amber); text-shadow: 0 1px 4px #000; }
+.objective:not(:empty)::before { content: '\25C6  '; }
 .prompt { position: absolute; left: 0; right: 0; top: 27%; text-align: center; font-size: 20px; color: var(--amber); text-shadow: 0 1px 6px #000; }
 
 section { position: absolute; pointer-events: auto; background: var(--panel); border: 1px solid var(--line); padding: 28px 32px; }
@@ -54,7 +56,7 @@ button.main:hover { background: #ffd49c; }
 .pause dd { margin: 0; }
 .pause .note { margin-top: 16px; }
 
-.station { right: 5vw; top: 8vh; bottom: 8vh; width: min(620px, 90vw); display: flex; flex-direction: column; gap: 18px; }
+.station { right: 4vw; top: 6vh; bottom: 6vh; width: min(780px, 92vw); display: flex; flex-direction: column; gap: 18px; }
 .station header { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; gap: 4px 16px; }
 .station nav { display: flex; border-bottom: 1px solid var(--line); }
 .station nav button { background: none; border: 0; border-bottom: 2px solid transparent; color: var(--dim); }
@@ -72,3 +74,36 @@ td button { padding: 4px 9px; white-space: nowrap; }
 .item { display: flex; justify-content: space-between; align-items: center; gap: 16px; padding: 14px 0; border-bottom: 1px solid var(--line); }
 .item strong { display: block; font-weight: 600; }
 .item div span { color: var(--dim); }
+
+/* Market, jobs and cartographer */
+h3 { font-size: 19px; font-weight: 600; margin: 22px 0 6px; }
+.station nav { flex-wrap: wrap; }
+.market td, .market th { padding-right: 6px; }
+.market .best { color: var(--dim); font-size: 15px; }
+.market .gain { color: #8fe0a8; }
+.market tr.shortage td:first-child { color: #8fe0a8; }
+.market tr.glut td:first-child { color: #ff9a80; }
+.news { margin: 6px 0; font-size: 15px; }
+.news.up { color: #8fe0a8; }
+.news.down { color: #ff9a80; }
+.newsfeed { margin-top: 26px; padding-top: 14px; border-top: 1px solid var(--line); }
+.newsfeed p { color: var(--dim); font-size: 15px; margin-top: 4px; }
+.job { display: flex; justify-content: space-between; gap: 18px; padding: 14px 0; border-bottom: 1px solid var(--line); }
+.job strong { display: block; font-weight: 600; }
+.job .meta { display: block; color: var(--amber); font-size: 14px; margin: 2px 0 4px; }
+.job p { color: var(--dim); font-size: 15px; }
+.job .pay { display: flex; flex-direction: column; align-items: flex-end; gap: 8px; white-space: nowrap; }
+.job .pay > span { font-size: 18px; color: var(--amber); font-variant-numeric: tabular-nums; }
+.hull { padding: 14px 0 16px; border-bottom: 1px solid var(--line); display: grid; gap: 6px; }
+.hull.mine strong { color: var(--amber); }
+.hull-head { display: flex; justify-content: space-between; align-items: center; gap: 16px; }
+.hull-head span { color: var(--dim); }
+.stats { display: grid; grid-template-columns: repeat(4, 1fr); gap: 4px 12px; margin: 4px 0 0; font-variant-numeric: tabular-nums; }
+.stats dt { color: var(--dim); font-size: 13px; }
+.stats dd { margin: 0; }
+.story { border-left: 2px solid var(--amber); padding-left: 14px; margin-bottom: 26px; }
+.story h3 { margin: 0 0 12px; font-size: 15px; font-weight: 600; letter-spacing: 0.08em; text-transform: uppercase; color: var(--amber); }
+.story .choices { display: grid; gap: 8px; margin-top: 8px; }
+.journal h3 { margin: 22px 0 8px; font-size: 15px; font-weight: 600; letter-spacing: 0.08em; text-transform: uppercase; color: var(--dim); }
+.journal ol { margin: 0; padding-left: 22px; }
+.journal li { margin-bottom: 10px; }

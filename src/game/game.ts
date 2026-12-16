@@ -1,13 +1,21 @@
 import * as THREE from 'three';
-import { GUN_DAMAGE, HULL_MAX, newPilot, recordJump, SHIELD_MAX, type Pilot } from '../sim/pilot';
-import { rumorsAt } from '../sim/rumors';
+import { FACTIONS } from '../sim/factions';
+import { hullOf, shotDamage, type HullDef } from '../sim/hulls';
+import { GUN_DAMAGE, HULL_MAX, newPilot, recordJump, SHIELD_MAX, shieldMax, type Pilot } from '../sim/pilot';
+import {
+  arrivalWhisper, currentMission, currentObjective, fill, journal, objectiveSpot, objectiveStation, objectiveText,
+  storyChoose, storyEvent, storyOf, type Note,
+} from '../sim/campaign';
+import { rumorsAt, type Rumor } from '../sim/rumors';
 import { loadPilot, savePilot } from '../sim/save';
-import { afterJump, pastSelf, seepOf, takeArmed, wrongClearance, wrongRumor, type Wrong } from '../sim/seepage';
+import { afterJump, hailLine, pastSelf, seepOf, skewLine, takeArmed, wrongClearance, wrongRumor, type Wrong } from '../sim/seepage';
 import { findStation, START_STATION, SYSTEMS } from '../sim/systems';
+import { notePrices } from '../sim/trade';
 import type { GateDef, StationDef } from '../sim/types';
-import { Sound } from './audio';
+import { Sound, type GunKind } from './audio';
+import { CareerControl } from './career';
 import { Follower, Hauler, Passerby, Pirate, Ship, Shots, SHOT_SPEED, Sparks, type Npc } from './combat';
-import { IDLE, lead, PLAYER_FLIGHT, type Controls } from './flight';
+import { CRUISE_CHARGE, IDLE, lead, type Controls } from './flight';
 import { Hud, type Marker } from './hud';
 import { Input } from './input';
 import { Post, Tunnel } from './post';
@@ -20,7 +28,7 @@ interface Nav { name: string; pos: THREE.Vector3 }
 interface Use { label: string; go: () => void }
 
 const LANE_SPEED = 2600;
-const FIRE_GAP = 0.16;
+const GUN_SOUND: Record<number, GunKind> = { 1: 'tack', 2: 'longnail', 3: 'sawtooth' };
 const GIMBAL = 0.55;
 const RESPAWN = 100;
 
@@ -50,6 +58,8 @@ export class Game {
   private sparks = new Sparks();
 
   private navs: Nav[] = [];
+  private baseNavs: Nav[] = [];
+  private career: CareerControl;
   private nav = 0;
   private target: Npc | null = null;
   private use: Use | null = null;
@@ -57,7 +67,10 @@ export class Game {
   private mouseFlight = true;
   private energy = 1;
   private cool = 0;
-  private gunSide = 1;
+  private gun = 0;
+  private hullDef!: HullDef;
+  private wasBoosting = false;
+  private wasCruising = false;
   private orbit = new THREE.Vector3();
   private flash = 0;
   private hurt = 0;
@@ -65,6 +78,10 @@ export class Game {
   private laneRide: { lane: Lane; s: number; sign: number; speed: number; ambush: number } | null = null;
   private transit: { gate: GateDef; t: number; length: number; wrong: Wrong | null; knocks: number } | null = null;
   private counterSlip = 0;
+  /** Story: the objective's nav entry, which fight has been spawned, and what to say after a jump. */
+  private storyNav: Nav | null = null;
+  private storyKey = '';
+  private storyAfterJump: Note[] = [];
 
   constructor(canvas: HTMLCanvasElement, uiRoot: HTMLElement) {
     this.canvas = canvas;
@@ -77,6 +94,7 @@ export class Game {
     this.input.onKey = (k) => this.key(k);
     this.hud = new Hud(uiRoot);
     this.ui = new Ui(uiRoot);
+    this.career = new CareerControl({ hud: this.hud, sound: this.sound, pilot: () => this.pilot, addNpc: (n) => this.addNpc(n) });
     addEventListener('resize', () => this.resize());
     addEventListener('blur', () => { if (this.mode === 'flying' || this.mode === 'lane') this.pause(); });
     this.resize();
@@ -165,6 +183,7 @@ export class Game {
     }
     const b = this.player.body;
     if (k === 'KeyF') this.use?.go();
+    if (this.career.key(k, b.pos)) return;
     if (k === 'KeyC') {
       b.toggleCruise();
       this.autopilot = false;
@@ -195,11 +214,9 @@ export class Game {
     const def = SYSTEMS[id];
     this.world = new World(this.renderer, def);
 
-    if (this.player) dispose(this.player.mesh);
-    const p = this.pilot;
-    const s = (this.player = new Ship(p.callsign, 'player', PLAYER_FLIGHT, 'scout', p.paint));
-    s.hull = p.hull;
-    this.fitShip();
+    this.makePlayer();
+    const s = this.player;
+    s.hull = this.pilot.hull;
     s.shield = s.shieldMax;
     // World.dispose empties the old scene, so shared effects must be re-created with the new one.
     this.shots = new Shots();
@@ -212,7 +229,7 @@ export class Game {
       const side = new THREE.Vector3(0, -220, 0);
       this.addNpc(new Hauler(l.from.clone().add(side), l.to.clone().add(side), Math.random() * 0.3));
     }
-    this.navs = [
+    this.baseNavs = [
       ...def.stations.map((o) => ({ name: o.name, pos: v3(o.pos) })),
       ...def.gates.map((o) => ({ name: o.name, pos: v3(o.pos) })),
       ...this.world.lanes.flatMap((l) => [
@@ -220,12 +237,48 @@ export class Game {
         { name: `${l.def.name}, far end`, pos: l.to },
       ]),
     ];
+    this.career.enterSystem(this.world);
+    this.navs = [...this.baseNavs, ...this.career.navs()];
     this.nav = 0;
+    this.storyNav = null;
+    this.storyKey = '';
+    this.syncStory();
+  }
+
+  /** Mission targets and scanner signals come and go; keep the selected destination if it is still there. */
+  private refreshNavs(): void {
+    const was = this.navs[this.nav];
+    this.navs = [...this.baseNavs, ...this.career.navs(), ...(this.storyNav ? [this.storyNav] : [])];
+    const i = was ? this.navs.findIndex((n) => n.pos === was.pos || n.name === was.name) : -1;
+    if (i >= 0) this.nav = i;
+    else {
+      this.nav = Math.min(this.nav, this.navs.length - 1);
+      this.autopilot = false;
+    }
+  }
+
+  /** Builds the player's ship from the hull they own. Call again after the shipyard swaps it. */
+  private makePlayer(): void {
+    const p = this.pilot, h = (this.hullDef = hullOf(p.ship));
+    const old = this.player;
+    if (old) dispose(old.mesh);
+    const s = (this.player = new Ship(p.callsign, 'player', { ...h.flight }, h.model, p.paint));
+    s.radius = h.radius;
+    s.armor = h.armor;
+    if (old) {
+      s.body.pos.copy(old.body.pos);
+      s.body.quat.copy(old.body.quat);
+      s.mesh.visible = old.mesh.visible;
+      this.world.scene.add(s.mesh);
+    }
+    this.gun = 0;
+    this.fitShip();
+    this.sound.setEngine(h.engine);
   }
 
   private fitShip(): void {
-    this.player.damage = GUN_DAMAGE[this.pilot.loadout.gun];
-    this.player.shieldMax = SHIELD_MAX[this.pilot.loadout.shield];
+    this.player.damage = shotDamage(this.hullDef, GUN_DAMAGE[this.pilot.loadout.gun]);
+    this.player.shieldMax = shieldMax(this.pilot);
   }
 
   private addNpc(n: Npc): void {
@@ -250,18 +303,40 @@ export class Game {
     if (!quiet && takeArmed(p, 'bar')) rumors.unshift(wrongRumor(p));
     p.lastStation = st.id;
     p.hull = this.player.hull;
+    if (!quiet) this.career.docked(st);
+    notePrices(p, st);
+    const story = storyEvent(p, { type: 'dock', station: st.id });
     this.save();
     this.setMode('docked');
     this.autopilot = false;
     this.orbit.copy(v3(st.pos));
     this.player.mesh.visible = false;
     this.hud.clear();
-    this.ui.station(st, p, rumors, { changed: () => this.save(), click: () => this.sound.click(), launch: () => this.launch(st) });
+    this.openStation(st, rumors, this.tellDocked(story));
+  }
+
+  private openStation(st: StationDef, rumors: Rumor[], scenes: { title: string; lines: { who: string; text: string }[] }[]): void {
+    const p = this.pilot, o = currentObjective(p), m = currentMission(p);
+    const choices = o?.kind === 'choose' && objectiveStation(p) === st.id ? o.options.map((c) => ({ id: c.id, label: c.label })) : [];
+    this.ui.station(st, p, rumors, { changed: () => this.save(), click: () => this.sound.click(), launch: () => this.launch(st) }, {
+      scenes,
+      choices,
+      choose: (id) => {
+        const notes = storyChoose(p, st.id, id);
+        this.save();
+        this.sound.comm();
+        this.openStation(st, rumors, [...scenes, ...this.tellDocked(notes)]);
+      },
+      mission: m ? `Act ${m.act}: ${m.title}` : '',
+      objective: objectiveText(p),
+      journal: journal(p),
+    });
   }
 
   private launch(st: StationDef): void {
     this.save();
     this.ui.close();
+    if (this.hullDef.id !== hullOf(this.pilot.ship).id) this.makePlayer();
     const s = this.player, b = s.body;
     s.hull = this.pilot.hull;
     this.fitShip();
@@ -280,16 +355,21 @@ export class Game {
     s.mesh.visible = true;
     this.camQuat.copy(b.quat);
     this.nav = this.navs.findIndex((n) => n.pos === mouth);
+    this.syncStory();
+    if (this.storyNav) this.nav = this.navs.indexOf(this.storyNav);
     this.setMode('flying');
     this.sound.release();
     this.hud.say(`${st.name}: Clear skies, ${this.pilot.callsign}.`);
+    this.career.launched(st);
   }
 
   private enterGate(gate: GateDef): void {
     const p = this.pilot;
     p.hull = this.player.hull;
+    this.career.leaving();
     const rec = recordJump(p, this.world.def.id, gate.to);
     const wrong = afterJump(p, rec);
+    this.storyAfterJump = storyEvent(p, { type: 'jump', to: gate.to, wrong });
     this.save();
     this.setMode('transit');
     this.autopilot = false;
@@ -317,12 +397,22 @@ export class Game {
     this.flash = 1;
     this.sound.release();
     this.setMode('flying');
-    this.hud.say(`${this.world.def.name} system. Jump ${this.pilot.jumps.length} logged.`);
+    this.hud.say(`${this.world.def.name} system, ${FACTIONS[this.world.def.faction]?.name ?? 'unclaimed'} space. Jump ${this.pilot.jumps.length} logged.`);
     const mouth = this.world.lanes.flatMap((l) => [l.from, l.to]).sort((m, n) => m.distanceTo(at) - n.distanceTo(at))[0];
     this.nav = this.navs.findIndex((n) => n.pos === mouth);
+    const whisper = arrivalWhisper(this.pilot);
+    if (whisper) this.hud.say(whisper, 'warn');
+    this.tell(this.storyAfterJump);
+    this.storyAfterJump = [];
 
     const right = new THREE.Vector3(1, 0, 0).applyQuaternion(b.quat);
-    if (wrong === 'phantom') this.addNpc(new Follower(this.pilot.callsign, at.clone()));
+    // Spawn it where it wants to be, behind you. At the gate it would start inside its own vanishing range.
+    if (wrong === 'phantom') this.addNpc(new Follower(this.pilot.callsign, b.pos.clone().addScaledVector(inward, -Follower.TRAIL)));
+    if (wrong === 'hail') {
+      this.hud.say(hailLine(this.pilot), 'warn');
+      this.sound.comm();
+    }
+    if (wrong === 'skew') this.hud.say(skewLine(this.pilot, this.world.def.id));
     if (wrong === 'counter') this.counterSlip = 9;
     if (wrong === 'twin') {
       const from = at.clone().addScaledVector(inward, 1900).addScaledVector(right, 55);
@@ -330,10 +420,71 @@ export class Game {
     }
     if (wrong === 'return') {
       const was = pastSelf(this.pilot);
-      const n = new Pirate(at, at.clone().addScaledVector(inward, 2300), { name: was.callsign, kind: 'scout', paint: was.paint });
-      n.shield = n.shieldMax = SHIELD_MAX[was.loadout.shield];
+      const n = new Pirate(at, at.clone().addScaledVector(inward, 2300), { name: was.callsign, kind: hullOf(was.ship).model, paint: was.paint });
+      n.shield = n.shieldMax = Math.round(SHIELD_MAX[was.loadout.shield] * hullOf(was.ship).shield);
       n.damage = GUN_DAMAGE[was.loadout.gun] * 0.6;
       n.bounty = 0;
+      this.addNpc(n);
+    }
+  }
+
+  // ---------------------------------------------------------------- story
+
+  /** Shows story notes in flight. Conversations scroll through the comms log. */
+  private tell(notes: Note[]): void {
+    for (const n of notes) {
+      if (n.kind === 'comm') this.hud.say(n.text);
+      if (n.kind === 'reward') this.hud.say(`${n.title} complete. ${n.credits} cr.`, 'good');
+      if (n.kind === 'secret') this.hud.say(`Journal: ${n.text}`, 'good');
+      if (n.kind === 'lines') for (const l of n.lines) this.hud.say(`${l.who}: ${l.text}`);
+    }
+    if (notes.length) {
+      this.sound.comm();
+      this.save();
+    }
+    this.syncStory();
+  }
+
+  /** Docked, conversations go on the station screen and the rest goes to comms. */
+  private tellDocked(notes: Note[]): { title: string; lines: { who: string; text: string }[] }[] {
+    const scenes = [];
+    for (const n of notes) {
+      if (n.kind === 'lines') scenes.push({ title: n.title, lines: n.lines });
+      else this.tell([n]);
+    }
+    return scenes;
+  }
+
+  /** Puts the objective on the nav list, and spawns whatever it wants you to fight. */
+  private syncStory(): void {
+    const p = this.pilot, def = this.world.def;
+    const wasSelected = this.storyNav !== null && this.navs[this.nav] === this.storyNav;
+    if (this.storyNav) this.navs = this.navs.filter((n) => n !== this.storyNav);
+    this.storyNav = null;
+    const spot = objectiveSpot(p);
+    const st = def.stations.find((s) => s.id === objectiveStation(p));
+    if (spot && spot.system === def.id) this.storyNav = { name: `\u25C6 ${spot.label}`, pos: v3(spot.pos) };
+    else if (st) this.storyNav = { name: `\u25C6 ${st.name}`, pos: v3(st.pos) };
+    if (this.storyNav) this.navs.push(this.storyNav);
+    if (wasSelected || this.nav >= this.navs.length) this.nav = this.storyNav ? this.navs.length - 1 : 0;
+
+    const o = currentObjective(p), s = storyOf(p), key = `${s.mission}:${s.step}`;
+    if (o?.kind !== 'destroy' || !spot || spot.system !== def.id || this.storyKey === key) return;
+    this.storyKey = key;
+    const at = v3(spot.pos);
+    for (let i = s.kills; i < o.count; i++) {
+      const home = at.clone().add(new THREE.Vector3().randomDirection().multiplyScalar(250));
+      const was = o.mirror && p.jumps.length ? pastSelf(p) : null;
+      const n = new Pirate(home, home.clone().add(new THREE.Vector3().randomDirection().multiplyScalar(400)), {
+        name: fill(p, o.name),
+        kind: o.mirror ? 'scout' : 'raider',
+        paint: o.mirror ? (was?.paint ?? p.paint) : '#3f6fd0',
+      });
+      if (was) {
+        n.shield = n.shieldMax = SHIELD_MAX[was.loadout.shield];
+        n.damage = GUN_DAMAGE[was.loadout.gun] * 0.7;
+      }
+      n.bounty = o.mirror ? 0 : 250;
       this.addNpc(n);
     }
   }
@@ -447,10 +598,11 @@ export class Game {
 
   private damagePlayer(amount: number): void {
     const s = this.player;
+    const shielded = s.shield >= amount;
     s.hit(amount);
-    this.hurt = Math.min(1, this.hurt + 0.35 + amount * 0.02);
+    this.hurt = Math.min(1, this.hurt + (shielded ? 0.2 : 0.35) + amount * 0.02);
     s.body.dropCruise();
-    this.sound.hurt();
+    this.sound.hurt(shielded);
     if (s.hull > 0 || this.mode === 'dead') return;
     this.setMode('dead');
     this.deadT = 3.5;
@@ -466,6 +618,7 @@ export class Game {
     const fee = Math.round(p.credits * 0.1);
     p.credits -= fee;
     p.cargo = {};
+    this.career.died();
     p.hull = HULL_MAX;
     const home = findStation(p.lastStation) ?? findStation(START_STATION)!;
     this.enterSystem(home.system.id);
@@ -488,16 +641,21 @@ export class Game {
         aim = angle < 0.045 ? leadPoint.clone() : this.camera.position.clone().addScaledVector(ray, leadPoint.distanceTo(this.camera.position));
       }
     }
-    if (this.input.firing && this.cool <= 0 && this.energy > 0.03 && b.cruise === 'off') {
-      this.cool = FIRE_GAP;
-      this.energy -= 0.022;
-      this.gunSide *= -1;
-      const muzzle = new THREE.Vector3(this.gunSide * 2.7, -0.4, -3).applyQuaternion(b.quat).add(b.pos);
+    const h = this.hullDef;
+    if (this.input.firing && this.cool <= 0 && b.cruise === 'off' && this.energy <= 0.03) {
+      this.cool = 0.35;
+      this.sound.dry();
+    } else if (this.input.firing && this.cool <= 0 && this.energy > 0.03 && b.cruise === 'off') {
+      this.cool = h.fireGap;
+      // Energy per second of fire is about the same for every hull; more guns means smaller bites.
+      this.energy -= 0.022 * (h.fireGap / 0.16);
+      const mount = h.guns[this.gun++ % h.guns.length];
+      const muzzle = new THREE.Vector3(...mount).applyQuaternion(b.quat).add(b.pos);
       const dir = aim.sub(muzzle).normalize(), fwd = b.forward();
       const off = dir.angleTo(fwd);
       if (off > GIMBAL) dir.lerpVectors(fwd, dir, GIMBAL / off).normalize();
       this.shots.fire(s, muzzle, dir);
-      this.sound.shot();
+      this.sound.fire(GUN_SOUND[this.pilot.loadout.gun], { side: Math.sign(mount[0]) });
     }
     return leadPoint;
   }
@@ -533,7 +691,7 @@ export class Game {
         playerReachable: reachable,
         fire: (from, muzzle, dir) => {
           this.shots.fire(from, muzzle, dir);
-          this.sound.shot(THREE.MathUtils.clamp(1 - muzzle.distanceTo(at) / 1500, 0, 0.6));
+          this.sound.fire('pirate', { at: muzzle, vol: 1.3 });
         },
       });
       if (n.gone) continue;
@@ -541,10 +699,11 @@ export class Game {
       n.syncMesh();
     }
     this.shots.update(dt, reachable ? [this.player, ...this.npcs] : this.npcs, (ship, shot) => {
-      this.sparks.burst(shot.pos, ship.shield > 0 ? '#8fd8ff' : '#ffb36a', 4, 7, 40, 0.35);
+      const shielded = ship.shield > 0;
+      this.sparks.burst(shot.pos, shielded ? '#8fd8ff' : '#ffb36a', 4, 7, 40, 0.35);
       if (ship === this.player) return this.damagePlayer(shot.damage);
       ship.hit(shot.damage);
-      if (shot.from === this.player) this.sound.impact();
+      if (shot.from === this.player) this.sound.impact(shielded, shot.pos);
       if (ship.hull <= 0) this.killed(ship as Npc);
     });
     this.npcs = this.npcs.filter((n) => !n.gone);
@@ -563,12 +722,14 @@ export class Game {
 
   private killed(n: Npc): void {
     this.sparks.explode(n.body.pos);
-    this.sound.boom(THREE.MathUtils.clamp(1.2 - n.body.pos.distanceTo(this.player.body.pos) / 2000, 0.1, 1));
+    this.sound.boom(1, n.body.pos);
     if (n instanceof Pirate) {
       this.pilot.kills++;
       this.pilot.credits += n.bounty;
       if (n.bounty) this.hud.say(`${n.name} destroyed. Bounty: ${n.bounty} cr.`, 'good');
+      this.tell(storyEvent(this.pilot, { type: 'kill', name: n.name }));
     }
+    this.career.killed(n);
     n.remove();
   }
 
@@ -636,7 +797,7 @@ export class Game {
       const c = this.controls(dt);
       boost = c.boost;
       b.step(dt, c);
-      this.energy = THREE.MathUtils.clamp(this.energy + dt * (boost ? -0.24 : 0.17), 0, 1);
+      this.energy = THREE.MathUtils.clamp(this.energy + dt * (boost ? -this.hullDef.boostDrain : this.hullDef.recharge), 0, 1);
       this.collide();
     } else if ((this.deadT -= dt) <= 0) return this.respawn();
 
@@ -647,20 +808,35 @@ export class Game {
     this.updateCamera(dt);
     if (this.mode === 'flying') leadPoint = this.shoot(dt);
     this.updateNpcs(dt);
+    this.career.update(dt, s, this.npcs, this.mode === 'flying');
+    if (this.career.navsChanged()) this.refreshNavs();
 
     const speed = b.vel.length();
     const fast = THREE.MathUtils.clamp(speed / LANE_SPEED, 0, 1);
     const alive = this.mode !== 'dead';
-    this.sound.ambience(alive ? 0.25 + Math.min(0.75, speed / 280) : 0, Math.min(1, fast * 1.4), seepOf(this.pilot, this.world.def.id));
+    this.engineSound(boost, speed, alive);
+    this.sound.ambience(null, Math.min(1, fast * 1.4), seepOf(this.pilot, this.world.def.id));
     // updateNpcs may have just killed the player.
     if (!alive) return;
 
     this.use = this.mode === 'flying' ? this.findUse() : null;
-    this.hud.prompt(this.mode === 'lane' ? 'F  Leave the lane' : (this.use?.label ?? ''));
+    this.hud.objective(objectiveText(this.pilot));
+    const spot = this.mode === 'flying' ? objectiveSpot(this.pilot) : null;
+    if (spot?.radius && spot.system === this.world.def.id && b.pos.distanceTo(v3(spot.pos)) < spot.radius) {
+      this.tell(storyEvent(this.pilot, { type: 'reach', system: spot.system, pos: [b.pos.x, b.pos.y, b.pos.z] }));
+    }
+    const scanPrompt = this.mode === 'flying' ? this.career.prompt(b.pos) : '';
+    this.hud.prompt(this.mode === 'lane' ? 'F  Leave the lane' : [this.use?.label, scanPrompt].filter(Boolean).join('     '));
     this.counterSlip = Math.max(0, this.counterSlip - dt);
     const slip = this.counterSlip > 0 && this.counterSlip < 6 ? Math.floor((6 - this.counterSlip) * 3) : 0;
 
     const markers: Marker[] = this.navs.map((n, i) => ({ name: n.name, pos: n.pos, kind: 'nav' as const, selected: i === this.nav }));
+    // Mission and signal markers replace the plain nav marker at the same spot.
+    for (const m of this.career.markers()) {
+      const i = markers.findIndex((o) => o.pos.equals(m.pos));
+      if (i >= 0) markers[i] = { ...m, name: markers[i].name, selected: markers[i].selected };
+      else markers.push(m);
+    }
     for (const n of this.npcs) {
       if (!n.name || n.body.pos.distanceTo(b.pos) > 5000) continue;
       markers.push({ name: n.name, pos: n.body.pos, kind: n.team === 'pirate' ? 'hostile' : n.team === 'civil' ? 'civil' : 'unknown', selected: n === this.target });
@@ -682,14 +858,44 @@ export class Game {
       leadPoint,
       mouseFlight: this.mouseFlight && !this.autopilot,
       aiming: !!leadPoint,
+      objectives: this.career.objectives(),
     }, this.camera, b.pos, this.input.x, this.input.y);
+  }
+
+  /** Feeds the engine synth, places the ears, and gives nearby ships their engine voices. */
+  private engineSound(boost: boolean, speed: number, alive: boolean): void {
+    const b = this.player.body, cam = this.camera;
+    const lane = this.mode === 'lane';
+    if (boost && !this.wasBoosting) this.sound.ignite();
+    if (b.cruise === 'on' && !this.wasCruising) this.sound.engage();
+    this.wasBoosting = boost;
+    this.wasCruising = b.cruise === 'on';
+    const turn = Math.min(1, (Math.abs(b.ang.x) + Math.abs(b.ang.y)) / b.stats.turn * 0.6 + Math.abs(this.input.axis('KeyA', 'KeyD')) * 0.7);
+    this.sound.flight({
+      throttle: lane ? 1 : b.throttle,
+      speed: speed / b.stats.speed,
+      boost: boost || lane,
+      cruise: lane ? 'on' : b.cruise,
+      charge: b.cruise === 'charging' ? b.cruiseT / CRUISE_CHARGE : 0,
+      turn: this.mode === 'flying' ? turn : 0,
+      drift: b.drift,
+      alive,
+    });
+    const fwd = new THREE.Vector3(0, 0, -1).applyQuaternion(cam.quaternion), up = new THREE.Vector3(0, 1, 0).applyQuaternion(cam.quaternion);
+    this.sound.listen(cam.position, fwd, up);
+    const near = this.npcs
+      .filter((n) => n.mesh.visible && n.body.pos.distanceToSquared(b.pos) < 2500 * 2500)
+      .sort((m, n) => m.body.pos.distanceToSquared(b.pos) - n.body.pos.distanceToSquared(b.pos))
+      .map((n) => ({ id: n, voice: n.voice, pos: n.body.pos, vel: n.body.vel, throttle: n.body.throttle, boost: n.body.vel.length() > n.body.stats.speed * 1.2 }));
+    this.sound.traffic(near, cam.position, b.vel);
   }
 
   private updateCamera(dt: number): void {
     const b = this.player.body, cam = this.camera;
     const rush = THREE.MathUtils.clamp(b.vel.length() / 420, 0, 1), lane = this.mode === 'lane' ? 1 : 0;
     this.camQuat.slerp(b.quat, 1 - Math.exp(-5.5 * dt));
-    cam.position.set(0, 4.6, 19 + rush * 5).applyQuaternion(this.camQuat).add(b.pos);
+    const back = this.hullDef.camera;
+    cam.position.set(0, back * 0.24, back + rush * 5).applyQuaternion(this.camQuat).add(b.pos);
     cam.quaternion.copy(this.camQuat);
     if (this.hurt > 0.05) cam.position.add(new THREE.Vector3().randomDirection().multiplyScalar(this.hurt * 0.35));
     const fov = 62 + rush * 8 + lane * 16;

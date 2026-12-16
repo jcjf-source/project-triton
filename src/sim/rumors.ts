@@ -1,4 +1,7 @@
-export interface Rumor { who: string; text: string }
+import { findStation } from './systems';
+import type { Rumor } from './types';
+
+export type { Rumor };
 
 const RUMORS: Record<string, Rumor[]> = {
   'low-harbor': [
@@ -25,5 +28,5 @@ const RUMORS: Record<string, Rumor[]> = {
 };
 
 export function rumorsAt(station: string): Rumor[] {
-  return RUMORS[station] ?? [];
+  return [...(RUMORS[station] ?? []), ...(findStation(station)?.station.rumors ?? [])];
 }

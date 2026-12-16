@@ -1,0 +1,84 @@
+import type { Pilot } from './pilot';
+import type { GoodId, Vec3 } from './types';
+
+export type MissionKind = 'courier' | 'supply' | 'bounty' | 'escort' | 'survey';
+
+/** A job from a station's board. Fields beyond the first block depend on the kind. */
+export interface Mission {
+  id: string;
+  kind: MissionKind;
+  title: string;
+  brief: string;
+  /** Station that posted it. */
+  from: string;
+  /** System where the work happens. */
+  system: string;
+  reward: number;
+  /** 1 to 3. Higher pays more and needs more standing. */
+  risk: number;
+  /** Seconds allowed once accepted. Unset means no time limit. */
+  duration?: number;
+  /** Play-seconds deadline, set on accepting. */
+  deadline?: number;
+
+  /** courier, supply and escort: where to go. */
+  to?: string;
+  /** courier: sealed cargo carried for the client, taking up hold space. supply: goods you must bring. */
+  good?: GoodId;
+  units?: number;
+  cargoName?: string;
+  /** bounty and survey: where. */
+  pos?: Vec3;
+  placeName?: string;
+  /** bounty: how many and who. */
+  targets?: number;
+  killed?: number;
+  leader?: string;
+}
+
+/** A finding you have scanned but not yet sold. */
+export interface DataItem { id: string; name: string; system: string; value: number }
+
+/** Everything about missions, markets and exploration that lives in the save. */
+export interface CareerState {
+  v: 1;
+  /** Your own effect on each station's prices. See trade.ts. */
+  market: Record<string, { t: number; p: Partial<Record<GoodId, number>> }>;
+  /** Prices last seen at each station you have docked at. */
+  seen: Record<string, { t: number; buy: Partial<Record<GoodId, number>>; sell: Partial<Record<GoodId, number>> }>;
+  missions: Mission[];
+  /** Board ids already taken, finished or failed, so they do not come back. */
+  taken: string[];
+  done: number;
+  failed: number;
+  /** Signals picked up by a scanner pulse, and everything already scanned. */
+  revealed: string[];
+  found: string[];
+  data: DataItem[];
+  earned: { trade: number; missions: number; exploration: number };
+}
+
+/** The pilot's career record, created on first use so older saves keep working. */
+export function career(p: Pilot): CareerState {
+  return (p.career ??= {
+    v: 1, market: {}, seen: {}, missions: [], taken: [], done: 0, failed: 0,
+    revealed: [], found: [], data: [], earned: { trade: 0, missions: 0, exploration: 0 },
+  });
+}
+
+/** Hold space taken by sealed courier freight. */
+export function reservedCargo(p: Pilot): number {
+  return (p.career?.missions ?? []).reduce((a, m) => a + (m.kind === 'courier' ? m.units ?? 0 : 0), 0);
+}
+
+export const RANKS = ['Unknown', 'Freelancer', 'Contractor', 'Trusted', 'Veteran', 'Legend'];
+
+/** Standing grows with finished jobs and shrinks with failed ones. */
+export function standing(p: Pilot): number {
+  const c = career(p);
+  return Math.max(0, c.done - c.failed * 2);
+}
+
+export function rankOf(p: Pilot): string {
+  return RANKS[Math.min(RANKS.length - 1, Math.floor(Math.sqrt(standing(p) / 1.5)))];
+}

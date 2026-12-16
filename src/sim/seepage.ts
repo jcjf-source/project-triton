@@ -7,9 +7,16 @@
 import { roll, type Pilot } from './pilot';
 import type { JumpRecord } from './types';
 
-export type Wrong = 'phantom' | 'twin' | 'long-transit' | 'dock' | 'bar' | 'counter' | 'return';
+export type Wrong = 'phantom' | 'twin' | 'long-transit' | 'dock' | 'bar' | 'counter' | 'return' | 'hail' | 'skew';
+
+/** How far gone things are: 0 nothing yet, 1 uneasy, 2 wrong, 3 much worse. Only ever rises. */
+export type Dread = 0 | 1 | 2 | 3;
 
 const CALM_JUMPS = 2;
+/** Destination seepage at which each kind of wrong joins the pool. */
+const HAIL_AT = 0.15;
+const RETURN_AT = 0.3;
+const DREAD_AT = [0.2, 0.45];
 
 /** Call after recordJump. Widens the wound a little, then decides what (if anything) comes of it. */
 export function afterJump(p: Pilot, rec: JumpRecord): Wrong | null {
@@ -27,7 +34,8 @@ export function afterJump(p: Pilot, rec: JumpRecord): Wrong | null {
   if (!first && luck > 0.2 + s * 0.7) return null;
 
   const pool: Wrong[] = ['phantom', 'twin', 'long-transit', 'dock', 'bar', 'counter'];
-  if (!first && s > 0.3) pool.push('return', 'return');
+  if (!first && s > HAIL_AT) pool.push('hail', 'skew');
+  if (!first && s > RETURN_AT) pool.push('return', 'return');
   const wrong = first ? (['twin', 'dock', 'counter'] as Wrong[])[Math.floor(pick * 3)] : pool[Math.floor(pick * pool.length)];
   p.lastWrong = rec.n;
   // These wait for the next time you dock.
@@ -37,6 +45,22 @@ export function afterJump(p: Pilot, rec: JumpRecord): Wrong | null {
 
 export function seepOf(p: Pilot, system: string): number {
   return p.seep[system] ?? 0;
+}
+
+/** The worst any system has got. Seepage never heals, so neither does this. */
+export function dread(p: Pilot): Dread {
+  if (p.lastWrong === 0) return 0;
+  const worst = Math.max(0, ...Object.values(p.seep));
+  return worst < DREAD_AT[0] ? 1 : worst < DREAD_AT[1] ? 2 : 3;
+}
+
+function oneOf<T>(p: Pilot, lines: T[]): T {
+  return lines[Math.floor(roll(p) * lines.length)];
+}
+
+function cargoText(rec: JumpRecord): string {
+  const parts = Object.entries(rec.cargo).filter(([, n]) => n).map(([g, n]) => `${n} ${g}`);
+  return parts.length ? `carrying ${parts.join(', ')}` : 'hold empty';
 }
 
 export function takeArmed(p: Pilot, what: Wrong): boolean {
@@ -60,7 +84,16 @@ export function wrongClearance(p: Pilot, station: string): string {
     `${station}: Cleared to dock, ${p.callsign}. Same as ten minutes ago.`,
     `${station}: ${p.callsign}, cleared. Please ask your passenger to stop transmitting.`,
   ];
-  return lines[Math.floor(roll(p) * lines.length)];
+  if (dread(p) >= 2) {
+    lines.push(
+      `${station}: ${p.callsign}, which one of you is docking? We only have the one bay assigned.`,
+      `${station}: Cleared, ${p.callsign}. Your transponder is answering twice. Please hold while we work out which is you.`,
+    );
+  }
+  if (dread(p) >= 3) {
+    lines.push(`${station}: ${p.callsign}, you undocked an hour ago and you have not come back. Identify yourself.`);
+  }
+  return oneOf(p, lines);
 }
 
 export function wrongRumor(p: Pilot): { who: string; text: string } {
@@ -69,5 +102,36 @@ export function wrongRumor(p: Pilot): { who: string; text: string } {
     { who: 'Dockhand', text: `Funny. Somebody's been calling the open channel all shift, real faint, just counting. Got as far as ${p.jumps.length}.` },
     { who: 'Old hauler', text: 'You sleep all right, after a gate? I used to. I used to think it was quick.' },
   ];
-  return lines[Math.floor(roll(p) * lines.length)];
+  if (dread(p) >= 2 && p.jumps.length) {
+    lines.push(
+      { who: 'Bartender', text: `There was a pilot in here asking for you. Same jacket. Same face. Said to tell you jump ${pastSelf(p).n} went fine, and not to worry.` },
+      { who: 'Gate tech', text: 'We clean the inner ring every shift. Nobody asks what we clean off it.' },
+    );
+  }
+  if (dread(p) >= 3) {
+    lines.push({ who: 'Nobody', text: 'The stool beside you is warm. There is a drink in front of it, your usual, and it is half gone.' });
+  }
+  return oneOf(p, lines);
+}
+
+/** An old jump calling in as if it were still happening. Needs at least one jump on record. */
+export function hailLine(p: Pilot): string {
+  const was = pastSelf(p);
+  if (dread(p) >= 3) {
+    return `${was.callsign}: Jump ${was.n}. Jump ${was.n}. I can see your lights. Why did you go on without me?`;
+  }
+  return `${was.callsign}, calling any station. Jump ${was.n} complete, hull ${was.hull}, ${cargoText(was)}. Is anyone receiving?`;
+}
+
+/** The arrival beacon's clock check. The gap grows with the seepage, from seconds to days. */
+export function skewLine(p: Pilot, system: string): string {
+  const s = seepOf(p, system);
+  const seconds = (0.3 + roll(p) * 0.6) * Math.pow(10, s * 8);
+  const gap =
+    seconds < 90 ? `${seconds.toFixed(1)} s` :
+    seconds < 5400 ? `${Math.round(seconds / 60)} min` :
+    seconds < 172800 ? `${Math.round(seconds / 3600)} h` :
+    seconds < 3.2e7 ? `${Math.round(seconds / 86400)} days` :
+    `${(seconds / 3.156e7).toFixed(1)} years`;
+  return `Beacon sync: ship clock behind local time by ${gap}. Correcting.`;
 }

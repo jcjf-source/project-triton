@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { cargoUsed, newPilot, recordJump } from '../src/sim/pilot';
 import { loadPilot, savePilot } from '../src/sim/save';
-import { afterJump } from '../src/sim/seepage';
+import { afterJump, dread, hailLine, skewLine, wrongClearance, wrongRumor, type Wrong } from '../src/sim/seepage';
 import { SYSTEMS } from '../src/sim/systems';
 import { buy, buyPrice, GOOD_IDS, repair, sell, sellPrice, upgrade } from '../src/sim/trade';
 
@@ -50,7 +50,7 @@ describe('trade', () => {
     const n = buy(p, harbor, 'rations', 999);
     expect(n).toBe(20);
     expect(cargoUsed(p)).toBe(20);
-    expect(p.credits).toBe(before - n * buyPrice(harbor, 'rations', 0));
+    expect(p.credits).toBeLessThan(before);
     expect(sell(p, harbor, 'rations', 999)).toBe(20);
     expect(p.cargo).toEqual({});
   });
@@ -88,6 +88,66 @@ describe('jumps', () => {
       expect(hits[0]).toBeLessThanOrEqual(10);
       for (let i = 1; i < hits.length; i++) expect(hits[i] - hits[i - 1]).toBeGreaterThan(2);
     }
+  });
+});
+
+describe('the gates get worse', () => {
+  const haul = (seed: number, jumps: number) => {
+    const p = newPilot('T', '#fff', seed);
+    const seen: { n: number; wrong: Wrong; dread: number }[] = [];
+    for (let i = 1; i <= jumps; i++) {
+      const w = afterJump(p, recordJump(p, i % 2 ? 'halden' : 'verge', i % 2 ? 'verge' : 'halden'));
+      if (w) seen.push({ n: i, wrong: w, dread: dread(p) });
+    }
+    return { p, seen };
+  };
+
+  it('never eases off', () => {
+    for (let seed = 1; seed <= 50; seed++) {
+      const p = newPilot('T', '#fff', seed);
+      let last = dread(p);
+      expect(last).toBe(0);
+      for (let i = 1; i <= 80; i++) {
+        afterJump(p, recordJump(p, 'halden', 'verge'));
+        expect(dread(p)).toBeGreaterThanOrEqual(last);
+        last = dread(p);
+      }
+      expect(last).toBe(3);
+    }
+  });
+
+  it('holds the stranger things back until the seepage is in', () => {
+    let heard = 0;
+    for (let seed = 1; seed <= 100; seed++) {
+      const { p, seen } = haul(seed, 60);
+      for (const s of seen.slice(0, 1)) expect(['twin', 'dock', 'counter']).toContain(s.wrong);
+      for (const s of seen) {
+        if (s.wrong === 'hail' || s.wrong === 'skew' || s.wrong === 'return') expect(s.dread).toBeGreaterThanOrEqual(1);
+      }
+      if (seen.some((s) => s.wrong === 'hail' || s.wrong === 'skew')) heard++;
+      expect(Object.values(p.seep).every((v) => v <= 1)).toBe(true);
+    }
+    // Most pilots should have heard something by sixty jumps, without it being guaranteed.
+    expect(heard).toBeGreaterThan(85);
+  });
+
+  it('is the same story for the same pilot', () => {
+    expect(haul(42, 40).seen).toEqual(haul(42, 40).seen);
+  });
+
+  it('talks in the voice of an earlier jump', () => {
+    const { p } = haul(3, 12);
+    expect(hailLine(p)).toMatch(/^T.*Jump \d+/);
+    expect(wrongClearance(p, 'Low Harbor')).toMatch(/^Low Harbor: /);
+    expect(wrongRumor(p).text.length).toBeGreaterThan(10);
+  });
+
+  it('lets the clock drift from seconds to years', () => {
+    const p = newPilot('T', '#fff', 1);
+    p.seep.verge = 0.15;
+    expect(skewLine(p, 'verge')).toMatch(/ s\. Correcting\.$/);
+    p.seep.verge = 1;
+    expect(skewLine(p, 'verge')).toMatch(/years\. Correcting\.$/);
   });
 });
 

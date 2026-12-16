@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import type { HullModel } from '../sim/hulls';
 
 let glowTex: THREE.Texture | null = null;
 
@@ -32,7 +33,7 @@ export function glow(color: THREE.ColorRepresentation, size: number, power = 1):
   return s;
 }
 
-export type HullKind = 'scout' | 'raider' | 'hauler';
+export type HullKind = HullModel | 'raider' | 'hauler';
 type Triple = [number, number, number];
 
 const metal = (color: THREE.ColorRepresentation, roughness = 0.5, metalness = 0.65) =>
@@ -81,6 +82,48 @@ export function buildShip(kind: HullKind, paint: string): THREE.Group {
       add(new THREE.BoxGeometry(3, 0.3, 1.6), hull, [s * 1.8, -0.2, 1.2], [0, 0, s * -0.2]);
     }
     engine(0, 0, 4.4, 1.5, '#ff8a4a');
+  } else if (kind === 'fighter') {
+    // Kestrel: a dart with forward-swept wings and four guns.
+    add(new THREE.ConeGeometry(1.2, 8.5, 5), hull, [0, 0, -4.2], [nose, 0, 0], [1, 1, 0.65]);
+    add(new THREE.CylinderGeometry(1.3, 1.6, 4.5, 6), hull, [0, 0, 2], [nose, 0, 0], [1, 1, 0.7]);
+    add(new THREE.SphereGeometry(0.8, 12, 8), glass, [0, 0.62, -2.3], [0, 0, 0], [0.75, 0.6, 2.1]);
+    add(new THREE.BoxGeometry(0.16, 2.2, 2.4), trim, [0, 1.3, 3.4], [-0.45, 0, 0]);
+    for (const s of [-1, 1]) {
+      add(new THREE.BoxGeometry(5.6, 0.18, 2.1), hull, [s * 3.4, -0.25, 0.6], [0, s * 0.42, s * 0.06]);
+      add(new THREE.BoxGeometry(1.2, 0.26, 2.3), trim, [s * 5.6, -0.2, -0.4], [0, s * 0.42, s * 0.06]);
+      add(new THREE.CylinderGeometry(0.12, 0.15, 3.6, 6), dark, [s * 3.1, -0.3, -1.6], [Math.PI / 2, 0, 0]);
+      add(new THREE.CylinderGeometry(0.1, 0.13, 3, 6), dark, [s * 1.3, -0.7, -4.2], [Math.PI / 2, 0, 0]);
+      add(new THREE.BoxGeometry(0.9, 0.9, 3.6), hull, [s * 1.7, -0.3, 2.6]);
+      engine(s * 1.7, -0.3, 4.6, 0.85, '#b28cff');
+    }
+  } else if (kind === 'freighter') {
+    // Drayhorse: cockpit up front, a spine of cargo pods, a block of engines.
+    add(new THREE.BoxGeometry(4.2, 3, 4.6), hull, [0, 1, -8.5]);
+    add(new THREE.BoxGeometry(3.4, 1, 0.5), glass, [0, 1.8, -10.9], [-0.3, 0, 0]);
+    add(new THREE.BoxGeometry(1.6, 1.6, 18), dark, [0, 0, 0.5]);
+    for (let i = 0; i < 3; i++) {
+      for (const s of [-1, 1]) add(new THREE.CylinderGeometry(1.7, 1.7, 4.4, 10), i === 1 ? trim : hull, [s * 2.1, 0, -3.4 + i * 4.8], [Math.PI / 2, 0, 0]);
+    }
+    add(new THREE.BoxGeometry(6, 3.4, 3), hull, [0, 0, 9.6]);
+    for (const s of [-1, 1]) {
+      add(new THREE.BoxGeometry(0.4, 0.4, 2.4), dark, [s * 3.4, 1.9, -6.8]);
+      add(new THREE.BoxGeometry(0.3, 2.4, 1.4), trim, [s * 3.1, 1.6, 9.2]);
+      engine(s * 1.7, 0.8, 11.8, 1.3, '#ffbe6a');
+      engine(s * 1.7, -0.8, 11.8, 1.3, '#ffbe6a');
+    }
+  } else if (kind === 'explorer') {
+    // Lantern: a long boom between a sensor head and a ring-shrouded drive.
+    add(new THREE.CylinderGeometry(0.9, 1.6, 6.5, 8), hull, [0, 0, -4], [nose, 0, 0]);
+    add(new THREE.SphereGeometry(1.5, 14, 10), glass, [0, 0.3, -7.2], [0, 0, 0], [1, 0.8, 1.2]);
+    add(new THREE.CylinderGeometry(0.55, 0.55, 7, 8), dark, [0, 0, 2.5], [Math.PI / 2, 0, 0]);
+    add(new THREE.TorusGeometry(3.2, 0.42, 8, 24), trim, [0, 0, 5.2]);
+    add(new THREE.CylinderGeometry(0.14, 0.18, 3, 6), dark, [0, -1.1, -6], [Math.PI / 2, 0, 0]);
+    for (let i = 0; i < 3; i++) {
+      const a = (i / 3) * Math.PI * 2 + Math.PI / 2;
+      add(new THREE.BoxGeometry(0.3, 3, 1.4), hull, [Math.cos(a) * 1.7, Math.sin(a) * 1.7, 5.2], [0, 0, a - Math.PI / 2]);
+    }
+    for (const s of [-1, 1]) add(new THREE.BoxGeometry(4.6, 0.12, 1.8), metal('#2d4a66', 0.25, 0.9), [s * 3.2, 0, -1.4]);
+    engine(0, 0, 6.4, 1.6, '#7affd6');
   } else {
     add(new THREE.BoxGeometry(3.4, 3, 5), hull, [0, 0.4, -9]);
     add(new THREE.BoxGeometry(2.6, 0.9, 0.4), glass, [0, 1, -11.6]);
