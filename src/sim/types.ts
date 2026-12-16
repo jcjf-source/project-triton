@@ -5,6 +5,8 @@ export type Vec3 = [number, number, number];
 export type GoodId = 'rations' | 'alloy' | 'coolant' | 'medicine';
 export type Tier = 1 | 2 | 3;
 
+export interface Rumor { who: string; text: string }
+
 export interface StationDef {
   id: string;
   name: string;
@@ -13,6 +15,10 @@ export interface StationDef {
   pos: Vec3;
   /** Multiplier on each good's base price. Below 1 = produced here. */
   prices: Record<GoodId, number>;
+  /** Who runs the station, when it differs from the system's faction. */
+  faction?: string;
+  /** Overheard at the bar. Older stations keep theirs in rumors.ts. */
+  rumors?: Rumor[];
 }
 export interface LaneDef { id: string; name: string; from: Vec3; to: Vec3; rings: number }
 export interface GateDef { id: string; name: string; pos: Vec3; to: string; toGate: string }
@@ -42,6 +48,10 @@ export interface PirateZone { pos: Vec3; count: number }
 export interface SystemDef {
   id: string;
   name: string;
+  /** Key into FACTIONS: who holds this system. */
+  faction: string;
+  /** One or two lines for maps and arrival text. */
+  blurb: string;
   sun: { pos: Vec3; radius: number; color: string };
   /** A second star, for binary systems. */
   companion?: { pos: Vec3; radius: number; color: string };
