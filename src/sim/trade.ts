@@ -167,18 +167,35 @@ export function sellPrice(st: StationDef, good: GoodId, playSeconds: number, p: 
 
 /** Buys up to `qty`, limited by money and space. Each unit nudges the price up. Returns how many were bought. */
 export function buy(p: Pilot, st: StationDef, good: GoodId, qty: number): number {
-  let n = 0;
+  let n = 0, spent = 0;
   const room = holdSize(p) - cargoUsed(p);
   while (n < qty && n < room) {
     const price = buyPrice(st, good, p.playSeconds, p);
     if (p.credits < price) break;
     p.credits -= price;
+    spent += price;
     career(p).earned.trade -= price;
     push(p, st, good, 1);
     n++;
   }
-  if (n) p.cargo[good] = (p.cargo[good] ?? 0) + n;
+  if (n) {
+    addBasis(p, good, n, spent);
+    p.cargo[good] = (p.cargo[good] ?? 0) + n;
+  }
   return n;
+}
+
+/** Fold `n` units that cost `spent` in total into the average paid for a good. Call before adding them to the hold. */
+export function addBasis(p: Pilot, good: GoodId, n: number, spent: number): void {
+  const have = p.cargo[good] ?? 0;
+  const b = (career(p).basis ??= {});
+  const old = have ? b[good] ?? 0 : 0;
+  b[good] = (old * have + spent) / (have + n);
+}
+
+/** Average price paid for a good in the hold, or null if there is none aboard. */
+export function paidFor(p: Pilot, good: GoodId): number | null {
+  return p.cargo[good] ? Math.round(career(p).basis?.[good] ?? 0) : null;
 }
 
 /** Sells up to `qty`. Each unit nudges the price down. Returns how many were sold. */

@@ -1,7 +1,7 @@
 import * as THREE from 'three';
-import { career, changeRep, type Mission } from '../sim/career';
+import { career, changeRep, repLabel, repWith, type Mission } from '../sim/career';
 import {
-  explored, knownSignals, pulse, SCAN_RANGE, scanSite, scannerOf, sitesIn, surveyPlanet, surveyRange, surveysIn,
+  completeChart, explored, knownSignals, pulse, SCAN_RANGE, scanSite, scannerOf, sitesIn, surveyPlanet, surveyRange, surveysIn,
   type Site, type Survey,
 } from '../sim/exploration';
 import { danger } from '../sim/regions';
@@ -305,12 +305,19 @@ export class CareerControl {
     this.hooks.sound.comm();
     const o = this.props.get(s.id);
     if (o) o.userData.scanned = true;
+    this.checkComplete();
+  }
+
+  private checkComplete(): void {
+    const bonus = completeChart(this.p, this.system);
+    if (bonus) this.say(`${SYSTEMS[this.system].name} fully charted. The cartographers will pay ${bonus.value.toLocaleString('en')} cr extra for the complete chart.`, 'good');
   }
 
   private finishSurvey(s: Survey): void {
     const d = surveyPlanet(this.p, s);
     this.say(`Planetary survey of ${s.name} complete. Data worth about ${d.value} cr.`, 'good');
     this.hooks.sound.comm();
+    this.checkComplete();
   }
 
   private startWave(at: THREE.Vector3): void {
@@ -452,6 +459,26 @@ export class CareerControl {
     if (k === this.navKey) return false;
     this.navKey = k;
     return true;
+  }
+
+  /** What the star chart shows about jobs, charting, standing and customs. */
+  chartInfo(): { jobs: Record<string, string[]>; charted: Record<string, number>; standing: Record<string, string>; customs: Record<string, string> } {
+    const p = this.p;
+    const jobs: Record<string, string[]> = {}, charted: Record<string, number> = {}, standing: Record<string, string> = {}, customs: Record<string, string> = {};
+    for (const m of career(p).missions) {
+      const t = missionTarget(m);
+      const sys = t?.system ?? m.system;
+      (jobs[sys] ??= []).push(m.title);
+    }
+    const smuggling = career(p).missions.some((m) => m.contraband);
+    for (const sys of Object.values(SYSTEMS)) {
+      charted[sys.id] = explored(p, sys.id);
+      const r = repWith(p, sys.faction);
+      if (r) standing[sys.id] = `${repLabel(r)} (${r})`;
+      const c = customsChance(sys);
+      customs[sys.id] = c === 0 ? 'No customs.' : c >= 0.3 ? `Strict customs${smuggling ? ': you are carrying contraband' : ''}.` : 'Light customs.';
+    }
+    return { jobs, charted, standing, customs };
   }
 
   /** Lines for the HUD's job list. */

@@ -62,6 +62,8 @@ export interface CareerState {
   found: string[];
   data: DataItem[];
   earned: { trade: number; missions: number; exploration: number };
+  /** Average price paid for each good now in the hold. Missing in older saves. */
+  basis?: Partial<Record<GoodId, number>>;
   /** Reputation with each faction, -100 to 100. Missing in older saves. */
   rep?: Record<string, number>;
 }

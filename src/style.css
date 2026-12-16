@@ -132,3 +132,11 @@ h3 { font-size: 19px; font-weight: 600; margin: 22px 0 6px; }
 .rep { margin-top: 6px; font-size: 15px; }
 .rep.up { color: #8fe0a8; }
 .rep.down { color: #ff9a80; }
+.chart-map .job { fill: #ffe066; }
+.chart-jobs { font-size: 15px; color: #ffe066; }
+.chart-jobs ul { color: var(--ink); }
+.market td.gain { color: #8fe0a8; }
+.market td.loss { color: #ff9a80; }
+.market .aboard span { color: var(--dim); font-size: 14px; }
+.market td.row { gap: 4px; }
+.market td button { padding: 4px 7px; }
