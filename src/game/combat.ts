@@ -239,8 +239,10 @@ export class Hauler extends Npc {
   }
 }
 
-/** Keeps station behind the player. */
+/** Keeps station behind the player. Gone if you turn and close on it, or after a while. */
 export class Follower extends Npc {
+  static readonly TRAIL = 1400;
+  static readonly SHY = 800;
   private life = 45;
 
   constructor(name: string, at: THREE.Vector3) {
@@ -250,11 +252,11 @@ export class Follower extends Npc {
   }
 
   think(dt: number, { player }: AiWorld): void {
-    const want = player.body.forward().multiplyScalar(-1400).add(player.body.pos);
+    const want = player.body.forward().multiplyScalar(-Follower.TRAIL).add(player.body.pos);
     this.body.vel.copy(want.sub(this.body.pos)).multiplyScalar(0.5);
     this.body.pos.addScaledVector(this.body.vel, dt);
     this.life -= dt;
-    if (this.life < 0 || this.body.pos.distanceTo(player.body.pos) < 800) this.remove();
+    if (this.life < 0 || this.body.pos.distanceTo(player.body.pos) < Follower.SHY) this.remove();
   }
 }
 
