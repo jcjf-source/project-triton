@@ -1,3 +1,6 @@
+import type { LookOverrides } from './look';
+import type { PlanetKind, RingDef } from './planets';
+
 export type Vec3 = [number, number, number];
 export type GoodId = 'rations' | 'alloy' | 'coolant' | 'medicine';
 export type Tier = 1 | 2 | 3;
@@ -16,6 +19,22 @@ export interface GateDef { id: string; name: string; pos: Vec3; to: string; toGa
 export interface PlanetDef {
   name: string; pos: Vec3; radius: number;
   low: string; high: string; air: string; seed: number;
+  /** How the surface is drawn. Defaults to 'rocky'. See PLANET_STYLES for ready-made looks. */
+  kind?: PlanetKind;
+  /** Cloud cover, 0..1. */
+  clouds?: number;
+  /** Colour of city lights on the night side, or of lava glow on a lava world. */
+  lights?: string;
+  /** Polar ice, 0..1. */
+  ice?: number;
+  /** Gas giants: how strongly banded (0..1) and how big the great storm is (0 for none). */
+  bands?: number;
+  storm?: number;
+  /** Ice worlds: dark streaks left by geysers, 0..1. */
+  streaks?: number;
+  rings?: RingDef;
+  /** Axial tilt in radians. */
+  tilt?: number;
 }
 export interface FieldDef { name: string; pos: Vec3; radius: number; count: number }
 export interface PirateZone { pos: Vec3; count: number }
@@ -26,6 +45,8 @@ export interface SystemDef {
   sun: { pos: Vec3; radius: number; color: string };
   nebula: [string, string];
   ambient: string;
+  /** Sky, haze, light shafts and colour grade. See LOOKS in look.ts. Optional. */
+  look?: LookOverrides;
   stations: StationDef[];
   lanes: LaneDef[];
   gates: GateDef[];
