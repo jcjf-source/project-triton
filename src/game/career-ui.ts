@@ -1,8 +1,9 @@
-import { career, rankOf, standing, type Mission } from '../sim/career';
+import { career, rankOf, repLabel, repPay, repWith, standing, type Mission } from '../sim/career';
+import { FACTIONS } from '../sim/factions';
 import { dataPrice, explored, scannerOf, sellData } from '../sim/exploration';
 import { abandon, accept, boardAt, jumpsBetween, cannotAccept, canSupply, deliverSupply, MAX_ACTIVE } from '../sim/missions';
 import { findStation, SYSTEMS } from '../sim/systems';
-import { bestKnownSale, buy, buyPrice, ECONOMIES, economyOf, GOOD_IDS, GOODS, marketEvents, sell, sellPrice } from '../sim/trade';
+import { bestKnownSale, buy, buyPrice, ECONOMIES, economyOf, GOOD_IDS, GOODS, marketEvents, sell, sellPrice, tradeTip } from '../sim/trade';
 import { cargoUsed, holdSize, type Pilot } from '../sim/pilot';
 import type { StationDef } from '../sim/types';
 import { h } from './ui';
@@ -54,10 +55,17 @@ export function marketTab(st: StationDef, p: Pilot, act: Act): Node[] {
 }
 
 /** News for the bar: the market events everyone is talking about. */
-export function newsItems(p: Pilot): Node[] {
+export function newsItems(p: Pilot, st: StationDef): Node[] {
   const ev = marketEvents(p.playSeconds);
-  if (!ev.length) return [];
-  return [h('div', { className: 'newsfeed' }, h('cite', {}, 'Freight wire'), ...ev.map((e) => h('p', {}, e.text)))];
+  const tip = tradeTip(p, st);
+  const out: Node[] = [];
+  if (tip) {
+    const where = tip.jumps ? `${tip.jumps} jump${tip.jumps > 1 ? 's' : ''} out` : 'in this system';
+    out.push(h('blockquote', {}, h('cite', {}, 'Freight broker'),
+      h('p', {}, `${GOODS[tip.good].name} is ${tip.buy} a unit here. ${tip.to.name}, ${where}, pays ${tip.sell}. Go before everyone else hears.`)));
+  }
+  if (ev.length) out.push(h('div', { className: 'newsfeed' }, h('cite', {}, 'Freight wire'), ...ev.map((e) => h('p', {}, e.text))));
+  return out;
 }
 
 function missionRow(m: Mission, here: string, action: Node | null, extra?: string): HTMLElement {
@@ -89,8 +97,17 @@ export function missionsTab(st: StationDef, p: Pilot, act: Act): Node[] {
     const extra = m.kind === 'supply' ? `${p.cargo[m.good!] ?? 0} of ${m.units} aboard. ${left}` : left;
     return missionRow(m, here, action, extra);
   });
+  const sys = findStation(st.id)!.system;
+  const fid = st.faction ?? sys.faction;
+  const rep = repWith(p, fid);
+  const pay = Math.round((repPay(rep) - 1) * 100);
+  const known = Object.entries(c.rep ?? {}).filter(([id, v]) => v !== 0 && id !== fid && FACTIONS[id]);
   return [
     h('p', { className: 'note' }, `Standing: ${rankOf(p)} (${standing(p)}). ${c.done} jobs done, ${c.failed} failed. Better standing brings riskier, better paid work.`),
+    h('p', { className: `rep ${rep < 0 ? 'down' : rep > 0 ? 'up' : ''}` },
+      `${FACTIONS[fid]?.name ?? 'Unclaimed'}: ${repLabel(rep)} (${rep}).`,
+      pay ? ` Their jobs pay ${pay > 0 ? `${pay}% more` : `${-pay}% less`}.` : ' Finish their jobs to earn their trust.'),
+    ...(known.length ? [h('p', { className: 'note' }, `Elsewhere: ${known.map(([id, v]) => `${FACTIONS[id].name} ${repLabel(v).toLowerCase()} (${v})`).join(', ')}.`)] : []),
     h('h3', {}, `Your jobs (${c.missions.length}/${MAX_ACTIVE})`),
     ...(mine.length ? mine : [h('p', { className: 'note' }, 'None. The board is below.')]),
     h('h3', {}, 'Board'),

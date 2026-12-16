@@ -1,4 +1,4 @@
-import { career, standing, type Mission } from './career';
+import { career, changeRep, REP_HOSTILE, repPay, repWith, standing, type Mission } from './career';
 import { randomSpot } from './exploration';
 import { danger, jumpsBetween, remoteness } from './regions';
 export { jumpsBetween } from './regions';
@@ -45,14 +45,18 @@ export function boardAt(p: Pilot, st: StationDef): Mission[] {
   const here = findStation(st.id)!.system;
   const window = Math.floor(p.playSeconds / BOARD_PERIOD);
   const rnd = makeRng(hash(`board:${st.id}:${window}`));
-  const maxRisk = Math.min(3, 1 + Math.floor(standing(p) / 4));
+  const faction = st.faction ?? here.faction;
+  const rep = repWith(p, faction);
+  // Standing anywhere opens riskier work; a faction that trusts you opens it sooner.
+  const maxRisk = Math.min(3, 1 + Math.floor(standing(p) / 4) + (rep >= 40 ? 1 : 0));
   const others = Object.values(SYSTEMS).flatMap((sys) => sys.stations.map((s) => ({ s, sys, jumps: jumpsBetween(here.id, sys.id) })))
     .filter((o) => o.s.id !== st.id && o.jumps <= 3);
   const near = Object.values(SYSTEMS).filter((sys) => jumpsBetween(here.id, sys.id) <= 1);
   // Bounties go where the pirates are. A patrolled system posts none of its own.
   const lawless = near.filter((sys) => sys.pirates.length);
   const out: Mission[] = [];
-  const count = 4 + Math.floor(rnd() * 3);
+  // Busy hubs post more work than lonely outposts.
+  const count = 4 + Math.floor(rnd() * 3) + (here.stations.length >= 3 ? 1 : 0);
 
   for (let i = 0; i < count; i++) {
     const id = `${st.id}:${window}:${i}`;
@@ -127,7 +131,11 @@ export function boardAt(p: Pilot, st: StationDef): Mission[] {
         duration: 1800,
       };
     }
-    if (m && !career(p).taken.includes(id)) out.push(m);
+    if (m && !career(p).taken.includes(id)) {
+      m.faction = faction;
+      m.reward = round10(m.reward * repPay(rep));
+      out.push(m);
+    }
   }
   return out;
 }
@@ -135,6 +143,7 @@ export function boardAt(p: Pilot, st: StationDef): Mission[] {
 /** Why a job cannot be taken right now, or null if it can. */
 export function cannotAccept(p: Pilot, m: Mission): string | null {
   const c = career(p);
+  if (repWith(p, m.faction) <= REP_HOSTILE) return `The ${FACTIONS[m.faction!]?.name ?? 'locals'} will not deal with you.`;
   if (c.missions.length >= MAX_ACTIVE) return `You can carry ${MAX_ACTIVE} jobs at once.`;
   if (m.kind === 'courier' && holdSize(p) - cargoUsed(p) < (m.units ?? 0)) return 'Not enough room in the hold.';
   if (m.kind === 'supply' && (m.units ?? 0) > holdSize(p)) return `Needs ${m.units} units of hold space. This ship has ${holdSize(p)}.`;
@@ -157,6 +166,9 @@ export function complete(p: Pilot, m: Mission): number {
   const c = career(p);
   c.missions = c.missions.filter((o) => o.id !== m.id);
   c.done++;
+  changeRep(p, m.faction, 3 + m.risk * 2);
+  // Hunting outlaws is popular with nearly everyone except the outlaws.
+  if (m.kind === 'bounty' && m.faction !== 'free-captains') changeRep(p, 'free-captains', -3);
   p.credits += m.reward;
   c.earned.missions += m.reward;
   return m.reward;
@@ -166,6 +178,7 @@ export function fail(p: Pilot, m: Mission): void {
   const c = career(p);
   c.missions = c.missions.filter((o) => o.id !== m.id);
   c.failed++;
+  changeRep(p, m.faction, -6);
 }
 
 /** Gives a job back. Counts as a failure, but less embarrassing than missing the deadline. */

@@ -142,3 +142,6 @@ h3 { font-size: 19px; font-weight: 600; margin: 22px 0 6px; }
 .hull-name { background: none; border: 0; padding: 0; text-align: left; }
 .hull-name:hover strong { text-decoration: underline; }
 .hull.inspecting { border-left: 2px solid var(--amber); padding-left: 10px; }
+.rep { margin-top: 6px; font-size: 15px; }
+.rep.up { color: #8fe0a8; }
+.rep.down { color: #ff9a80; }

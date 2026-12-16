@@ -163,7 +163,7 @@ export class Ui {
           ...(story?.choices.length ? [h('div', { className: 'story' }, h('h3', {}, 'Your choice'),
             h('div', { className: 'choices' }, ...story.choices.map((c) => h('button', { className: 'main', onclick: () => story.choose(c.id) }, c.label))))] : []),
           ...rumors.map(quote),
-          ...newsItems(p));
+          ...newsItems(p, st));
       } else if (tab === 'journal') {
         body.replaceChildren(h('div', { className: 'journal' },
           h('h3', {}, story?.mission || 'Story complete'),
