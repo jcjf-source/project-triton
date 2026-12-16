@@ -35,6 +35,8 @@ export interface HullDef {
   radius: number;
   camera: number;
   engine: EngineVoice;
+  /** Pitch of this hull's guns: small mounts sound sharp, big ones low. */
+  gunPitch: number;
 }
 
 export const HULLS: Record<ShipId, HullDef> = {
@@ -57,6 +59,7 @@ export const HULLS: Record<ShipId, HullDef> = {
     radius: 9,
     camera: 19,
     engine: 'turbine',
+    gunPitch: 1,
   },
   kestrel: {
     id: 'kestrel',
@@ -77,6 +80,7 @@ export const HULLS: Record<ShipId, HullDef> = {
     radius: 8,
     camera: 17,
     engine: 'howler',
+    gunPitch: 1.14,
   },
   drayhorse: {
     id: 'drayhorse',
@@ -97,6 +101,7 @@ export const HULLS: Record<ShipId, HullDef> = {
     radius: 15,
     camera: 30,
     engine: 'diesel',
+    gunPitch: 0.84,
   },
   lantern: {
     id: 'lantern',
@@ -117,6 +122,7 @@ export const HULLS: Record<ShipId, HullDef> = {
     radius: 10,
     camera: 22,
     engine: 'ion',
+    gunPitch: 0.74,
   },
 };
 

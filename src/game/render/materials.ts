@@ -26,6 +26,8 @@ function tex(data: Uint8Array, srgb: boolean): THREE.DataTexture {
   t.anisotropy = 8;
   t.colorSpace = srgb ? THREE.SRGBColorSpace : THREE.NoColorSpace;
   t.needsUpdate = true;
+  // Shared by every material that uses this set; dispose() helpers must leave it alone.
+  t.userData.shared = true;
   return t;
 }
 
