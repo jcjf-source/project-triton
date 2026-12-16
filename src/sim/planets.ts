@@ -32,7 +32,7 @@ export const PLANET_STYLES = {
   jupiter: { kind: 'gas', low: '#8a5a3a', high: '#ead6b8', air: '#d8c0a0', bands: 1, storm: 0.9 },
   saturn: { kind: 'gas', low: '#a88a5a', high: '#f0e0b8', air: '#e8d8b0', bands: 0.6, storm: 0, rings: { inner: 1.25, outer: 2.3, color: '#d8c8a0', opacity: 0.85 }, tilt: 0.45 },
   uranus: { kind: 'gas', low: '#5ab0c0', high: '#a8e8f0', air: '#a0f0ff', bands: 0.15, storm: 0, rings: { inner: 1.6, outer: 2.0, color: '#6a8088', opacity: 0.3 }, tilt: 1.5 },
-  neptune: { kind: 'gas', low: '#0c2a8a', high: '#4a80e8', air: '#3a70ff', bands: 0.5, storm: 0.8, clouds: 0.25, rings: { inner: 1.6, outer: 2.5, color: '#404858', opacity: 0.18 }, tilt: 0.5 },
+  neptune: { kind: 'gas', low: '#1f4fb0', high: '#7fb0f0', air: '#3a70ff', bands: 0.5, storm: 0.8, clouds: 0.25, rings: { inner: 1.6, outer: 2.5, color: '#404858', opacity: 0.18 }, tilt: 0.5 },
   /** Nitrogen ice, pink-tan plains, dark geyser streaks, a thin haze. */
   triton: { kind: 'ice', low: '#8a6a60', high: '#e8d8d0', air: '#9ab0d8', streaks: 0.8, ice: 0.6 },
   pluto: { kind: 'ice', low: '#6a3a24', high: '#e8dcc8', air: '#a0b8e0', streaks: 0.2 },

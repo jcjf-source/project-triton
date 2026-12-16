@@ -1,9 +1,6 @@
 import * as THREE from 'three';
-import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
-import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
-import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
-import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
+import { Pipeline } from './render/pipeline';
 
 /** Film grain, vignette and colour fringing. `wrong` runs from 0 (clean) to 1 (not clean). */
 const Lens = {
@@ -24,31 +21,25 @@ const Lens = {
     }`,
 };
 
+/** The HDR pipeline (see render/pipeline.ts), then the lens pass on top. */
 export class Post {
   readonly lens = new ShaderPass(Lens);
-  private composer: EffectComposer;
-  private scenePass: RenderPass;
+  private pipeline: Pipeline;
+  private camera: THREE.PerspectiveCamera;
 
   constructor(renderer: THREE.WebGLRenderer, camera: THREE.Camera) {
-    const size = renderer.getDrawingBufferSize(new THREE.Vector2());
-    this.composer = new EffectComposer(renderer, new THREE.WebGLRenderTarget(size.x, size.y, { type: THREE.HalfFloatType, samples: 4 }));
-    // The composer was handed real pixels, so tell it the CSS size and ratio explicitly.
-    this.composer.setPixelRatio(renderer.getPixelRatio());
-    this.composer.setSize(innerWidth, innerHeight);
-    this.scenePass = new RenderPass(new THREE.Scene(), camera);
-    this.composer.addPass(this.scenePass);
-    this.composer.addPass(new UnrealBloomPass(new THREE.Vector2(innerWidth, innerHeight), 0.55, 0.6, 0.85));
-    this.composer.addPass(new OutputPass());
-    this.composer.addPass(this.lens);
+    this.pipeline = new Pipeline(renderer);
+    this.camera = camera as THREE.PerspectiveCamera;
+    this.lens.renderToScreen = true;
   }
 
-  resize(w: number, h: number) {
-    this.composer.setSize(w, h);
+  resize(_w: number, _h: number) {
+    this.pipeline.resize();
   }
 
   draw(scene: THREE.Scene) {
-    this.scenePass.scene = scene;
-    this.composer.render();
+    this.pipeline.render(scene, this.camera);
+    this.lens.render(this.pipeline.renderer, null as unknown as THREE.WebGLRenderTarget, this.pipeline.output, 0, false);
   }
 }
 
