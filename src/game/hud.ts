@@ -1,9 +1,10 @@
 import * as THREE from 'three';
 
+const MISSION = '#ffe066', SIGNAL = '#7dffcf';
 const INK = '#cfe3ee', DIM = 'rgba(160,190,208,.6)', ICE = '#7fd0ff', AMBER = '#ffc072', RED = '#ff6f55';
 const FONT = 'Bahnschrift, "DIN Alternate", "Roboto Condensed", "Arial Narrow", sans-serif';
 
-export interface Marker { name: string; pos: THREE.Vector3; kind: 'nav' | 'hostile' | 'civil' | 'unknown'; selected: boolean }
+export interface Marker { name: string; pos: THREE.Vector3; kind: 'nav' | 'hostile' | 'civil' | 'unknown' | 'mission' | 'signal'; selected: boolean }
 
 export interface HudState {
   system: string;
@@ -21,6 +22,8 @@ export interface HudState {
   leadPoint: THREE.Vector3 | null;
   mouseFlight: boolean;
   aiming: boolean;
+  /** Active jobs and other reminders, listed under the system name. */
+  objectives?: string[];
 }
 
 export const distanceText = (d: number) => (d >= 1000 ? `${(d / 1000).toFixed(1)}k` : `${Math.round(d)}`);
@@ -108,7 +111,7 @@ export class Hud {
       v.applyMatrix4(camera.projectionMatrix);
       return { x: ((v.x + 1) / 2) * w, y: ((1 - v.y) / 2) * h, behind };
     };
-    const color = { nav: AMBER, hostile: RED, civil: ICE, unknown: INK };
+    const color = { nav: AMBER, hostile: RED, civil: ICE, unknown: INK, mission: MISSION, signal: SIGNAL };
 
     for (const m of s.markers) {
       const dist = m.pos.distanceTo(from);
@@ -119,7 +122,7 @@ export class Hud {
       g.lineWidth = 1.5;
       if (inside) {
         g.globalAlpha = m.selected ? 1 : 0.55;
-        if (m.kind === 'nav') {
+        if (m.kind === 'nav' || m.kind === 'mission' || m.kind === 'signal') {
           g.beginPath();
           g.moveTo(p.x, p.y - 7); g.lineTo(p.x + 7, p.y); g.lineTo(p.x, p.y + 7); g.lineTo(p.x - 7, p.y);
           g.closePath();
@@ -130,7 +133,7 @@ export class Hud {
           this.text(distanceText(dist), p.x, p.y + THREE.MathUtils.clamp(9000 / dist, 9, 44) + 16, 12, c, 'center');
         }
         g.globalAlpha = 1;
-      } else if (m.selected || m.kind === 'hostile') {
+      } else if (m.selected || m.kind === 'hostile' || m.kind === 'mission') {
         // Off screen: an arrow on a ring around the centre.
         let dx = p.x - w / 2, dy = p.y - h / 2;
         if (p.behind) { dx = -dx; dy = -dy; }
@@ -190,7 +193,8 @@ export class Hud {
     this.text(`${s.credits.toLocaleString('en')} cr`, w - 24, 58, 14, AMBER, 'right');
     this.text(`Jumps: ${s.jumps}`, w - 24, 78, 14, DIM, 'right');
     this.text(s.system, 24, 36, 18, INK, 'left', 600);
-    this.text('H for controls', 24, 57, 13, DIM);
+    this.text('H for controls  ·  V scanner', 24, 57, 13, DIM);
+    (s.objectives ?? []).forEach((line, i) => this.text(line, 24, 86 + i * 19, 14, MISSION));
     g.shadowBlur = 0;
   }
 }

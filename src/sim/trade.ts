@@ -1,44 +1,191 @@
+import { career } from './career';
 import { hash, makeRng } from './rng';
 import { cargoUsed, HOLD_SIZE, HULL_MAX, type Pilot } from './pilot';
-import type { GoodId, Loadout, StationDef, Tier } from './types';
+import { SYSTEMS } from './systems';
+import type { Economy, GoodId, Loadout, StationDef, Tier } from './types';
 
-export const GOODS: Record<GoodId, { name: string; base: number }> = {
-  rations: { name: 'Rations', base: 22 },
-  alloy: { name: 'Hull Alloy', base: 48 },
-  coolant: { name: 'Coolant', base: 70 },
-  medicine: { name: 'Medicine', base: 115 },
+/**
+ * Goods. `depth` is how many units it takes to move a station's price as far
+ * as it will go: deep markets (cheap bulk goods) shrug off a full hold, thin
+ * ones (luxuries) sag after a dozen crates.
+ */
+export const GOODS: Record<GoodId, { name: string; base: number; depth: number }> = {
+  rations: { name: 'Rations', base: 22, depth: 160 },
+  water: { name: 'Water Ice', base: 14, depth: 200 },
+  ore: { name: 'Raw Ore', base: 30, depth: 160 },
+  alloy: { name: 'Hull Alloy', base: 48, depth: 120 },
+  coolant: { name: 'Coolant', base: 70, depth: 100 },
+  fuel: { name: 'Fuel Cells', base: 56, depth: 110 },
+  machinery: { name: 'Machinery', base: 95, depth: 80 },
+  electronics: { name: 'Electronics', base: 140, depth: 60 },
+  medicine: { name: 'Medicine', base: 115, depth: 70 },
+  luxuries: { name: 'Luxury Goods', base: 190, depth: 45 },
 };
 export const GOOD_IDS = Object.keys(GOODS) as GoodId[];
 
-const SPREAD = 0.95;
+/** Price multipliers by economy. Below 1: made here. Above 1: wanted here. */
+export const ECONOMIES: Record<Economy, { name: string; mult: Record<GoodId, number> }> = {
+  agri: { name: 'Agricultural', mult: { rations: 0.65, water: 0.8, ore: 1.1, alloy: 1.15, coolant: 1.05, fuel: 1.15, machinery: 1.25, electronics: 1.15, medicine: 1.1, luxuries: 0.9 } },
+  industrial: { name: 'Industrial', mult: { rations: 1.25, water: 1.2, ore: 1.3, alloy: 1.15, coolant: 1.0, fuel: 1.1, machinery: 0.7, electronics: 0.8, medicine: 1.15, luxuries: 1.15 } },
+  refinery: { name: 'Refinery', mult: { rations: 1.3, water: 1.15, ore: 1.35, alloy: 0.65, coolant: 1.2, fuel: 0.75, machinery: 1.1, electronics: 1.1, medicine: 1.25, luxuries: 1.2 } },
+  mining: { name: 'Mining', mult: { rations: 1.35, water: 0.75, ore: 0.6, alloy: 1.05, coolant: 1.1, fuel: 1.2, machinery: 1.35, electronics: 1.15, medicine: 1.3, luxuries: 1.3 } },
+  research: { name: 'Research', mult: { rations: 1.3, water: 1.2, ore: 1.1, alloy: 1.2, coolant: 0.7, fuel: 1.15, machinery: 1.15, electronics: 0.75, medicine: 1.0, luxuries: 1.15 } },
+  medical: { name: 'Medical', mult: { rations: 1.2, water: 1.1, ore: 1.1, alloy: 1.15, coolant: 1.3, fuel: 1.2, machinery: 1.15, electronics: 1.25, medicine: 0.6, luxuries: 1.0 } },
+  frontier: { name: 'Frontier', mult: { rations: 1.45, water: 0.8, ore: 0.85, alloy: 1.35, coolant: 1.3, fuel: 1.4, machinery: 1.4, electronics: 1.35, medicine: 1.45, luxuries: 1.4 } },
+  military: { name: 'Military', mult: { rations: 1.25, water: 1.1, ore: 1.0, alloy: 1.35, coolant: 1.25, fuel: 1.4, machinery: 0.85, electronics: 1.3, medicine: 1.4, luxuries: 0.95 } },
+  tourism: { name: 'Tourism', mult: { rations: 1.2, water: 1.25, ore: 1.15, alloy: 1.1, coolant: 1.1, fuel: 1.25, machinery: 1.1, electronics: 1.15, medicine: 1.2, luxuries: 0.7 } },
+};
+const ECONOMY_IDS = Object.keys(ECONOMIES) as Economy[];
+
+/** The first stations predate the economy field. */
+const KNOWN: Record<string, Economy> = {
+  'low-harbor': 'agri',
+  'cutters-yard': 'refinery',
+  'farrow-relay': 'research',
+  'saint-brannoc': 'medical',
+};
+
+export function economyOf(st: StationDef): Economy {
+  return st.economy ?? KNOWN[st.id] ?? ECONOMY_IDS[Math.abs(hash(st.id)) % ECONOMY_IDS.length];
+}
+
+/** The station's standing price multiplier for a good, before drift, events and player trading. */
+export function baseMult(st: StationDef, good: GoodId): number {
+  const own = st.prices[good];
+  if (own !== undefined) return own;
+  // A little per-station flavour so two refineries are not identical.
+  const jitter = makeRng(hash(`${st.id}~${good}`))() * 0.1 - 0.05;
+  return ECONOMIES[economyOf(st)].mult[good] + jitter;
+}
+
+// ---------------------------------------------------------------- market events
+
+const EVENT_PERIOD = 1200;
+export interface MarketEvent { station: string; good: GoodId; kind: 'shortage' | 'glut'; mult: number; text: string }
+
+function allStations(): StationDef[] {
+  return Object.values(SYSTEMS).flatMap((s) => s.stations);
+}
+
+/** Two or three shortages and gluts somewhere on the map, changing every twenty minutes of play. */
+export function marketEvents(playSeconds: number): MarketEvent[] {
+  const rnd = makeRng(hash(`events:${Math.floor(playSeconds / EVENT_PERIOD)}`));
+  const stations = allStations();
+  const out: MarketEvent[] = [];
+  const count = 2 + Math.floor(rnd() * 2);
+  for (let i = 0; i < count && stations.length; i++) {
+    const st = stations[Math.floor(rnd() * stations.length)];
+    const good = GOOD_IDS[Math.floor(rnd() * GOOD_IDS.length)];
+    if (out.some((e) => e.station === st.id && e.good === good)) continue;
+    const short = rnd() < 0.6;
+    const g = GOODS[good].name.toLowerCase();
+    out.push({
+      station: st.id, good, kind: short ? 'shortage' : 'glut', mult: short ? 1.45 : 0.65,
+      text: short ? `Shortage at ${st.name}: ${g} fetching well above the usual.` : `Glut at ${st.name}: ${g} going cheap.`,
+    });
+  }
+  return out;
+}
+
+function eventMult(st: StationDef, good: GoodId, playSeconds: number): number {
+  return marketEvents(playSeconds).find((e) => e.station === st.id && e.good === good)?.mult ?? 1;
+}
+
+// ---------------------------------------------------------------- supply and demand
+
 const MARKET_PERIOD = 600;
+const SPREAD = 0.95;
+/** How far a station's price can be pushed by your own trading, either way. */
+const PRESSURE_SWING = 0.35;
+/** Seconds of play for pressure to fall to about a third. */
+const RECOVERY = 900;
 
-/** Buy price. Drifts a few percent every ten minutes of play, the same for everyone in that window. */
-export function buyPrice(st: StationDef, good: GoodId, playSeconds: number): number {
+/** How much you have pushed this station's price for a good: +1 bought out, -1 flooded. Fades with time. */
+export function pressure(p: Pilot | null, st: StationDef, good: GoodId, playSeconds: number): number {
+  const m = p?.career?.market[st.id];
+  const v = m?.p[good] ?? 0;
+  return v ? v * Math.exp(-Math.max(0, playSeconds - m!.t) / RECOVERY) : 0;
+}
+
+function push(p: Pilot, st: StationDef, good: GoodId, units: number): void {
+  const c = career(p);
+  const now = p.playSeconds;
+  const m = (c.market[st.id] ??= { t: now, p: {} });
+  // Bring every good up to date before moving the clock.
+  for (const g of Object.keys(m.p) as GoodId[]) m.p[g] = pressure(p, st, g, now);
+  m.t = now;
+  const v = Math.max(-1, Math.min(1, (m.p[good] ?? 0) + units / GOODS[good].depth));
+  if (Math.abs(v) < 1e-4) delete m.p[good];
+  else m.p[good] = v;
+}
+
+/**
+ * Buy price. Drifts a few percent every ten minutes of play, shifts with market
+ * events, and climbs while you buy a station out. Pass the pilot to include
+ * their own effect on the market.
+ */
+export function buyPrice(st: StationDef, good: GoodId, playSeconds: number, p: Pilot | null = null): number {
   const drift = makeRng(hash(`${st.id}:${good}:${Math.floor(playSeconds / MARKET_PERIOD)}`))();
-  return Math.round(GOODS[good].base * st.prices[good] * (0.94 + drift * 0.12));
+  const pushed = 1 + PRESSURE_SWING * pressure(p, st, good, playSeconds);
+  return Math.max(1, Math.round(GOODS[good].base * baseMult(st, good) * (0.94 + drift * 0.12) * eventMult(st, good, playSeconds) * pushed));
 }
 
-export function sellPrice(st: StationDef, good: GoodId, playSeconds: number): number {
-  return Math.floor(buyPrice(st, good, playSeconds) * SPREAD);
+export function sellPrice(st: StationDef, good: GoodId, playSeconds: number, p: Pilot | null = null): number {
+  return Math.floor(buyPrice(st, good, playSeconds, p) * SPREAD);
 }
 
-/** Buys up to `qty`, limited by money and space. Returns how many were bought. */
+/** Buys up to `qty`, limited by money and space. Each unit nudges the price up. Returns how many were bought. */
 export function buy(p: Pilot, st: StationDef, good: GoodId, qty: number): number {
-  const price = buyPrice(st, good, p.playSeconds);
-  const n = Math.max(0, Math.min(qty, HOLD_SIZE[p.loadout.hold] - cargoUsed(p), Math.floor(p.credits / price)));
-  p.credits -= n * price;
+  let n = 0;
+  const room = HOLD_SIZE[p.loadout.hold] - cargoUsed(p);
+  while (n < qty && n < room) {
+    const price = buyPrice(st, good, p.playSeconds, p);
+    if (p.credits < price) break;
+    p.credits -= price;
+    career(p).earned.trade -= price;
+    push(p, st, good, 1);
+    n++;
+  }
   if (n) p.cargo[good] = (p.cargo[good] ?? 0) + n;
   return n;
 }
 
+/** Sells up to `qty`. Each unit nudges the price down. Returns how many were sold. */
 export function sell(p: Pilot, st: StationDef, good: GoodId, qty: number): number {
   const n = Math.max(0, Math.min(qty, p.cargo[good] ?? 0));
-  p.credits += n * sellPrice(st, good, p.playSeconds);
+  for (let i = 0; i < n; i++) {
+    const price = sellPrice(st, good, p.playSeconds, p);
+    p.credits += price;
+    career(p).earned.trade += price;
+    push(p, st, good, -1);
+  }
   p.cargo[good] = (p.cargo[good] ?? 0) - n;
   if (!p.cargo[good]) delete p.cargo[good];
   return n;
 }
+
+/** Remember what this station was paying, so the market can show the best known place to sell. */
+export function notePrices(p: Pilot, st: StationDef): void {
+  const buyAt: Partial<Record<GoodId, number>> = {}, sellAt: Partial<Record<GoodId, number>> = {};
+  for (const g of GOOD_IDS) {
+    buyAt[g] = buyPrice(st, g, p.playSeconds, p);
+    sellAt[g] = sellPrice(st, g, p.playSeconds, p);
+  }
+  career(p).seen[st.id] = { t: p.playSeconds, buy: buyAt, sell: sellAt };
+}
+
+/** The best price you have seen elsewhere for a good, or null if you have not been anywhere that buys it. */
+export function bestKnownSale(p: Pilot, good: GoodId, except: string): { station: string; price: number; age: number } | null {
+  let best: { station: string; price: number; age: number } | null = null;
+  for (const [id, s] of Object.entries(career(p).seen)) {
+    const price = s.sell[good];
+    if (id === except || price === undefined) continue;
+    if (!best || price > best.price) best = { station: id, price, age: p.playSeconds - s.t };
+  }
+  return best;
+}
+
+// ---------------------------------------------------------------- shipyard
 
 export const UPGRADES: Record<keyof Loadout, { name: string; tiers: Record<Tier, string>; cost: Record<Tier, number> }> = {
   gun: { name: 'Guns', tiers: { 1: 'Tack Drivers', 2: 'Longnail Repeaters', 3: 'Sawtooth Cannons' }, cost: { 1: 0, 2: 1800, 3: 5200 } },
