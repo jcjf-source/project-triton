@@ -107,3 +107,21 @@ h3 { font-size: 19px; font-weight: 600; margin: 22px 0 6px; }
 .journal h3 { margin: 22px 0 8px; font-size: 15px; font-weight: 600; letter-spacing: 0.08em; text-transform: uppercase; color: var(--dim); }
 .journal ol { margin: 0; padding-left: 22px; }
 .journal li { margin-bottom: 10px; }
+
+.chart { display: grid; grid-template-columns: minmax(0, 1fr) 220px; gap: 20px; align-items: start; }
+.chart-map { width: 100%; height: auto; background: rgba(4, 8, 12, 0.6); border: 1px solid var(--line); }
+.chart-map .link { stroke: rgba(143, 176, 196, 0.35); stroke-width: 0.35; }
+.chart-map .link.route { stroke: var(--amber); stroke-width: 0.7; }
+.chart-map .node { cursor: pointer; outline: none; }
+.chart-map .hit { fill: transparent; }
+.chart-map .here { fill: none; stroke: var(--ink); stroke-width: 0.3; stroke-dasharray: 1 0.7; }
+.chart-map .name { fill: var(--dim); font-size: 2.2px; text-anchor: middle; }
+.chart-map .node.on .name, .chart-map .node:focus .name { fill: var(--ink); font-weight: 600; }
+.chart-map .mark { fill: var(--amber); font-size: 2.4px; }
+.chart-side h3 { margin: 0 0 2px; font-size: 22px; }
+.chart-side .faction { color: var(--amber); font-size: 15px; margin-bottom: 8px; }
+.chart-side ul { padding-left: 18px; margin: 10px 0 14px; font-size: 15px; }
+.chart-side .note { margin: 8px 0; }
+.starchart { left: 50%; top: 50%; transform: translate(-50%, -50%); width: min(980px, 94vw); max-height: 94vh; overflow: auto; }
+.starchart h2 { margin-bottom: 16px; }
+.starchart .row { margin-top: 16px; }

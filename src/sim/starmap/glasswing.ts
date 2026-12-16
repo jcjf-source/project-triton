@@ -8,6 +8,7 @@ export const glasswing: SystemDef = {
   name: 'Glasswing',
   faction: 'glasswing-institute',
   blurb: 'A tiny white star over fields of ice. The Institute watches the sky from here, and lately the gates.',
+  chart: [72, 12],
   sun: { pos: [40000, 50000, -90000], radius: 1600, color: '#eaf6ff' },
   nebula: ['#0f4a4a', '#2a3a5a'],
   ambient: '#4a6070',
@@ -20,6 +21,7 @@ export const glasswing: SystemDef = {
       blurb: 'Labs, dorms and a cryogenics plant that sells its spare cold to anyone with a tank.',
       pos: [0, 0, 0],
       prices: { rations: 1.4, alloy: 1.3, coolant: 0.55, medicine: 1.2 },
+      economy: 'research',
       rumors: [
         { who: 'Cryo tech', text: 'Coolant is practically free here. Everything else has to be hauled in, and the Institute pays for it.' },
         { who: 'Postdoc', text: 'Ice in the Glass rings when a ship jumps. Every jump, anywhere in the lanes. We are still arguing about the delay.' },
@@ -33,6 +35,7 @@ export const glasswing: SystemDef = {
       blurb: 'Mirrors as wide as stations, all pointed at nothing in particular. The staff look tired.',
       pos: [-6000, 3000, -12000],
       prices: { rations: 1.35, alloy: 1.25, coolant: 1.1, medicine: 0.8 },
+      economy: 'research',
       rumors: [
         { who: 'Astronomer', text: 'We counted the gate flashes for a year. There are more arrivals than departures. Not many. Enough.' },
         { who: 'Station doctor', text: 'We stock more medicine than we can use. The staff do not sleep well. Take some, it does more good out there.' },

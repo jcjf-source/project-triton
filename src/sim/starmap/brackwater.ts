@@ -8,6 +8,7 @@ export const brackwater: SystemDef = {
   name: 'Brackwater',
   faction: 'free-captains',
   blurb: 'A sick green haze over a swamp world and a field of wrecks. Pirates drink here; so does everyone else, quietly.',
+  chart: [68, 40],
   sun: { pos: [-90000, -20000, 30000], radius: 5000, color: '#d8ff9a' },
   nebula: ['#1d3a10', '#3a0f2a'],
   ambient: '#3a5236',
@@ -20,6 +21,7 @@ export const brackwater: SystemDef = {
       blurb: 'A freighter hull nobody bothered to tow away, then a few more welded on. Prices are fair if you are armed.',
       pos: [0, 0, 0],
       prices: { rations: 1.3, alloy: 1.1, coolant: 0.7, medicine: 1.5 },
+      economy: 'frontier',
       rumors: [
         { who: 'Captain with one eye', text: 'Shoot first in the Wrecks. Anything there that is not shooting at you is a corpse or a lie.' },
         { who: 'Fence', text: 'Coolant falls off Directorate convoys all the time. Gravity is terrible out here.' },
@@ -33,6 +35,7 @@ export const brackwater: SystemDef = {
       blurb: 'A cooker hidden in Bracken\'s shadow, brewing stims that pass for medicine and sometimes are.',
       pos: [-12000, -1500, -12000],
       prices: { rations: 1.4, alloy: 1.25, coolant: 1.2, medicine: 0.7 },
+      economy: 'medical',
       rumors: [
         { who: 'Cook', text: 'Half of it is real medicine. Saint Brannoc never asks which half.' },
         { who: 'Lookout', text: 'Directorate cutters patrol the Corvane gate some weeks. Some weeks they are buying.' },

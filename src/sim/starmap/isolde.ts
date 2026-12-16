@@ -8,6 +8,7 @@ export const isolde: SystemDef = {
   name: 'Isolde',
   faction: 'isolde-combine',
   blurb: 'A blue star and its orange companion over a ringed violet giant. The gate franchise is headquartered here.',
+  chart: [16, 32],
   sun: { pos: [-70000, 30000, -80000], radius: 6500, color: '#cfe0ff' },
   companion: { pos: [-40000, 10000, -110000], radius: 3000, color: '#ffb060' },
   nebula: ['#0f4a3a', '#5a6a1c'],
@@ -21,6 +22,7 @@ export const isolde: SystemDef = {
       blurb: 'Glass, marble and quiet carpets. The Combine\'s tower, where gate tolls turn into money.',
       pos: [0, 0, 0],
       prices: { rations: 1.35, alloy: 1.2, coolant: 1.15, medicine: 0.75 },
+      economy: 'tourism',
       rumors: [
         { who: 'Actuary', text: 'Gate insurance is the most profitable policy we write. Ships never go missing in a gate. Officially.' },
         { who: 'Junior partner', text: 'There is a floor in the Spire with no button in the lift. It is the gate records department.' },
@@ -33,7 +35,8 @@ export const isolde: SystemDef = {
       bar: 'The Orangery',
       blurb: 'Orbital estates over a garden world, growing food for people who never ask what it costs.',
       pos: [-17000, 2000, -8500],
-      prices: { rations: 0.7, alloy: 1.3, coolant: 1.35, medicine: 1.15 },
+      prices: { rations: 0.7, alloy: 1.3, coolant: 1.35, medicine: 1.15, luxuries: 0.75 },
+      economy: 'agri',
       rumors: [
         { who: 'Gardener', text: 'Two suns means two shadows. You stop noticing. Then one day you see three.' },
         { who: 'Heiress', text: 'Father bought the Triton salvage rights before I was born. He says it is the best investment he never made.' },
