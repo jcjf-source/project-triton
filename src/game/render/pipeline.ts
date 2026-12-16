@@ -117,6 +117,7 @@ const compositeMat = new THREE.ShaderMaterial({
   uniforms: {
     tColor: { value: null }, tDepth: { value: null }, tBloom: { value: null }, tShafts: { value: null },
     tAdapt: { value: null }, adaptOn: { value: 0 }, adaptKey: { value: 0.04 },
+    tDirt: { value: null }, rush: { value: 0 },
     logFar: { value: 1 }, projInv: { value: new THREE.Matrix4() },
     hasLook: { value: 0 }, sunView: { value: new THREE.Vector3() }, sunUv: { value: new THREE.Vector2() },
     sunOn: { value: 0 }, sunW: { value: 0 }, sunColor: { value: new THREE.Color() }, sunSize: { value: 0.01 },
@@ -128,7 +129,8 @@ const compositeMat = new THREE.ShaderMaterial({
   fragmentShader: /* glsl */ `
     varying vec2 vUv;
     uniform sampler2D tColor, tDepth, tBloom, tShafts, tAdapt;
-    uniform float adaptOn, adaptKey;
+    uniform float adaptOn, adaptKey, rush;
+    uniform sampler2D tDirt;
     uniform mat4 projInv;
     uniform float hasLook, sunOn, sunW, sunSize, hazeDensity, hazeGlow, bloom, flare, aspect, exposure, saturation, contrast;
     uniform vec3 sunView, sunColor, hazeColor, tint, shadows;
@@ -171,6 +173,14 @@ const compositeMat = new THREE.ShaderMaterial({
 
     void main(){
       vec3 col = texture2D(tColor, vUv).rgb;
+      if (rush > .001) {
+        // Speed blur: smear toward the edges, strongest at the rim, none in the middle where you aim.
+        vec2 dir = (vUv - .5);
+        float k = rush*dot(dir, dir)*.35;
+        vec3 acc = col;
+        for (int i = 1; i < 8; i++) acc += texture2D(tColor, vUv - dir*k*float(i)/7.).rgb;
+        col = acc/8.;
+      }
       if (hasLook > .5) {
         float w = viewW(texture2D(tDepth, vUv).r);
         vec4 vp = projInv*vec4(vUv*2. - 1., 1., 1.);
@@ -183,7 +193,10 @@ const compositeMat = new THREE.ShaderMaterial({
         col = col*T + inscatter*(1. - T);
         col += texture2D(tShafts, vUv).rgb*sunColor;
       }
-      col = mix(col, texture2D(tBloom, vUv).rgb/6., bloom);
+      vec3 glow = texture2D(tBloom, vUv).rgb/6.;
+      col = mix(col, glow, bloom);
+      // Lens dirt: smudges that only show where bright light blooms across them.
+      col += glow*texture2D(tDirt, vUv).r*bloom*2.5;
       if (hasLook > .5 && sunOn > 0.) {
         // How much of the sun is visible, from a few depth taps around its centre.
         float vis = 0.;
@@ -229,6 +242,37 @@ const adaptMat = new THREE.ShaderMaterial({
 
 const LEVELS = 6;
 
+/** A procedural lens-dirt texture: soft smudges, a few rings and fine specks. */
+function lensDirt(): THREE.CanvasTexture {
+  const c = document.createElement('canvas');
+  c.width = 512;
+  c.height = 288;
+  const g = c.getContext('2d')!;
+  g.fillStyle = '#000';
+  g.fillRect(0, 0, c.width, c.height);
+  let s = 1234567;
+  const rnd = () => ((s = (Math.imul(s, 1103515245) + 12345) >>> 0) / 4294967296);
+  const blob = (x: number, y: number, r: number, a: number) => {
+    const grad = g.createRadialGradient(x, y, 0, x, y, r);
+    grad.addColorStop(0, `rgba(255,255,255,${a})`);
+    grad.addColorStop(1, 'rgba(255,255,255,0)');
+    g.fillStyle = grad;
+    g.fillRect(x - r, y - r, r * 2, r * 2);
+  };
+  for (let i = 0; i < 40; i++) blob(rnd() * 512, rnd() * 288, 20 + rnd() * 70, 0.05 + rnd() * 0.12);
+  g.strokeStyle = 'rgba(255,255,255,0.12)';
+  for (let i = 0; i < 8; i++) {
+    g.lineWidth = 1 + rnd() * 2;
+    g.beginPath();
+    g.arc(rnd() * 512, rnd() * 288, 6 + rnd() * 18, 0, Math.PI * 2);
+    g.stroke();
+  }
+  for (let i = 0; i < 300; i++) blob(rnd() * 512, rnd() * 288, 1 + rnd() * 3, 0.2 + rnd() * 0.4);
+  const t = new THREE.CanvasTexture(c);
+  t.colorSpace = THREE.NoColorSpace;
+  return t;
+}
+
 export class Pipeline {
   readonly renderer: THREE.WebGLRenderer;
   private hdr!: THREE.WebGLRenderTarget;
@@ -236,6 +280,7 @@ export class Pipeline {
   private mips: THREE.WebGLRenderTarget[] = [];
   private adapt = [rt(1, 1), rt(1, 1)];
   private adaptFresh = true;
+  private dirt = lensDirt();
   private lastLook: unknown = null;
   readonly output: THREE.WebGLRenderTarget;
   private quad = new FullScreenQuad();
@@ -378,6 +423,9 @@ export class Pipeline {
     u.tBloom.value = this.mips[0].texture;
     u.tShafts.value = this.shafts.texture;
     u.tAdapt.value = this.adapt[0].texture;
+    u.tDirt.value = this.dirt;
+    const speed = (scene.userData.camSpeed as number | undefined) ?? 0;
+    u.rush.value = THREE.MathUtils.smoothstep(speed, 350, 2600);
     u.adaptOn.value = look ? 1 : 0;
     u.logFar.value = logFar;
     u.projInv.value.copy(camera.projectionMatrixInverse);
