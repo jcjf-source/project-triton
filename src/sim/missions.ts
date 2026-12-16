@@ -5,7 +5,7 @@ export { jumpsBetween } from './regions';
 import { cargoUsed, holdSize, type Pilot } from './pilot';
 import { hash, makeRng } from './rng';
 import { findStation, SYSTEMS } from './systems';
-import { baseMult, GOOD_IDS, GOODS } from './trade';
+import { baseMult, economyOf, GOOD_IDS, GOODS } from './trade';
 import type { StationDef, SystemDef, Vec3 } from './types';
 import { FACTIONS } from './factions';
 
@@ -32,6 +32,9 @@ function clientFor(rnd: () => number, sys: SystemDef, st: StationDef): string {
 }
 const SEALED = ['Sealed freight', 'Diplomatic pouches', 'Sample cases', 'Relay components', 'Personal effects', 'Unmarked crates'];
 const OUTLAWS = ['Red Ossory', 'Ma Kettle', 'The Tallyman', 'Sorrel Vane', 'Blackwater Jim', 'Hesper Grail', 'Coldhand', 'Little Absalom'];
+const CONTRABAND = ['Unlicensed stims', 'Gate-ring offcuts', 'Directorate case files', 'Unregistered weapons', 'Ward Six samples'];
+const WRECKS = ['Margery Dawe', 'Kindly Light', 'Ninth of March', 'Hollis & Daughters', 'Small Mercy', 'Glass Heron'];
+const ITEMS = ['flight recorder', 'cargo manifest', 'captain\'s log', 'sealed strongbox'];
 const MARKS = ['K-7', 'Lantern', 'Old Nine', 'Sedge', 'Calder', 'Whist', 'Mile Zero', 'Fallow'];
 
 type V = Vec3;
@@ -64,7 +67,33 @@ export function boardAt(p: Pilot, st: StationDef): Mission[] {
     const roll = rnd();
     let m: Mission | null = null;
 
-    if (roll < 0.28 && others.length) {
+    // Free Captains and frontier stations deal in things other people will not carry.
+    const shady = faction === 'free-captains' || economyOf(st) === 'frontier';
+    if (shady && rnd() < 0.35 && others.length) {
+      const o = pick(rnd, others);
+      const units = 2 + Math.floor(rnd() * 5);
+      const cargo = pick(rnd, CONTRABAND);
+      const span = dist(st.pos, o.s.pos) / 1000;
+      m = {
+        id, kind: 'courier', contraband: true, from: st.id, system: o.sys.id, to: o.s.id, units, cargoName: cargo, risk: Math.max(2, risk),
+        title: `Smuggle: ${o.s.name}`,
+        brief: `${cargo}, ${units} units, to a buyer at ${o.s.name} in ${o.sys.name}. Customs in patrolled space scan arrivals at the gate. Get caught and you lose the cargo, a fine and some friends.`,
+        reward: round10((300 + o.jumps * 520 + span * 12 + units * 40) * (0.9 + risk * 0.2)),
+        duration: Math.round(420 + o.jumps * 500 + span * 7),
+      };
+    } else if (roll >= 0.9 && roll < 0.96) {
+      // Recovery: fetch something from a wreck and bring it back here.
+      const sys = pick(rnd, near);
+      const wreck = pick(rnd, WRECKS), item = pick(rnd, ITEMS);
+      m = {
+        id, kind: 'recover', from: st.id, system: sys.id, to: st.id, pos: randomSpot(sys, rnd), risk,
+        placeName: `Wreck of the ${wreck}`, cargoName: item,
+        title: `Recover: the ${wreck}`,
+        brief: `The ${wreck} went dark in ${sys.name}. Find the wreck, scan it (V) to pull the ${item}, and bring it back to ${st.name}.${risk > 1 ? ' Scavengers have been seen nearby.' : ''}`,
+        reward: round10((420 + (sys.id === here.id ? 0 : 280) + risk * 160) * (1 + remoteness(sys) * 0.1)),
+        duration: 2100,
+      };
+    } else if (roll < 0.28 && others.length) {
       const o = pick(rnd, others);
       const units = 2 + Math.floor(rnd() * 8);
       const span = dist(st.pos, o.s.pos) / 1000;
@@ -193,11 +222,43 @@ export function expire(p: Pilot): Mission[] {
   return late;
 }
 
-/** Called on docking: hands over courier freight bound for this station. Returns the finished jobs. */
+/** Called on docking: hands over courier freight and recovered items bound for this station. Returns the finished jobs. */
 export function deliverCourier(p: Pilot, st: StationDef): Mission[] {
-  const due = career(p).missions.filter((m) => m.kind === 'courier' && m.to === st.id);
-  for (const m of due) complete(p, m);
+  const due = career(p).missions.filter((m) => m.to === st.id && (m.kind === 'courier' || (m.kind === 'recover' && m.got)));
+  for (const m of due) {
+    complete(p, m);
+    if (m.contraband) changeRep(p, 'free-captains', 4);
+  }
   return due;
+}
+
+/** recover: the item is aboard. Takes one unit of hold space until delivered. */
+export function pickUp(p: Pilot, m: Mission): boolean {
+  if (m.kind !== 'recover' || m.got) return false;
+  if (holdSize(p) - cargoUsed(p) < 1) return false;
+  m.got = true;
+  return true;
+}
+
+/** How hard customs look in each kind of space, per gate arrival. */
+export function customsChance(sys: SystemDef): number {
+  if (sys.faction === 'sol-directorate') return 0.45;
+  if (sys.faction === 'isolde-combine') return 0.3;
+  if (sys.faction === 'free-captains' || sys.faction === 'unclaimed') return 0;
+  return sys.pirates.length ? 0.08 : 0.2;
+}
+
+export interface Seizure { missions: Mission[]; fine: number }
+
+/** Customs scan on arriving through a gate. `r` is a random 0..1. Returns what was seized, or null. */
+export function customs(p: Pilot, sys: SystemDef, r: number): Seizure | null {
+  const hot = career(p).missions.filter((m) => m.contraband);
+  if (!hot.length || r >= customsChance(sys)) return null;
+  const fine = Math.min(p.credits, round10(hot.reduce((a, m) => a + m.reward, 0) * 0.4));
+  p.credits -= fine;
+  for (const m of hot) fail(p, m);
+  changeRep(p, sys.faction, -12);
+  return { missions: hot, fine };
 }
 
 export function canSupply(p: Pilot, m: Mission, st: StationDef): boolean {
@@ -224,7 +285,7 @@ export function bountyKill(p: Pilot, m: Mission): boolean {
 
 /** Death costs every job that needed you or your hold. */
 export function onDeath(p: Pilot): Mission[] {
-  const lost = career(p).missions.filter((m) => m.kind === 'courier' || m.kind === 'escort');
+  const lost = career(p).missions.filter((m) => m.kind === 'courier' || m.kind === 'escort' || (m.kind === 'recover' && m.got));
   for (const m of lost) fail(p, m);
   career(p).data = [];
   return lost;
@@ -232,6 +293,10 @@ export function onDeath(p: Pilot): Mission[] {
 
 /** Where a mission wants you to go next, if it is somewhere in particular. */
 export function missionTarget(m: Mission): { system: string; name: string; pos: V } | null {
+  if (m.kind === 'recover' && m.got) {
+    const at = findStation(m.to!);
+    return at ? { system: at.system.id, name: at.station.name, pos: at.station.pos } : null;
+  }
   if (m.pos) return { system: m.system, name: m.placeName ?? m.title, pos: m.pos };
   if (m.kind === 'escort') return null;
   const at = m.to ? findStation(m.to) : null;

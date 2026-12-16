@@ -235,7 +235,9 @@ export class Hud {
     this.text(`Jumps: ${s.jumps}`, w - 24, 78, 14, DIM, 'right');
     this.text(s.system, 24, 36, 18, INK, 'left', 600);
     this.text('H for controls  ·  V scanner', 24, 57, 13, DIM);
-    (s.objectives ?? []).forEach((line, i) => this.text(line, 24, 86 + i * 19, 14, MISSION));
+    // Jobs go under the story objective, however many lines that wraps to.
+    const below = this.objectiveEl.textContent ? this.objectiveEl.offsetHeight + 10 : 0;
+    (s.objectives ?? []).forEach((line, i) => this.text(line, 24, 86 + below + i * 19, 14, MISSION));
     g.shadowBlur = 0;
   }
 }

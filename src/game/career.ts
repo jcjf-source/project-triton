@@ -5,7 +5,8 @@ import {
   type Site, type Survey,
 } from '../sim/exploration';
 import { danger } from '../sim/regions';
-import { bountyKill, complete, deliverCourier, expire, fail, MARK_RANGE, missionTarget, onDeath } from '../sim/missions';
+import { FACTIONS } from '../sim/factions';
+import { bountyKill, complete, customs, customsChance, pickUp, deliverCourier, expire, fail, MARK_RANGE, missionTarget, onDeath } from '../sim/missions';
 import type { Pilot } from '../sim/pilot';
 import { findStation, SYSTEMS } from '../sim/systems';
 import type { StationDef } from '../sim/types';
@@ -77,6 +78,7 @@ export class CareerControl {
   private hooks: CareerHooks;
   private world: World | null = null;
   private props = new Map<string, THREE.Object3D>();
+  private wrecks = new Map<string, THREE.Object3D>();
   private bounty = new Map<Npc, string>();
   private escort: Escort | null = null;
   private scan: Scan | null = null;
@@ -109,12 +111,47 @@ export class CareerControl {
     this.escort = null;
     this.scan = null;
     this.wave = null;
+    this.wrecks.clear();
     for (const s of sitesIn(world.def)) {
       const o = buildProp(s);
       world.scene.add(o);
       this.props.set(s.id, o);
     }
     this.spawnBounties();
+  }
+
+  /** Call after arriving through a gate: customs may scan for contraband. */
+  arrived(): void {
+    if (!this.world) return;
+    const def = this.world.def;
+    const hot = career(this.p).missions.some((m) => m.contraband);
+    const seized = customs(this.p, def, Math.random());
+    if (seized) {
+      this.say(`${FACTIONS[def.faction]?.name ?? 'Customs'}: Cargo scan positive. Contraband seized, fine ${seized.fine.toLocaleString('en')} cr.`, 'warn');
+      this.hooks.sound.alarm();
+    } else if (hot && customsChance(def) > 0) this.say('Customs scan: clean. Keep moving.');
+  }
+
+  /** Wrecks for recovery jobs, with scavengers on the riskier ones. Called every frame; cheap when nothing changes. */
+  private syncWrecks(): void {
+    if (!this.world) return;
+    const want = career(this.p).missions.filter((m) => m.kind === 'recover' && !m.got && m.system === this.system && m.pos);
+    for (const [id, o] of this.wrecks) {
+      if (!want.some((m) => m.id === id)) {
+        dispose(o);
+        this.wrecks.delete(id);
+      }
+    }
+    for (const m of want) {
+      if (this.wrecks.has(m.id)) continue;
+      const o = buildProp({ id: m.id, system: m.system, kind: 'derelict', name: m.placeName ?? '', pos: m.pos!, value: 0, text: '' });
+      this.world.scene.add(o);
+      this.wrecks.set(m.id, o);
+      for (let i = 1; i < m.risk; i++) {
+        const home = v3(m.pos!);
+        this.hooks.addNpc(new Pirate(home, home.clone().add(new THREE.Vector3().randomDirection().multiplyScalar(600))));
+      }
+    }
   }
 
   /** Leaving through a gate abandons any escort in progress. */
@@ -233,6 +270,14 @@ export class CareerControl {
     const c = career(this.p);
     const opts: Scan[] = [];
     for (const m of c.missions) {
+      if (m.kind !== 'recover' || m.got || m.system !== this.system || !m.pos) continue;
+      opts.push({ id: m.id, name: m.placeName ?? 'wreck', at: v3(m.pos), range: MARK_RANGE, t: 0, finish: () => {
+        if (!c.missions.includes(m)) return;
+        if (pickUp(this.p, m)) this.say(`Got the ${m.cargoName}. Bring it back to ${findStation(m.to!)?.station.name}.`, 'good');
+        else this.say(`No room in the hold for the ${m.cargoName}. Make one unit of space and scan again.`, 'warn');
+      } });
+    }
+    for (const m of c.missions) {
       if (m.kind !== 'survey' || m.system !== this.system || !m.pos) continue;
       opts.push({ id: m.id, name: m.placeName ?? 'survey mark', at: v3(m.pos), range: MARK_RANGE, t: 0, finish: () => {
         if (!c.missions.includes(m)) return;
@@ -283,6 +328,8 @@ export class CareerControl {
   /** Call every frame while flying. */
   update(dt: number, player: Ship, npcs: Npc[], flying: boolean): void {
     this.time += dt;
+    this.syncWrecks();
+    for (const o of this.wrecks.values()) o.userData.update?.(this.time);
     this.cool = Math.max(0, this.cool - dt);
     const at = player.body.pos;
 
@@ -417,6 +464,8 @@ export class CareerControl {
       let what = m.title;
       if (m.kind === 'bounty') what = `${m.title}  ${m.killed ?? 0}/${m.targets}`;
       if (m.kind === 'supply') what = `${m.title}  ${Math.min(p.cargo[m.good!] ?? 0, m.units!)}/${m.units}  at ${findStation(m.to!)?.station.name}`;
+      if (m.kind === 'recover') what = m.got ? `${m.title}  (return to ${findStation(m.to!)?.station.name})` : m.title;
+      if (m.kind === 'courier' && m.contraband) what = `${m.title}  (contraband)`;
       if (m.kind === 'escort') what = this.escort?.mission === m ? `${m.title}  hull ${Math.round((this.escort.npc.hull / this.escort.npc.hullMax) * 100)}%` : `${m.title}  (launch from ${findStation(m.from)?.station.name})`;
       return `${what}${away}${clock}`;
     });

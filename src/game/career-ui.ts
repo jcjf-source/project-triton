@@ -12,7 +12,7 @@ import { h } from './ui';
 export type Act = (fn: () => unknown) => () => void;
 
 const cr = (n: number) => `${n.toLocaleString('en')} cr`;
-const KIND_LABEL: Record<Mission['kind'], string> = { courier: 'Courier', supply: 'Supply', bounty: 'Bounty', escort: 'Escort', survey: 'Survey' };
+const KIND_LABEL: Record<Mission['kind'], string> = { courier: 'Courier', supply: 'Supply', bounty: 'Bounty', escort: 'Escort', survey: 'Survey', recover: 'Recovery' };
 
 function ago(s: number): string {
   if (s < 90) return 'just now';

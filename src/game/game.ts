@@ -468,6 +468,7 @@ export class Game {
     this.sound.release();
     this.setMode('flying');
     this.hud.say(`${this.world.def.name} system, ${FACTIONS[this.world.def.faction]?.name ?? 'unclaimed'} space. Jump ${this.pilot.jumps.length} logged.`);
+    this.career.arrived();
     const mouth = this.world.lanes.flatMap((l) => [l.from, l.to]).sort((m, n) => m.distanceTo(at) - n.distanceTo(at))[0];
     this.nav = this.navs.findIndex((n) => n.pos === mouth);
     const next = this.plotted ? routeGate(this.world.def.id, this.plotted) : null;
