@@ -34,7 +34,22 @@ Then open the address it prints. You need a desktop browser with WebGL 2, a mous
 
 **Spoilers:** `src/sim/seepage.ts` decides what goes wrong and when. Skip it, and the parts of `src/game/game.ts` that use it, if you want to be surprised.
 
-To add a star system, add an entry to `src/sim/systems.ts` and link it with a pair of gates. The tests check that gates connect and nothing is buried in a planet.
+To add a star system, write it as a file in `src/sim/starmap/` (copy one of the others), add it to `SYSTEMS` in `src/sim/systems.ts`, and link it with a pair of gates. Give it a faction from `src/sim/factions.ts`, a `look` from `src/sim/look.ts` and planets from `PLANET_STYLES` in `src/sim/planets.ts`. The tests check that gates connect both ways, every system can be reached, every gate and station sits at the end of a lane, and nothing is buried in a planet, a ring or a sun.
+
+### The map
+
+| System | Held by | Gates to | What it looks like |
+|---|---|---|---|
+| Halden | Halden Freight Compact | Verge, Hearth, Corvane | Warm freight hub, the start |
+| Verge | Verge Free Stations | Halden, Brackwater, Glasswing | Magenta storm clouds at the edge of the map |
+| Hearth | Hearth Cooperative | Halden, Isolde | Gold light over an ocean world |
+| Corvane | Corvane Mining Guild | Halden, Brackwater | Red dwarf, a lava world, two thick asteroid belts |
+| Brackwater | Brackwater Free Captains | Corvane, Verge | Sick green haze, a swamp world, a field of wrecks |
+| Isolde | Isolde Combine | Hearth, Aurelian | Binary star, ringed violet giant, garden world |
+| Aurelian | Sol Directorate | Isolde, Sol | Blue giant over the navy yards |
+| Sol | Sol Directorate | Aurelian, Hush | Neptune and Triton up close; Earth, Mars, Jupiter and Saturn down the Inner Lane |
+| Glasswing | Glasswing Institute | Verge, Hush | White dwarf and ice fields |
+| Hush | Unclaimed | Glasswing, Sol | A dim red star and an almost black sky |
 
 All models, textures and sounds are generated in code, so there are no asset files.
 

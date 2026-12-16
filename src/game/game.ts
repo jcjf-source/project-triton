@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { FACTIONS } from '../sim/factions';
 import { GUN_DAMAGE, HULL_MAX, newPilot, recordJump, SHIELD_MAX, type Pilot } from '../sim/pilot';
 import { rumorsAt } from '../sim/rumors';
 import { loadPilot, savePilot } from '../sim/save';
@@ -317,7 +318,7 @@ export class Game {
     this.flash = 1;
     this.sound.release();
     this.setMode('flying');
-    this.hud.say(`${this.world.def.name} system. Jump ${this.pilot.jumps.length} logged.`);
+    this.hud.say(`${this.world.def.name} system, ${FACTIONS[this.world.def.faction]?.name ?? 'unclaimed'} space. Jump ${this.pilot.jumps.length} logged.`);
     const mouth = this.world.lanes.flatMap((l) => [l.from, l.to]).sort((m, n) => m.distanceTo(at) - n.distanceTo(at))[0];
     this.nav = this.navs.findIndex((n) => n.pos === mouth);
 
