@@ -3,7 +3,7 @@ import { FACTIONS } from '../sim/factions';
 import { hullOf, shotDamage, type HullDef } from '../sim/hulls';
 import { GUN_DAMAGE, HULL_MAX, newPilot, recordJump, SHIELD_MAX, shieldMax, type Pilot, missilesOf } from '../sim/pilot';
 import {
-  ACTS, arrivalWhisper, choiceHere, shown, currentMission, currentObjective, fill, journal, objectiveGate, objectiveSpot, objectiveStation, objectiveSystem,
+  ACTS, arrivalWhisper, choiceHere, shown, storyBeat, currentMission, currentObjective, fill, journal, objectiveGate, objectiveSpot, objectiveStation, objectiveSystem,
   objectiveText, storyChoose, storyEvent, storyOf, storySoFar, storyTalk, waveSize, type Line, type Note,
 } from '../sim/campaign';
 import { routeGate, visitedSystems } from '../sim/route';
@@ -117,6 +117,8 @@ export class Game {
   private radioWait = 0;
   /** A brief shiver on the lens when the open channel speaks. */
   private storyFx = 0;
+  /** When we last came out of a gate, so an act card waits for the system card to clear. */
+  private arrivedAt = -99;
 
   constructor(canvas: HTMLCanvasElement, uiRoot: HTMLElement) {
     this.canvas = canvas;
@@ -416,7 +418,7 @@ export class Game {
     p.hull = this.player.hull;
     if (!quiet) this.career.docked(st);
     notePrices(p, st);
-    const story = storyEvent(p, { type: 'dock', station: st.id });
+    const story = [...storyEvent(p, { type: 'dock', station: st.id }), ...(quiet ? [] : storyBeat(p, 'dock', st.id))];
     rumors.unshift(...storyTalk(p, st.id));
     this.save();
     if (!quiet) this.sound.clamp();
@@ -480,6 +482,8 @@ export class Game {
     this.sound.release();
     this.sound.clamp(true);
     this.hud.say(`${st.name}: Clear skies, ${this.pilot.callsign}.`);
+    const beat = storyBeat(this.pilot, 'launch', this.world.def.id);
+    if (beat.length) this.tell(beat);
     this.career.launched(st);
   }
 
@@ -527,7 +531,8 @@ export class Game {
     this.card.show(this.world.def, this.visits(this.world.def.id) <= 1 ? 'First visit.' : '');
     const whisper = arrivalWhisper(this.pilot);
     if (whisper) this.hud.say(whisper, 'warn');
-    this.tell(this.storyAfterJump);
+    this.arrivedAt = this.time;
+    this.tell([...this.storyAfterJump, ...storyBeat(this.pilot, 'jump', this.world.def.id)]);
     this.storyAfterJump = [];
 
     const right = new THREE.Vector3(1, 0, 0).applyQuaternion(b.quat);
@@ -627,8 +632,11 @@ export class Game {
       if (n.kind === 'secret') this.hud.say(`Journal: ${n.text}`, 'good');
       if (n.kind === 'lines') this.radio.push(...n.lines);
       if (n.kind === 'act') {
-        this.hud.banner(n.act > 5 ? 'Epilogue' : `Act ${n.act}`, n.name);
-        this.sting('knock');
+        const wait = Math.max(0, 7 - (this.time - this.arrivedAt));
+        setTimeout(() => {
+          this.hud.banner(n.act > 5 ? 'Epilogue' : `Act ${n.act}`, n.name);
+          this.sting('knock');
+        }, wait * 1000);
       }
     }
     if (notes.length) {
@@ -1163,6 +1171,12 @@ export class Game {
     this.use = this.mode === 'flying' ? this.findUse() : null;
     this.sightLandmarks();
     this.hud.objective(objectiveText(this.pilot, this.world.def.id));
+    // Landmarks have something to say once, when you come close.
+    for (const lm of this.world.def.landmarks ?? []) {
+      if (this.mode !== 'flying' || b.pos.distanceTo(v3(lm.pos)) > 1800) continue;
+      const beat = storyBeat(this.pilot, 'landmark', lm.id);
+      if (beat.length) this.tell(beat);
+    }
     const spot = this.mode === 'flying' ? objectiveSpot(this.pilot) : null;
     if (spot?.radius && spot.system === this.world.def.id && b.pos.distanceTo(v3(spot.pos)) < spot.radius) {
       this.tell(storyEvent(this.pilot, { type: 'reach', system: spot.system, pos: [b.pos.x, b.pos.y, b.pos.z] }));

@@ -90,6 +90,8 @@ export interface StoryState {
    * missions are added or reordered. Missing until the first mission is finished.
    */
   missionId?: string;
+  /** One-off beats that have played (see BEATS). Missing in older saves. */
+  beats?: string[];
 }
 
 export type Note =
@@ -734,6 +736,10 @@ export function objectiveText(p: Pilot, here?: string): string {
   const s = storyOf(p);
   let text = fill(p, o.hint);
   if (o.kind === 'destroy' && o.count > 1) text += ` (${s.kills}/${o.count})`;
+  if (o.kind === 'wrong') {
+    const n = p.jumps.length - s.stepJumps;
+    text += ` (${n} jump${n === 1 ? '' : 's'} so far)`;
+  }
   if (o.kind === 'deliver') {
     const have = p.cargo[o.good] ?? 0;
     text += ` (${have}/${o.qty} aboard)`;
@@ -1063,4 +1069,68 @@ function noticeWrong(p: Pilot, wrong: Wrong): Note[] {
 /** Every kind of anomaly seen so far, in the order you saw them. */
 export function shown(p: Pilot): string[] {
   return (storyOf(p).seen ?? []).map((w) => SHOWN[w]).filter(Boolean);
+}
+
+// ---------------------------------------------------------------- beats
+
+/**
+ * Small one-off moments between missions: a voice on the channel, a bartender
+ * who remembers you, a landmark that knows your name. Each plays once. They keep
+ * the dread building while you're off hauling freight. `minAct`/`maxAct` bound
+ * them to a stretch of the story; `before` keeps a teaser from playing once
+ * that mission is done.
+ */
+export interface Beat {
+  id: string;
+  on: 'jump' | 'dock' | 'launch' | 'landmark';
+  /** Station for dock, system for jump and launch, landmark id for landmark. */
+  at?: string;
+  minJumps?: number;
+  minAct?: number;
+  maxAct?: number;
+  before?: string;
+  lines: Line[];
+}
+
+export const BEATS: Beat[] = [
+  // Act I: almost nothing. Almost.
+  { id: 'first-count', on: 'jump', minJumps: 1, maxAct: 1, lines: [{ who: VOICE, text: '...one.' }] },
+  { id: 'inbound-twice', on: 'jump', minJumps: 3, maxAct: 2, lines: [{ who: 'Gate control', text: '{callsign}, we show you inbound twice. Disregard. Sensor echo. Welcome back.' }] },
+  { id: 'same-jacket', on: 'dock', at: 'low-harbor', minJumps: 4, maxAct: 2, lines: [{ who: 'Bartender', text: "Back already? You were in an hour ago. No? Must be someone else. Same jacket, though. Same way of sitting." }] },
+  { id: 'wrong-channel', on: 'launch', minJumps: 6, maxAct: 3, lines: [{ who: 'Unknown contact', text: "{callsign}? Is that you? ...Sorry. Wrong channel. You sounded just like me." }] },
+  // Places you can reach early, before the story sends you there.
+  { id: 'okon-teaser', on: 'dock', at: 'parallax-observatory', before: 'ward-six', lines: [{ who: ASTRO, text: "A frequent traveller. I can tell by how the ice rang when you came in. Could I weigh you some time? It doesn't hurt. Not you, anyway." }] },
+  { id: 'sol-early', on: 'jump', at: 'sol', maxAct: 3, lines: [{ who: 'Triton Station control', text: 'Welcome to Sol, {callsign}. Customs queue is six hours. Please keep clear of the old gate. Please do not answer it if it hails you.' }] },
+  { id: 'memorial-early', on: 'dock', at: 'halvorsen-memorial', before: 'memorial', lines: [{ who: 'Curator', text: "We don't get visitors. Sign the book? ...Oh. You've signed it before. Twice. The handwriting's yours, look." }] },
+  { id: 'hush-early', on: 'jump', at: 'hush', before: 'first-gate', lines: [{ who: VOICE, text: "Too early. You don't know yet. Go back and count." }] },
+  { id: 'lantern-early', on: 'dock', at: 'the-lantern', before: 'first-gate', lines: [{ who: NADIA, text: "You found us the long way round. Have a drink. Don't go down the end corridor. Not yet. He's not ready to meet you." }] },
+  // Landmarks, each with something to say once you've started to understand.
+  { id: 'lm-old-lane', on: 'landmark', at: 'halden-old-lane', minAct: 2, lines: [{ who: VOICE, text: 'The old ring hums your callsign. {callsign}. {callsign}. Then the number: {jumps}.' }] },
+  { id: 'lm-beacons', on: 'landmark', at: 'verge-beacon-field', minAct: 2, lines: [{ who: 'Survey beacon', text: 'Callsign {callsign}. Callsign {callsign}. Registered here before you were born. Awaiting collection.' }] },
+  { id: 'lm-picket', on: 'landmark', at: 'glasswing-picket', minAct: 2, lines: [{ who: 'Institute picket', text: 'Mass reading on passing ship: low by point four grams times {jumps}. Logged. Logged. Logged.' }] },
+  { id: 'lm-leviathan', on: 'landmark', at: 'brackwater-leviathan', minAct: 2, lines: [{ who: VOICE, text: "There are names scratched inside the hull. Forty-one of them. The last one is still being scratched." }] },
+  { id: 'lm-rig-seven', on: 'landmark', at: 'corvane-rig-seven', minAct: 2, lines: [{ who: 'Rig Seven, automated', text: 'Shift change. Crew of nine reporting. Crew of nine reporting. Crew of nine reporting. Crew of nine.' }] },
+  { id: 'lm-sunfarm', on: 'landmark', at: 'hearth-sunfarm', minAct: 3, lines: [{ who: 'Sunfarm keeper', text: 'Panel eleven casts two shadows when a ship goes through the Halden gate. We just farm round it.' }] },
+  { id: 'lm-mirror', on: 'landmark', at: 'isolde-concord-mirror', minAct: 3, lines: [{ who: 'Concord Mirror', text: 'Billing event. Pattern {callsign}, entries {jumps}. Storage renewed. Thank you for travelling with Concourse.' }] },
+  { id: 'lm-mothball', on: 'landmark', at: 'aurelian-mothball', minAct: 3, lines: [{ who: 'Mothballed cruiser', text: 'Crew aboard: zero. Crew aboard: forty. Crew aboard: zero. Crew aboard: forty.' }] },
+  { id: 'lm-breakers', on: 'landmark', at: 'sol-proteus-breakers', minAct: 3, lines: [{ who: 'Shipbreaker', text: "That hull on the end? Your registry. Came out of the Triton Gate last week, nobody in it. We won't cut it. You want it back?" }] },
+  { id: 'lm-dead-buoys', on: 'landmark', at: 'hush-dead-buoys', lines: [{ who: VOICE, text: '...thirty-nine. Forty. Forty-one. Forty-one. Forty-one.' }] },
+];
+
+/** The beat for this moment, if one is due and hasn't played. Records it as played. */
+export function storyBeat(p: Pilot, on: Beat['on'], at: string): Note[] {
+  const s = storyOf(p);
+  s.beats ??= [];
+  const act = currentMission(p)?.act ?? 6;
+  const b = BEATS.find((x) => x.on === on
+    && !s.beats!.includes(x.id)
+    && (!x.at || x.at === at)
+    && p.jumps.length >= (x.minJumps ?? 0)
+    && act >= (x.minAct ?? 0) && act <= (x.maxAct ?? 9)
+    && (!x.before || !finished(p, x.before)));
+  if (!b) return [];
+  s.beats.push(b.id);
+  // Landmarks speak in the same broken voice as the open channel.
+  const said = on === 'landmark' ? b.lines.map((l) => ({ fx: 'ghost' as const, ...l })) : b.lines;
+  return lines(p, on === 'dock' ? 'Overheard' : '', said);
 }
