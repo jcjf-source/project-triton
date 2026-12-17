@@ -1,5 +1,5 @@
 /**
- * Sound lab: open /sounds.html under `npm run dev` to audition every engine and weapon
+ * Sound lab: open /sounds.html under `npm run dev` (sounds.html on the hosted site) to audition every engine and weapon
  * without flying anywhere. Not part of the game build.
  */
 import './style.css';
