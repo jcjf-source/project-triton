@@ -1,3 +1,4 @@
+import { quality } from './quality';
 import * as THREE from 'three';
 import { makeRng } from '../../sim/rng';
 import type { SystemLook } from '../../sim/look';
@@ -237,7 +238,7 @@ function bakeSkyNow(renderer: THREE.WebGLRenderer, look: SystemLook, sunDir: THR
     neb = nebulae.get(key)!;
   }
   neb.used = performance.now();
-  const target = new THREE.WebGLCubeRenderTarget(1024, { type: THREE.HalfFloatType, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter });
+  const target = new THREE.WebGLCubeRenderTarget(quality().skySize, { type: THREE.HalfFloatType, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter });
   const stars = starPass(look, sky.bandNormal, seed, neb.cube.texture);
   new THREE.CubeCamera(0.1, 100, target).update(renderer, stars.scene);
   stars.dispose();

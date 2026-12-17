@@ -1,3 +1,4 @@
+import { quality } from './render/quality';
 import * as THREE from 'three';
 import { resolveLook, type SystemLook } from '../sim/look';
 import { hash, makeRng } from '../sim/rng';
@@ -318,7 +319,7 @@ export class World {
     // The sun's light follows the camera so a small, sharp shadow map covers whatever is nearby.
     const light = (this.light = new THREE.DirectionalLight(def.sun.color, 4.2));
     light.castShadow = true;
-    light.shadow.mapSize.set(2048, 2048);
+    light.shadow.mapSize.setScalar(quality().shadowMap);
     const sc = light.shadow.camera;
     sc.left = sc.bottom = -800;
     sc.right = sc.top = 800;
@@ -362,7 +363,7 @@ export class World {
     for (const p of def.planets) {
       // Bake the planets that look biggest from the first station first.
       const near = def.stations[0] ? v3(def.stations[0].pos) : new THREE.Vector3();
-      const parts = buildPlanet(renderer, p, this.sunDir, 1, p.radius / Math.max(1, v3(p.pos).distanceTo(near) - p.radius));
+      const parts = buildPlanet(renderer, p, this.sunDir, quality().planets, p.radius / Math.max(1, v3(p.pos).distanceTo(near) - p.radius));
       parts.group.traverse((o) => (o.userData.noShadow = true));
       this.planets.push(parts);
       scene.add(parts.group);
