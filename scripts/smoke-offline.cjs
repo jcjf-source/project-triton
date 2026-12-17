@@ -74,6 +74,13 @@ async function check() {
     assert.match(await page.innerText('.brief'),/10\/10 aboard/);
     assert.deepEqual(errors,[]);
     console.log('Pilot export, malformed file, replacement cancellation and fresh install import verified');
+    const lab = await page.goto(url + 'sounds.html');
+    assert(lab.fromServiceWorker());
+    await page.getByRole('button', { name: 'Play gate jump' }).tap();
+    assert(await page.getByRole('button', { name: 'Play trade lane' }).isDisabled());
+    await page.getByRole('button', { name: 'Play gate jump', disabled: false }).waitFor({ timeout: 16000 });
+    assert.deepEqual(errors, []);
+    console.log('Offline Sound Lab jump completed');
   } finally {
     await browser.close();
   }
