@@ -6,7 +6,7 @@ import { flightObjective, storyEvent } from '../src/sim/campaign';
 import { newPilot } from '../src/sim/pilot';
 import { Checkpoints, loadPilot } from '../src/sim/save';
 import { SYSTEMS } from '../src/sim/systems';
-import { buy, buyPrice, GOOD_IDS, quoteTrade, sell, sellPrice } from '../src/sim/trade';
+import { buy, buyPrice, GOOD_IDS, quoteTrade, saleMargin, sell, sellPrice } from '../src/sim/trade';
 
 const makePilot = () => newPilot('Rook', '#00eaff', 18);
 describe('touch controls and preferences', () => {
@@ -118,6 +118,7 @@ describe('trade quotes', () => {
     p.playSeconds = 721;
     const snapshot = JSON.stringify(p);
     const second = quoteTrade(p,st,good,Infinity,'sell');
+    expect(saleMargin(p, good, second)).toBe(second.total - first.total);
     expect(JSON.stringify(p)).toBe(snapshot);
     expect(second.total).toBeLessThan(second.units * sellPrice(st,good,p.playSeconds,p));
     const bulk = structuredClone(p);

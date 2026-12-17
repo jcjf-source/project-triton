@@ -215,6 +215,12 @@ export function paidFor(p: Pilot, good: GoodId): number | null {
   return p.cargo[good] ? Math.round(career(p).basis?.[good] ?? 0) : null;
 }
 
+/** Round once per sale. The rounded per-unit average can be several credits
+ * off on a full hold, especially after a series of small purchases. */
+export function saleMargin(p: Pilot, good: GoodId, quote: Pick<ReturnType<typeof quoteTrade>, 'units' | 'total'>) {
+  return quote.total - Math.round((career(p).basis?.[good] ?? 0) * quote.units);
+}
+
 /** Sells up to `qty`. Each unit nudges the price down. Returns how many were sold. */
 export function sell(p: Pilot, st: StationDef, good: GoodId, qty: number): number {
   const { units, total, next } = quoteTrade(p, st, good, qty, 'sell');

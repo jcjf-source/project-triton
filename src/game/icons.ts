@@ -1,5 +1,14 @@
 /** Stroke icons share a 24-unit grid. The label belongs to the button. */
 const paths = {
+  'halden-compact': 'M12 2 3 7v10l9 5 9-5V7Z M3 7l9 5 9-5M12 12v10 M7 5l9 5v5',
+  'verge-free': 'M3 5l9 16 9-16-9 5-9-5ZM12 5V2 M4 17l-2 3m18-3 2 3',
+  'sol-directorate': 'M12 2 3 6v7q2 6 9 9 7-3 9-9V6ZM12 6v12M6 9l6 4 6-4M7 13l5 3 5-3',
+  'corvane-guild': 'M3 13l9-10 9 10-4 8H7ZM6 13h12M12 8v10 M8 10q4-4 8 0',
+  'free-captains': 'M3 4l18 16m0-16L3 20M6 4H3v4M18 4h3v4 M9 3l3 3 3-3M9 21l3-3 3 3',
+  'hearth-coop': 'M4 15c-4-9 10-9 9-13 8 6 10 13 2 17H8q-3 0-4-4ZM12 21v-9M8 12l4 4 5-6',
+  'isolde-combine': 'M12 2 2 10l10 12 10-12ZM2 10h20M12 2l-5 8 5 12 5-12-5-8Z',
+  'glasswing-institute': 'M12 5v14M9 12 2 4l1 10 6-2-4 8 4-1 3-5 3 5 4 1-4-8 6 2 1-10-7 8',
+  unclaimed: 'M12 2 9 9l-7 3 7 3 3 7 3-7 7-3-7-3Z',
   timer: 'M4 14a8 8 0 1 0 16 0 8 8 0 1 0-16 0 M9 2h6m-3 0v4m0 8 4-4m2-2 2-2',
   medal: 'M6 16a6 6 0 1 0 12 0 6 6 0 1 0-12 0 M9 10 4 2h5l5 8M12 7l3-5h5l-5 8 M12 14v4',
   files: 'M3 20V5h7l2 3h9v12Z M7 15l3 3 7-7',
@@ -57,6 +66,14 @@ export function icon(name: Icon): SVGSVGElement {
   path.setAttribute('d', paths[name]);
   el.append(path);
   return el;
+}
+
+export function insignia(faction: { id: string; color: string } | undefined) {
+  const id = faction?.id ?? 'unclaimed';
+  const crest = icon(Object.hasOwn(paths, id) ? id as Icon : 'unclaimed');
+  crest.classList.add('insignia');
+  crest.style.color = faction?.color ?? '#9cb7cd';
+  return crest;
 }
 
 export function wordmark(): SVGSVGElement {

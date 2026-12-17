@@ -76,9 +76,12 @@ async function check() {
     console.log('Station services fit six viewports');
     await layout(390,844);
     await tab('trade');
+    assert.equal(await page.locator('.prices .inventory').count(), 10);
+    assert.match(await text('.buy small'), /784 cr/);
     await tap('[aria-label="One more"]');
     await tap('.buy');
     assert.equal(await page.evaluate(() => window.triton.pilot.cargo.rations),2);
+    assert.match(await text('.ticket .margin'), /loss/);
     await tap('.sellall');
     await tap('dialog .row button');
     await tab('journal');
@@ -204,6 +207,14 @@ async function check() {
     assert.match(await text('.brief'),/hull alloy/);
     console.log('Yard Spur, reward, saved pilot and next mission verified');
     await tab('jobs');
+    await page.selectOption('.board-tools select', 'reward');
+    const posted = await page.locator('.board .job .pay > span').allTextContents();
+    const rewards = posted.map(s => Number(s.replace(/\D/g, '')));
+    assert.deepEqual(rewards, [...rewards].sort((a,b) => b-a));
+    await tap('.board-tools label');
+    for (const meta of await page.locator('.board .meta').allTextContents()) assert.match(meta, /Local/);
+    await tap('.board-tools label');
+    await page.selectOption('.board-tools select', 'posted');
     await tap('.job .main:enabled');
     await tap('.job-actions [aria-pressed=false]');
     const pinned = await page.evaluate(() => window.triton.pilot.career.tracked);

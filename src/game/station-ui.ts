@@ -4,8 +4,10 @@ import { cargoUsed, GUN_DAMAGE, HOLD_SIZE, holdSize, HULL_MAX, SHIELD_MAX, type 
 import type { Rumor } from '../sim/rumors';
 import { buy, buyShip, GOODS, quoteTrade, repair, repairCost, REPAINT_COST, repaint, shipRefusal, upgrade, UPGRADES, buyMissiles, MISSILE_PRICE } from '../sim/trade';
 import { findStation } from '../sim/systems';
-import { icon, type Icon } from './icons';
+import { icon, insignia, type Icon } from './icons';
+import { FACTIONS } from '../sim/factions';
 import { barView, dialogue } from './contacts';
+import { inventory } from './inventory';
 import type { PanelCue } from './panel-sound';
 import { hangar } from './hangar';
 import { cartographyTab, marketTab, missionsTab, newsItems, type Confirm } from './career-ui';
@@ -76,6 +78,7 @@ export function stationPanel(st: StationDef, p: Pilot, rumors: Rumor[], hooks: S
   const here = findStation(st.id)!.system;
   const current = currentObjective(p);
   const order = { good: (current?.kind === 'deliver' ? current.good : 'rations') as GoodId, qty: 1 };
+  const board = { order: 'posted', local: false };
   const body = h('div', { className: 'body', tabIndex: 0 });
   const status = h('div', { className: 'status' });
   const receipt = h('small', { className: 'receipt', role: 'status' });
@@ -170,24 +173,32 @@ export function stationPanel(st: StationDef, p: Pilot, rumors: Rumor[], hooks: S
     } else if (tab === 'trade') {
       body.replaceChildren(...marketTab(st, p, act, hooks.confirm, order));
     } else if (tab === 'jobs') {
-      body.replaceChildren(...missionsTab(st, p, act, hooks.confirm));
+      body.replaceChildren(...missionsTab(st, p, act, hooks.confirm, board, hooks.click));
     } else if (tab === 'carto') {
       body.replaceChildren(...cartographyTab(st, p, act));
     } else if (tab === 'ship') {
-      const cost = repairCost(p);
+      const cost = repairCost(p), hull = hullOf(p.ship);
+      const value = (slot: keyof Loadout, tier: Tier) => {
+        if (slot === 'gun') return Math.round(dps(hull, GUN_DAMAGE[tier])) + ' DPS';
+        if (slot === 'shield') return Math.round(SHIELD_MAX[tier] * hull.shield) + ' shield';
+        return Math.round(HOLD_SIZE[tier] * hull.hold) + ' units';
+      };
       body.replaceChildren(
-        h('div', { className: 'item' }, h('div', {}, h('strong', {}, 'Hull'), h('span', {}, `${Math.round(p.hull)} of ${HULL_MAX}`)),
+        h('div', { className: 'item' }, inventory('hull'), h('div', {}, h('strong', {}, 'Hull'), h('span', {}, `${Math.round(p.hull)} of ${HULL_MAX}`)),
           h('button', { disabled: !cost || !p.credits, onclick: act(() => repair(p)) }, cost ? `Repair · ${Math.min(p.credits, cost)} cr` : 'No damage')),
         (() => {
           const cap = hullOf(p.ship).missiles, have = missilesOf(p), need = cap - have;
-          return h('div', { className: 'item' }, h('div', {}, h('strong', {}, 'Missiles'), h('span', {}, `${have} of ${cap} in the rack, ${MISSILE_PRICE} cr each`)),
+          return h('div', { className: 'item' }, inventory('missiles'), h('div', {}, h('strong', {}, 'Missiles'), h('span', {}, `${have} of ${cap} in the rack, ${MISSILE_PRICE} cr each`)),
             h('button', { disabled: !need || p.credits < MISSILE_PRICE, onclick: act(() => buyMissiles(p)) }, need ? `Restock · ${(Math.min(need, Math.floor(p.credits / MISSILE_PRICE)) * MISSILE_PRICE).toLocaleString('en')} cr` : 'Rack full'));
         })(),
         ...(Object.keys(UPGRADES) as (keyof Loadout)[]).map((slot) => {
           const u = UPGRADES[slot], now = p.loadout[slot], next = (now + 1) as Tier;
-          return h('div', { className: 'item' }, h('div', {}, h('strong', {}, u.name), h('span', {}, u.tiers[now])),
+          return h('div', { className: 'item' }, inventory(slot), h('div', {}, h('strong', {}, u.name),
+            slot !== 'hold' && h('span', {}, u.tiers[now]),
+            h('small', { className: 'part-stats' }, value(slot, now), now < 3 && h('b', {}, ' → ' + value(slot, next)))),
             now === 3 ? h('span', { className: 'note' }, 'Best available')
-              : h('button', { disabled: p.credits < u.cost[next], onclick: act(() => upgrade(p, slot)) }, `${u.tiers[next]}, ${u.cost[next].toLocaleString('en')} cr`));
+              : h('button', { disabled: p.credits < u.cost[next], onclick: act(() => upgrade(p, slot)) },
+                slot === 'hold' ? 'Expand hold' : u.tiers[next], h('small', {}, u.cost[next].toLocaleString('en') + ' cr')));
         }));
     } else if (tab === 'dealer') {
       const view = h('div', { className: 'hangar' });
@@ -215,6 +226,7 @@ export function stationPanel(st: StationDef, p: Pilot, rumors: Rumor[], hooks: S
   setReceipt();
   return h('section', { className: 'station', ariaLabel: st.name },
     h('header', {},
+      insignia(FACTIONS[st.faction ?? here.faction]),
       h('div', { className: 'port' }, h('small', {}, icon('dock'), here.name, ' / Docked'), h('h2', {}, st.name)),
       status, tool('settings', 'Station menu', hooks.menu)),
     h('nav', { ariaLabel: 'Station services' }, ...tabs),
