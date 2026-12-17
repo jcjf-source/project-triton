@@ -32,6 +32,9 @@ function clientFor(rnd: () => number, sys: SystemDef, st: StationDef): string {
 }
 const SEALED = ['Sealed freight', 'Diplomatic pouches', 'Sample cases', 'Relay components', 'Personal effects', 'Unmarked crates'];
 const OUTLAWS = ['Red Ossory', 'Ma Kettle', 'The Tallyman', 'Sorrel Vane', 'Blackwater Jim', 'Hesper Grail', 'Coldhand', 'Little Absalom'];
+const PASSENGERS = ['nervous auditor', 'retired gate engineer', 'pilgrim', 'off-shift miner', 'travelling surgeon', 'insurance adjuster'];
+/** Passengers tip if the hull is at least this healthy when you dock. */
+export const COMFORT_HULL = 75;
 const CONTRABAND = ['Unlicensed stims', 'Gate-ring offcuts', 'Directorate case files', 'Unregistered weapons', 'Ward Six samples'];
 const WRECKS = ['Margery Dawe', 'Kindly Light', 'Ninth of March', 'Hollis & Daughters', 'Small Mercy', 'Glass Heron'];
 const ITEMS = ['flight recorder', 'cargo manifest', 'captain\'s log', 'sealed strongbox'];
@@ -92,6 +95,19 @@ export function boardAt(p: Pilot, st: StationDef): Mission[] {
         brief: `The ${wreck} went dark in ${sys.name}. Find the wreck, scan it (V) to pull the ${item}, and bring it back to ${st.name}.${risk > 1 ? ' Scavengers have been seen nearby.' : ''}`,
         reward: round10((420 + (sys.id === here.id ? 0 : 280) + risk * 160) * (1 + remoteness(sys) * 0.1)),
         duration: 2100,
+      };
+    } else if (roll >= 0.19 && roll < 0.28 && others.length) {
+      // Passengers ride in the hold, two units of space each, and tip for a smooth trip.
+      const o = pick(rnd, others);
+      const n = 1 + Math.floor(rnd() * 3);
+      const who = pick(rnd, PASSENGERS);
+      const span = dist(st.pos, o.s.pos) / 1000;
+      m = {
+        id, kind: 'courier', passengers: n, from: st.id, system: o.sys.id, to: o.s.id, units: n * 2, cargoName: who, risk,
+        title: `Passage: ${o.s.name}`,
+        brief: `${n > 1 ? `${n} ${who}s` : `A ${who}`} need${n > 1 ? '' : 's'} passage to ${o.s.name} in ${o.sys.name}. Two units of hold space each. Arrive with your hull above ${COMFORT_HULL}% and they add a third on top.`,
+        reward: round10((180 + o.jumps * 340 + span * 10 + n * 90) * (0.8 + risk * 0.2)),
+        duration: Math.round(300 + o.jumps * 420 + span * 6),
       };
     } else if (roll < 0.28 && others.length) {
       const o = pick(rnd, others);
@@ -235,6 +251,7 @@ export function expire(p: Pilot): Mission[] {
 export function deliverCourier(p: Pilot, st: StationDef): Mission[] {
   const due = career(p).missions.filter((m) => m.to === st.id && (m.kind === 'courier' || (m.kind === 'recover' && m.got)));
   for (const m of due) {
+    if (m.passengers && p.hull >= COMFORT_HULL) m.reward = round10(m.reward * 4 / 3);
     complete(p, m);
     if (m.contraband) changeRep(p, 'free-captains', 4);
   }

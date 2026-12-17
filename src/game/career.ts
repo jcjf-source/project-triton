@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { career, changeRep, repLabel, repWith, type Mission } from '../sim/career';
 import {
-  completeChart, clearSpot, explored, knownSignals, pulse, SCAN_RANGE, scanSite, scannerOf, sitesIn, surveyPlanet, surveyRange, surveysIn,
+  completeChart, clearSpot, explored, knownSignals, landmarkSurveys, pulse, SCAN_RANGE, scanSite, scannerOf, sitesIn, surveyPlanet, surveyRange, surveysIn,
   type Site, type Survey,
 } from '../sim/exploration';
 import { danger } from '../sim/regions';
@@ -91,6 +91,8 @@ export class CareerControl {
   private wrecks = new Map<string, THREE.Object3D>();
   private bounty = new Map<Npc, string>();
   private escort: Escort | null = null;
+  /** What things looked like at launch, for the trip report on docking. */
+  private trip: { credits: number; t: number; data: number; done: number } | null = null;
   private distress: Distress | null = null;
   /** Seconds of flight until the next distress call may come in. */
   private nextDistress = 200 + Math.random() * 200;
@@ -175,6 +177,8 @@ export class CareerControl {
 
   /** Call on launch. Starts any escort that leaves from this station. */
   launched(st: StationDef): void {
+    const c = career(this.p);
+    this.trip = { credits: this.p.credits, t: this.p.playSeconds, data: c.data.length, done: c.done };
     this.spawnBounties();
     const m = career(this.p).missions.find((o) => o.kind === 'escort' && o.from === st.id);
     if (!m || !this.world) return;
@@ -193,12 +197,33 @@ export class CareerControl {
 
   /** Call on docking. Returns nothing; reports through comms. */
   docked(st: StationDef): void {
+    this.reportTrip(st);
     if (this.escort) this.dropEscort('You docked and left the freighter on its own.');
     for (const m of expire(this.p)) this.say(`Job failed: ${m.title}. Out of time.`, 'warn');
     for (const m of deliverCourier(this.p, st)) this.say(`Delivered: ${m.title}. Paid ${m.reward.toLocaleString('en')} cr.`, 'good');
   }
 
+  /** A line in the comms log summing up the run that just ended. */
+  private reportTrip(st: StationDef): void {
+    const t = this.trip;
+    this.trip = null;
+    if (!t) return;
+    // Deliveries pay after this, so count jobs finished here too.
+    const due = career(this.p).missions.filter((m) => m.to === st.id && (m.kind === 'courier' || (m.kind === 'recover' && m.got)));
+    const c = career(this.p);
+    const net = this.p.credits - t.credits + due.reduce((a, m) => a + m.reward, 0);
+    const jobs = c.done - t.done + due.length;
+    const finds = Math.max(0, c.data.length - t.data);
+    const parts = [
+      `${net >= 0 ? '+' : ''}${net.toLocaleString('en')} cr`,
+      jobs ? `${jobs} job${jobs > 1 ? 's' : ''} done` : '',
+      finds ? `${finds} find${finds > 1 ? 's' : ''} logged` : '',
+    ].filter(Boolean);
+    this.say(`Trip report, ${fmtTime(this.p.playSeconds - t.t)} out: ${parts.join(', ')}.`, net > 0 ? 'good' : '');
+  }
+
   died(): void {
+    this.trip = null;
     this.escort = null;
     const lost = onDeath(this.p);
     if (lost.length) this.say(`Jobs failed: ${lost.map((m) => m.title).join(', ')}.`, 'warn');
@@ -303,7 +328,7 @@ export class CareerControl {
       if (c.found.includes(s.id)) continue;
       opts.push({ id: s.id, name: c.revealed.includes(s.id) ? 'signal' : s.name, at: v3(s.pos), range: SCAN_RANGE, t: 0, finish: () => this.finishSite(s) });
     }
-    for (const s of surveysIn(SYSTEMS[this.system])) {
+    for (const s of [...surveysIn(SYSTEMS[this.system]), ...landmarkSurveys(SYSTEMS[this.system])]) {
       if (c.found.includes(s.id)) continue;
       opts.push({ id: s.id, name: s.name, at: v3(s.pos), range: surveyRange(s), t: 0, finish: () => this.finishSurvey(s) });
     }
@@ -329,7 +354,7 @@ export class CareerControl {
 
   private finishSurvey(s: Survey): void {
     const d = surveyPlanet(this.p, s);
-    this.say(`Planetary survey of ${s.name} complete. Data worth about ${d.value} cr.`, 'good');
+    this.say(`${s.radius ? 'Planetary survey' : 'Survey'} of ${s.name} complete. Data worth about ${d.value} cr.`, 'good');
     this.hooks.sound.comm();
     this.checkComplete();
   }

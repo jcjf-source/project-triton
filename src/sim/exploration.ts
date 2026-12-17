@@ -120,6 +120,7 @@ export function clearSpot(sys: SystemDef, p: V, margin = 1200): boolean {
   if (sys.planets.some((pl) => dist(p, pl.pos) < pl.radius + 1500 + margin)) return false;
   if (sys.stations.some((s) => dist(p, s.pos) < 1500 + margin)) return false;
   if (sys.gates.some((g) => dist(p, g.pos) < 1200 + margin)) return false;
+  if ((sys.landmarks ?? []).some((l) => dist(p, l.pos) < 2000 + margin)) return false;
   return !sys.lanes.some((l) => segDist(p, l.from, l.to) < 400 + margin / 2);
 }
 
@@ -198,8 +199,16 @@ export function surveysIn(sys: SystemDef): Survey[] {
   }));
 }
 
+/** Landmarks can be surveyed close up, once each. */
+export function landmarkSurveys(sys: SystemDef): Survey[] {
+  return (sys.landmarks ?? []).map((l) => ({
+    id: `${sys.id}/landmark-${l.id}`, system: sys.id, name: l.name, pos: l.pos, radius: 0,
+    value: Math.round(260 * (1 + remoteness(sys) * 0.15)),
+  }));
+}
+
 /** How close you need to be to survey a planet. */
-export const surveyRange = (s: Survey) => s.radius + 3500;
+export const surveyRange = (s: Survey) => (s.radius ? s.radius + 3500 : 1500);
 
 /** Pulse the scanner. Returns the sites newly picked up. */
 export function pulse(p: Pilot, system: string, at: V): Site[] {
@@ -245,7 +254,7 @@ export function scanSite(p: Pilot, site: Site): ScanResult {
 export function surveyPlanet(p: Pilot, s: Survey): DataItem {
   const c = career(p);
   c.found.push(s.id);
-  const data: DataItem = { id: s.id, name: `Planetary survey: ${s.name}`, system: s.system, value: s.value };
+  const data: DataItem = { id: s.id, name: `${s.radius ? 'Planetary survey' : 'Landmark survey'}: ${s.name}`, system: s.system, value: s.value };
   c.data.push(data);
   return data;
 }
@@ -274,7 +283,7 @@ export function completeChart(p: Pilot, system: string): DataItem | null {
   const id = `${system}/complete`;
   if (c.found.includes(id) || explored(p, system) < 1) return null;
   const sys = SYSTEMS[system];
-  const worth = [...sitesIn(sys), ...surveysIn(sys)].reduce((a, s) => a + s.value, 0);
+  const worth = [...sitesIn(sys), ...surveysIn(sys), ...landmarkSurveys(sys)].reduce((a, s) => a + s.value, 0);
   const data: DataItem = { id, name: `Complete chart: ${sys.name}`, system, value: Math.round(worth / 3) };
   c.found.push(id);
   c.data.push(data);
@@ -284,7 +293,7 @@ export function completeChart(p: Pilot, system: string): DataItem | null {
 /** Share of a system's sites and planets you have scanned, 0 to 1. */
 export function explored(p: Pilot, system: string): number {
   const sys = SYSTEMS[system];
-  const all = [...sitesIn(sys), ...surveysIn(sys)].map((s) => s.id);
+  const all = [...sitesIn(sys), ...surveysIn(sys), ...landmarkSurveys(sys)].map((s) => s.id);
   if (!all.length) return 1;
   const c = career(p);
   return all.filter((id) => c.found.includes(id)).length / all.length;

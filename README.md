@@ -34,7 +34,7 @@ Then open the address it prints. You need a desktop browser with WebGL 2, a mous
 
 - **Trading.** Ten goods. Every station has an economy (agricultural, refinery, mining, research and so on) that sets what is cheap and what is wanted. Buying a station out pushes its price up and dumping a full hold pushes it down; both recover with time. Shortages and gluts come and go every twenty minutes, and the freight wire in each bar says where. The market shows the best price you have seen elsewhere for each good.
 - **Jobs.** Each station's board posts courier runs, supply contracts, bounties, escorts and survey jobs, refreshed every fifteen minutes. Finishing jobs builds standing, which unlocks riskier, better paid work. Failing or abandoning one costs standing.
-- **Exploration.** Press V in flight to pulse the scanner and mark hidden signals nearby. Fly within 600 m and press V again to scan: derelicts, anomalies, caches and old beacons, some with salvage. Planets can be surveyed from close orbit. Sell the data to any cartographer, for a quarter more outside the system it came from. Death loses unsold data and courier freight.
+- **Exploration.** Press V in flight to pulse the scanner and mark hidden signals nearby. Fly within 600 m and press V again to scan: derelicts, anomalies, caches and old beacons, some with salvage. Planets can be surveyed from close orbit and landmarks from within 1.5 km. Chart everything in a system for a bonus. Sell the data to any cartographer, for a quarter more outside the system it came from. Death loses unsold data and courier freight.
 
 ## Code
 

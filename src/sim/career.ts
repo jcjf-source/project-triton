@@ -32,6 +32,8 @@ export interface Mission {
   placeName?: string;
   /** courier: illegal cargo. Customs in lawful systems may find it. */
   contraband?: boolean;
+  /** courier: carrying people rather than freight. They tip for a smooth trip. */
+  passengers?: number;
   /** recover: true once the item has been picked up and is in the hold. */
   got?: boolean;
   /** Posted only for pilots the faction trusts, at better pay. */
