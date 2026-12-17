@@ -43,8 +43,8 @@ This is the one way the player can push the seepage back without the campaign en
 The system's seepage is fed to every gate in it (`World.gateSeep`) and to the transit tunnel:
 
 - **Gate swirl** shifts from clean blue to a bruised red, slows, hitches and starts turning back on itself. Past about 0.3, dark shapes press against the membrane from the far side.
-- **Inner ring** fades from ice blue to raw orange and browns out now and then, more often as it worsens.
-- **Tunnel** bruises the same way and stutters. A ship-shaped hole hangs in the light ahead of you whenever a copy is about to come through (`twin`, `return`, `phantom`, `long-transit`), and flickers in now and then once seepage passes 0.35.
+- **Inner ring** fades from ice blue to raw orange and sags dimmer now and then, deeper as it worsens.
+- **Tunnel** bruises the same way and sags now and then. A ship-shaped hole hangs in the light ahead of you whenever a copy is about to come through (`twin`, `return`, `phantom`, `long-transit`), and flickers in now and then once seepage passes 0.35.
 
 ### Between gates
 
@@ -52,6 +52,10 @@ From dread 2 the gates reach you in open space too, every few minutes (more ofte
 
 - **Echoes.** A comms line you heard at least a minute ago comes round again, dim and italic, under a faint ghost voice. At dread 3 it is sometimes bent: it logs a jump one higher than you have made, or it is addressed to "the other" you.
 - **Blips.** A contact with your callsign appears on the scanner 3 to 4 km behind you for a few seconds, then is gone.
+
+### Safe to look at
+
+Nothing in the gates flashes. Every dim, sag and glimpse is slow and smooth, with well under three swings a second (`src/game/comfort.ts`, checked by `tests/comfort.test.ts`). If the player's system has "reduce motion" turned on, the ring and tunnel sags stop entirely. The horror stays in the colours, sounds and words. Keep new effects to the same rule.
 
 ### What you hear
 
