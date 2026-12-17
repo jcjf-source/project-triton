@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { Sound } from '../src/game/audio';
-import { laneMix } from '../src/game/engine-voice';
-import { fieldMix, JUMP_SECONDS, steelStrike } from '../src/game/jump-sound';
+import { engineMix, laneMix } from '../src/game/engine-voice';
+import { fieldMix, JUMP_SECONDS } from '../src/game/jump-sound';
+import { steelStrike } from '../src/game/sound-samples';
 import { HULLS, SHIP_IDS } from '../src/sim/hulls';
 
 describe('gate sound', () => {
@@ -49,15 +50,20 @@ describe('gate sound', () => {
 });
 
 describe('trade lane audio', () => {
-  it.each(SHIP_IDS)('lets the rings pull the %s without running the burner', ship => {
+  it.each(SHIP_IDS)('keeps the %s drive tonal in manual cruise and guided lanes', ship => {
     const voice = HULLS[ship].engine;
     const entry = laneMix(voice, 0);
     const fast = laneMix(voice, 1);
     expect(fast.cruiseFreq).toBeGreaterThan(entry.cruiseFreq);
     expect(fast.cruiseGain).toBeGreaterThan(0);
-    expect(fast.roarGain).toBe(0);
-    expect(fast.crackleGain).toBe(0);
-    expect(fast.shimmerGain).toBeLessThan(.008);
-    expect(fast.rumbleCutoff).toBeLessThan(300);
+    const manual = (['charging', 'on'] as const).map(cruise => engineMix(voice, {
+      throttle: 1, speed: 4, cruise, charge: .5, boost: true, turn: 1, drift: false, alive: true,
+    }));
+    for (const mix of [entry, fast, ...manual]) {
+      expect(mix).toMatchObject({
+        roarGain: 0, crackleGain: 0, rumbleGain: 0, rcsGain: 0, whineGain: 0, shimmerGain: 0,
+      });
+      expect(mix.cruiseGain).toBeGreaterThan(0);
+    }
   });
 });

@@ -1,8 +1,9 @@
 import { MathUtils, Vector3 } from 'three';
+import { CRUISE_CHARGE, LANE_SPEED } from '../sim/hulls';
 import { IDLE, type Controls, type FlightBody } from './flight';
 import type { Lane, Solid } from './world';
 
-export const LANE_SPEED = 2600;
+export { LANE_SPEED };
 export const ARRIVAL_RANGE = 380;
 
 /** The two mouths have their own latch. Count each interior ring once,
@@ -12,6 +13,30 @@ export function crossedRing(before: number, after: number, length: number, rings
   const step = length / (rings - 1);
   const next = Math.floor(before / step) + 1;
   return next < rings - 1 && after >= next * step;
+}
+
+const offset = new Vector3();
+const aperture = 57; // Inside the lit rim of laneRings.
+
+/** Free flight can cross a ring obliquely, including either mouth. Test the
+ * ship's path at the plane itself. A proximity check misses fast crossings
+ * and fires repeatedly if the pilot stops inside the hoop. */
+export function crossedFreeRing(start: Vector3, end: Vector3, lanes: readonly Lane[]): boolean {
+  for (const { from, dir, length, def } of lanes) {
+    const step = length / (def.rings - 1);
+    const a = offset.subVectors(start, from).dot(dir);
+    const b = offset.subVectors(end, from).dot(dir);
+    // Only one plane can be crossed per flight step. Count its end, never
+    // its start. Allow for roundoff when projecting onto an angled lane.
+    const sign = Math.sign(b - a);
+    if (!sign) continue;
+    const index = sign * (Math.floor(sign * a / step + 1e-10) + 1);
+    if (index < 0 || index >= def.rings || sign * b / step + 1e-10 < sign * index) continue;
+    const t = Math.min(1, (index * step - a) / (b - a));
+    offset.lerpVectors(start, end, t).sub(from).addScaledVector(dir, -index * step);
+    if (offset.lengthSq() <= aperture * aperture) return true;
+  }
+  return false;
 }
 
 export interface Destination {
@@ -35,7 +60,7 @@ export function remaining(from: Vector3, to: Destination) {
  * pair. Allow for spool-up, capture and deceleration before committing to a
  * shortcut. Re-evaluate on exit, so an interruption never skips a leg. */
 export function fastestLane(from: Vector3, to: Destination, lanes: Lane[], cruise: number): Passage | null {
-  const flight = (d: number) => d / cruise + Math.min(2.5, d / 350);
+  const flight = (d: number) => d / cruise + Math.min(CRUISE_CHARGE, d / 350);
   const rides = lanes.flatMap(lane => [
     { lane, sign: 1 as const, entry: lane.from, exit: lane.to },
     { lane, sign: -1 as const, entry: lane.to, exit: lane.from },

@@ -93,7 +93,11 @@ To add a star system, write it as a file in `src/sim/starmap/` (copy one of the 
 | Glasswing | Glasswing Institute | Verge, Hush | White dwarf and ice fields |
 | Hush | Unclaimed | Glasswing, Sol | A dim red star and an almost black sky |
 
-All models, textures and sounds are generated in code. The install manifest and home-screen icons live in `public/`. Open the [Sound Lab](https://jcjf-source.github.io/project-triton/sounds.html) or run `npm run dev` and visit `/sounds.html`. **Play gate jump** runs the full entry, transit and arrival sequence. **Play trade lane** demonstrates the magnetic pulses you hear as you pass each ring. Pick a ship to try its engine or test the weapons separately.
+All models, textures and sounds are generated in code. The install manifest and home-screen icons live in `public/`.
+
+Open the [Sound Lab](https://jcjf-source.github.io/project-triton/sounds.html) or run `npm run dev` and visit `/sounds.html`. **Cruise through rings** plays the charge, lock, two manual crossings and release. **Play trade lane** runs a faster guided ride. **Play gate jump** plays the full interstellar jump. In flight, you can hear each hoop by flying through its opening in either direction, even without engaging the lane.
+
+Try a single shot or an eight-shot burst with each weapon. Pick a ship to compare gun mounts, pitch and rate of fire. **Stop engine** lets you hear the weapons on their own.
 
 Every push to `main` builds and deploys to GitHub Pages at https://jcjf-source.github.io/project-triton/ (see `.github/workflows/pages.yml`). Production builds use the `/project-triton/` base path set in `vite.config.ts`. Add `?quality=low|medium|high` to the URL to pick a graphics tier. Ship stats live in `src/sim/hulls.ts`, engine voices in `src/game/engine-voice.ts`.
 

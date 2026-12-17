@@ -12,19 +12,23 @@ async function check() {
     await page.goto(url + 'sounds.html');
     const jump = page.getByRole('button', { name: 'Play gate jump' });
     const lane = page.getByRole('button', { name: 'Play trade lane' });
-    for (const button of [jump, lane]) {
+    const cruise = page.getByRole('button', { name: 'Cruise through rings' });
+    for (const button of [jump, lane, cruise]) {
       await button.tap();
-      assert(await jump.isDisabled() && await lane.isDisabled());
+      assert(await jump.isDisabled() && await lane.isDisabled() && await cruise.isDisabled());
       await page.getByRole('button', { name: 'Play gate jump', disabled: false }).waitFor({ timeout: 16000 });
-      assert(await jump.isEnabled() && await lane.isEnabled());
+      assert(await jump.isEnabled() && await lane.isEnabled() && await cruise.isEnabled());
     }
+    await page.getByRole('button', { name: 'Tack Driver, burst' }).tap();
+    await page.getByRole('button', { name: 'Missile launch' }).tap();
     assert(await page.locator('#lab').evaluate(lab => lab.scrollWidth <= lab.clientWidth + 1));
 
     for (const rate of [44100, 48000]) {
       const result = await page.evaluate(async rate => {
         const { Sound } = await import('/src/game/audio.ts');
         const { JUMP_SECONDS } = await import('/src/game/jump-sound.ts');
-        const ctx = new OfflineAudioContext(2, 16 * rate, rate);
+        const { HULLS } = await import('/src/sim/hulls.ts');
+        const ctx = new OfflineAudioContext(2, 38 * rate, rate);
         const sound = new Sound();
         sound.mix(1, false);
         sound.start(ctx);
@@ -40,9 +44,41 @@ async function check() {
         steps.push(at(JUMP_SECONDS + .01, () => sound.arriveGate()));
         steps.push(at(9, () => { sound.enterLane(); sound.laneFlight(1, 0); }));
         steps.push(at(11, () => sound.laneRing(1)));
-        steps.push(at(12, () => { sound.leaveLane(); sound.ambience(0, 0, 0); }));
-        steps.push(at(13, () => sound.mix(1, true)));
-        steps.push(at(14, () => sound.enterGate(.5)));
+        steps.push(at(12, () => { sound.leaveLane(); sound.ambience(0, 0); }));
+        // Charge, lock, turn and fly through a hoop under our own power.
+        // A boost held during spin-up and a close fly-by must not add hiss.
+        const flight = { alive: true, throttle: 1, speed: 4.6, cruise: 'on', charge: 1, turn: 1, drift: false, boost: false };
+        steps.push(at(13, () => sound.flight({ ...flight, cruise: 'charging', charge: .7, boost: true })));
+        steps.push(at(15, () => sound.flight(flight)));
+        const zero = { x: 0, y: 0, z: 0 };
+        const npc = { id: {}, voice: 'snarl', vel: zero, throttle: 1, boost: true };
+        for (const [time, z] of [[17.1, -70], [17.35, 70]]) {
+          steps.push(at(time, () => sound.traffic([{ ...npc, pos: { ...zero, z } }], zero, { ...zero, z: -420 })));
+        }
+        steps.push(at(18, () => sound.traffic([], zero, zero)));
+        steps.push(at(19, () => sound.laneRing(.16)));
+        steps.push(at(20, () => sound.ambience(0, 0)));
+
+        const weapons = ['tack', 'longnail', 'sawtooth', 'pirate'];
+        weapons.forEach((kind, i) => steps.push(at(22 + 1.4 * i, () => sound.fire(kind, { side: -1 }))));
+        steps.push(at(28, () => sound.missileLaunch()));
+        // Same shot nearby and across the system, including the wet return.
+        const ear = { x: 8600, y: 200, z: -2700 };
+        steps.push(at(29.7, () => sound.listen(ear, { ...zero, z: -1 }, { ...zero, y: 1 })));
+        steps.push(at(30, () => sound.fire('pirate', { at: { ...ear, z: ear.z - 95 } })));
+        steps.push(at(31.6, () => sound.fire('pirate', { at: { ...ear, z: ear.z - 2000 } })));
+        steps.push(at(33.5, () => {
+          const h = HULLS.kestrel;
+          sound.setEngine(h.engine);
+          sound.flight({ ...flight, cruise: 'off', boost: true, speed: 2 });
+          for (let i = 0; i < 8; i++) {
+            sound.fire('sawtooth', { pitch: h.gunPitch, side: Math.sign(h.guns[i % h.guns.length][0]), delay: i * h.fireGap });
+          }
+          sound.missileLaunch();
+          sound.boom();
+        }));
+        steps.push(at(35, () => sound.mix(1, true)));
+        steps.push(at(36, () => { sound.enterGate(.5); sound.fire('sawtooth'); sound.missileLaunch(); }));
         const [buffer] = await Promise.all([ctx.startRendering(), ...steps]);
         const L = buffer.getChannelData(0), R = buffer.getChannelData(1);
         let peak = 0;
@@ -59,15 +95,32 @@ async function check() {
         }
         return {
           peak, catch: meter(.08, .2), field: meter(2.6, 3.4), arrival: meter(JUMP_SECONDS + .02, JUMP_SECONDS + .23),
-          tail: meter(8.5, 8.9), lane: meter(10.4, 10.95), ring: meter(11.01, 11.16), muted: meter(14, 15.9),
+          tail: meter(8.5, 8.9), lane: meter(10.4, 10.95), ring: meter(11.01, 11.16),
+          spin: meter(14.3, 14.9), lock: meter(15.05, 15.21), cruise: meter(17.25, 17.95),
+          manual: meter(19.01, 19.18), motor: meter(28.18, 28.45), nearby: meter(30.05, 30.4), far: meter(31.65, 32),
+          burst: meter(33.9, 34.22), muted: meter(36, 37.95),
+          guns: weapons.map((kind, i) => {
+            const t = 22 + 1.4 * i;
+            return { kind, attack: meter(t + .015, t + .055), body: meter(t + .065, t + .15), tail: meter(t + .16, t + .26) };
+          }),
         };
       }, rate);
-      console.log(rate + ' Hz, peak ' + result.peak.toFixed(3) + ', gate and lane rendered');
+      console.log(rate + ' Hz, peak ' + result.peak.toFixed(3) + ', travel and combat rendered');
       assert(result.peak > 0 && result.peak < 1, 'Clipped or invalid signal');
       assert(result.field.rms > .02 && result.lane.rms > .01, 'Missing travel bed');
       assert(result.catch.rms > result.field.rms * 1.4 && result.arrival.rms > result.field.rms * 1.4, 'Missing impacts in mono');
-      assert(result.ring.rms > result.lane.rms * 1.2, 'Missing lane ring');
-      assert(result.field.brightness < .1 && result.lane.brightness < .16, 'Wind masks the drive');
+      assert(result.ring.rms > result.lane.rms * 3, 'Missing lane impact');
+      assert(result.lock.rms > .1 && result.manual.rms > .1, 'Missing manual cruise impacts');
+      assert(result.cruise.rms > .01 && result.spin.rms > .01, 'Silent cruise engine');
+      for (const name of ['field', 'spin', 'lane', 'cruise']) {
+        assert(result[name].brightness < .08, 'Hiss during ' + name + ': ' + result[name].brightness);
+      }
+      for (const { kind, attack, body, tail } of result.guns) {
+        assert(attack.rms > .09 && body.rms > .05 && body.rms > attack.rms * .24, 'Thin or missing shot: ' + kind);
+        assert(tail.rms > .009 && tail.rms < attack.rms, 'Missing decay: ' + kind);
+      }
+      assert(result.nearby.rms > .04 && result.far.rms < result.nearby.rms * .18, 'Missing spatial falloff');
+      assert(result.motor.rms > .05 && result.burst.rms > .095, 'Missing missile motor or rapid fire');
       assert(result.tail.rms < .001 && result.muted.rms < .0001, 'Audio lingered or bypassed mute');
     }
     assert.deepEqual(errors, []);

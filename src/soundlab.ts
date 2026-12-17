@@ -1,9 +1,10 @@
 /** Audition the game's sounds at sounds.html without flying anywhere. */
 import './style.css';
+import './soundlab.css';
 import { Sound, type GunKind } from './game/audio';
 import type { EngineState } from './game/engine-voice';
 import { JUMP_SECONDS } from './game/jump-sound';
-import { HULLS, SHIP_IDS, type ShipId } from './sim/hulls';
+import { CRUISE_CHARGE, HULLS, LANE_SPEED, SHIP_IDS, type ShipId } from './sim/hulls';
 
 const sound = new Sound();
 const state: EngineState = { throttle: 0.3, speed: 0.3, boost: false, cruise: 'off', charge: 0, turn: 0, drift: false, alive: false };
@@ -11,7 +12,6 @@ let ship: ShipId = 'wren';
 let charging = 0;
 
 const lab = document.querySelector<HTMLElement>('#lab')!;
-lab.style.cssText = 'position:fixed;inset:0;overflow:auto;padding:clamp(16px,5vw,32px);display:grid;gap:16px;align-content:start;max-width:760px;margin:auto';
 const el = <K extends keyof HTMLElementTagNameMap>(tag: K, text = '', on?: () => void) => {
   const e = document.createElement(tag);
   e.textContent = text;
@@ -21,7 +21,6 @@ const el = <K extends keyof HTMLElementTagNameMap>(tag: K, text = '', on?: () =>
 const row = (...kids: HTMLElement[]) => {
   const r = el('div');
   r.className = 'row';
-  r.style.flexWrap = 'wrap';
   r.append(...kids);
   return r;
 };
@@ -32,6 +31,7 @@ const power = el('button', 'Start engine', () => engine(!state.alive));
 function engine(on = true) {
   state.alive = on;
   if (!on) {
+    state.boost = false;
     state.cruise = 'off';
     state.speed = state.throttle;
   }
@@ -41,13 +41,16 @@ function engine(on = true) {
 const shipButtons = SHIP_IDS.map((id) => el('button', `${HULLS[id].name} (${HULLS[id].engine})`, () => {
   engine();
   ship = id;
+  mount = 0;
   sound.setEngine(HULLS[id].engine);
+  pirateButton.classList.remove('main');
   shipButtons.forEach((b, i) => b.classList.toggle('main', SHIP_IDS[i] === id));
 }));
 shipButtons[0].classList.add('main');
 const pirateButton = el('button', 'Pirate raider (snarl)', () => {
   engine();
   sound.setEngine('snarl');
+  pirateButton.classList.add('main');
   shipButtons.forEach((b) => b.classList.remove('main'));
 });
 
@@ -58,8 +61,12 @@ throttle.min = '0';
 throttle.max = '1';
 throttle.step = '0.01';
 throttle.value = String(state.throttle);
-throttle.style.width = '100%';
-throttle.oninput = () => { sound.start(); engine(); state.throttle = state.speed = +throttle.value; };
+throttle.oninput = () => {
+  sound.start();
+  engine();
+  state.throttle = +throttle.value;
+  if (!state.boost && state.cruise === 'off') state.speed = state.throttle;
+};
 
 const hold = (label: string, set: (v: boolean) => void) => {
   const b = el('button', label);
@@ -69,25 +76,36 @@ const hold = (label: string, set: (v: boolean) => void) => {
   b.addEventListener('pointerup', off);
   b.addEventListener('pointercancel', off);
   b.addEventListener('pointerleave', off);
+  b.addEventListener('keydown', e => { if (!e.repeat && (e.key === ' ' || e.key === 'Enter')) on(); });
+  b.addEventListener('keyup', e => { if (e.key === ' ' || e.key === 'Enter') off(); });
+  b.addEventListener('blur', off);
   return b;
 };
 
-let preview: { kind: 'gate' | 'lane'; t: number } | null = null;
+type Travel = 'gate' | 'lane' | 'cruise';
+let preview: { kind: Travel; t: number } | null = null;
 const jump = el('button', 'Play gate jump', () => travel('gate'));
 const lane = el('button', 'Play trade lane', () => travel('lane'));
+const cruise = el('button', 'Cruise through rings', () => travel('cruise'));
 const status = el('span');
 status.setAttribute('role', 'status');
-status.className = 'note';
-status.style.alignSelf = 'center';
-jump.className = 'main';
+const demos = { cruise, lane, gate: jump };
+const travelRow = row(...Object.values(demos));
+travelRow.className = 'travel';
+cruise.className = 'main';
 
-function travel(kind: 'gate' | 'lane') {
+function travel(kind: Travel) {
+  // A preview owns the drive until its release, then ordinary throttle resumes.
+  state.cruise = 'off';
+  state.boost = false;
+  state.speed = state.throttle;
   last = performance.now();
   preview = { kind, t: 0 };
-  jump.disabled = lane.disabled = true;
-  status.textContent = kind === 'gate' ? 'In transit…' : 'Riding the lane…';
+  for (const b of Object.values(demos)) b.disabled = true;
+  demos[kind].ariaBusy = 'true';
+  status.textContent = { gate: 'In transit…', lane: 'Riding the lane…', cruise: 'Charging cruise drive…' }[kind];
   if (kind === 'gate') sound.enterGate(0);
-  else sound.enterLane();
+  else if (kind === 'lane') sound.enterLane();
 }
 
 function playTravel(trip: NonNullable<typeof preview>, dt: number) {
@@ -97,6 +115,20 @@ function playTravel(trip: NonNullable<typeof preview>, dt: number) {
     sound.transit(trip.t, JUMP_SECONDS, 0, 0);
     if (trip.t < JUMP_SECONDS) return;
     sound.arriveGate();
+  } else if (trip.kind === 'cruise') {
+    const { speed, cruise, accel } = HULLS[ship].flight;
+    const on = trip.t >= CRUISE_CHARGE;
+    if (on && before < CRUISE_CHARGE) status.textContent = 'Cruising through two rings…';
+    const velocity = on ? cruise - (cruise - speed) * Math.exp(-(trip.t - CRUISE_CHARGE) * accel * .5) : speed;
+    sound.flight({
+      alive: true, throttle: 1, speed: velocity / speed, cruise: on ? 'on' : 'charging',
+      charge: Math.min(1, trip.t / CRUISE_CHARGE), boost: false, drift: false, turn: 0,
+    });
+    for (const ring of [4.1, 7.1]) {
+      if (before < ring && trip.t >= ring) sound.laneRing(velocity / LANE_SPEED);
+    }
+    if (trip.t < 8.5) return;
+    sound.flight({ ...state, alive: true, cruise: 'off' });
   } else {
     const speed = Math.min(1, trip.t / 1.6, Math.max(0, 6 - trip.t));
     sound.laneFlight(speed, 0);
@@ -107,38 +139,74 @@ function playTravel(trip: NonNullable<typeof preview>, dt: number) {
     sound.leaveLane();
   }
   preview = null;
-  jump.disabled = lane.disabled = false;
+  for (const b of Object.values(demos)) b.disabled = false;
+  demos[trip.kind].ariaBusy = 'false';
   status.textContent = '';
 }
 
 const guns: [GunKind, string][] = [['tack', 'Tack Driver'], ['longnail', 'Longnail Repeater'], ['sawtooth', 'Sawtooth Cannon'], ['pirate', 'Pirate blaster']];
-let side = 1;
+let mount = 0;
+function shoot(kind: GunKind, count: number) {
+  const h = HULLS[ship];
+  for (let i = 0; i < count; i++) {
+    const muzzle = h.guns[mount++ % h.guns.length];
+    sound.fire(kind, {
+      side: Math.sign(muzzle[0]), pitch: h.gunPitch, vol: h.guns.length === 1 ? 1.3 : 1, delay: i * h.fireGap,
+    });
+  }
+}
+const header = el('header');
+const back = el('a', 'Project Triton');
+back.href = './';
+back.prepend(Object.assign(el('img'), { src: './triton.svg', alt: '' }));
+header.append(el('h1', 'Sound Lab'), back);
+
+const mounts = el('div');
+mounts.className = 'mounts';
+const colours = { tack: '#7fe0ff', longnail: '#e4f4ff', sawtooth: '#ffb050', pirate: '#ff6a2a' };
+for (const [kind, name] of guns) {
+  const label = el('span', name);
+  label.style.borderColor = colours[kind];
+  const single = el('button', 'Single', () => shoot(kind, 1));
+  const burst = el('button', 'Burst ×8', () => shoot(kind, 8));
+  single.ariaLabel = name + ', single';
+  burst.ariaLabel = name + ', burst';
+  mounts.append(label, single, burst);
+}
+const range = el('label', 'Throttle');
+range.className = 'range';
+range.append(throttle);
+
 lab.append(
-  el('h2', 'Sound lab'),
-  el('p', 'Try a jump or ride a lane. Pick a ship to hear its engine alongside the effects.'),
-  row(jump, lane, status),
-  el('h3', 'Engines'), row(...shipButtons, pirateButton),
-  Object.assign(el('label', 'Throttle'), { htmlFor: throttle.id }), throttle,
+  header,
+  el('p', 'Compare manual cruise with a guided lane ride or jump to another system.'),
+  travelRow, status,
+  el('h2', 'Weapons'),
+  mounts,
   row(
-    hold('Hold: afterburner', (v) => { if (v && !state.boost) sound.ignite(); state.boost = v; state.speed = v ? 2.2 : state.throttle; }),
-    hold('Hold: turn', (v) => { state.turn = v ? 1 : 0; }),
+    el('button', 'Missile launch', () => sound.missileLaunch()),
+    el('button', 'Shield hit', () => sound.impact(true)),
+    el('button', 'Hull hit', () => sound.impact(false)),
+  ),
+  el('h2', 'Engines'), row(...shipButtons, pirateButton), range,
+  row(
+    hold('Hold to boost', (v) => {
+      if (v && (preview || state.cruise !== 'off')) return;
+      if (v && !state.boost) sound.ignite();
+      state.boost = v;
+      if (state.cruise === 'off') state.speed = v ? HULLS[ship].flight.boost / HULLS[ship].flight.speed : state.throttle;
+    }),
+    hold('Hold to turn', (v) => { state.turn = v ? 1 : 0; }),
     el('button', 'Cruise on / off', () => {
-      if (state.cruise === 'off') { engine(); state.cruise = 'charging'; charging = 0; sound.surge(); }
-      else { state.cruise = 'off'; state.speed = state.throttle; sound.release(); }
+      if (state.cruise === 'off') { engine(); state.boost = false; state.cruise = 'charging'; charging = 0; }
+      else { state.cruise = 'off'; state.speed = state.throttle; }
     }),
     power,
   ),
-  el('h3', 'Weapons'),
-  row(...guns.map(([k, name]) => el('button', name, () => sound.fire(k, { side: (side *= -1), pitch: HULLS[ship].gunPitch })))),
-  row(...guns.slice(0, 3).map(([k, name]) => el('button', `${name}, burst`, () => {
-    for (let i = 0; i < 8; i++) setTimeout(() => sound.fire(k, { side: (side *= -1), pitch: HULLS[ship].gunPitch }), i * HULLS[ship].fireGap * 1000);
-  }))),
-  el('h3', 'Hits and the rest'),
+  el('h2', 'Ship systems'),
   row(
-    el('button', 'Shield hit', () => sound.impact(true)),
-    el('button', 'Hull hit', () => sound.impact(false)),
-    el('button', 'You: shield', () => sound.hurt(true)),
-    el('button', 'You: hull', () => sound.hurt(false)),
+    el('button', 'Your shield struck', () => sound.hurt(true)),
+    el('button', 'Your hull struck', () => sound.hurt(false)),
     el('button', 'Explosion', () => sound.boom()),
     el('button', 'Out of energy', () => sound.dry()),
     el('button', 'Shield down', () => sound.shieldDown()),
@@ -149,7 +217,6 @@ lab.append(
     el('button', 'Undock', () => sound.clamp(true)),
     el('button', 'Collision', () => sound.bump(0.8)),
     el('button', 'Missile lock', () => { sound.lockTick(); setTimeout(() => sound.lockTick(), 200); setTimeout(() => sound.lockSolid(), 400); }),
-    el('button', 'Missile launch', () => sound.missileLaunch()),
     el('button', 'Missile warning', () => sound.missileWarn()),
     el('button', 'Flares', () => sound.flare()),
     el('button', 'Fly-by', () => sound.whoosh({ x: 0, y: 0, z: -60 }, 0.8)),
@@ -167,8 +234,11 @@ const tick = (now: number) => {
   last = now;
   requestAnimationFrame(tick);
   if (preview) return playTravel(preview, dt);
-  if (state.cruise === 'charging' && (charging += dt) >= 2.5) { state.cruise = 'on'; state.speed = 4.5; sound.engage(); }
-  state.charge = Math.min(1, charging / 2.5);
+  if (state.cruise === 'charging' && (charging += dt) >= CRUISE_CHARGE) {
+    state.cruise = 'on';
+    state.speed = HULLS[ship].flight.cruise / HULLS[ship].flight.speed;
+  }
+  state.charge = Math.min(1, charging / CRUISE_CHARGE);
   sound.flight(state);
 };
 requestAnimationFrame(tick);

@@ -163,14 +163,19 @@ async function check() {
     const trip = await page.evaluate(() => {
       const g = window.triton;
       const lanes = new Set();
+      const ring = g.sound.laneRing;
+      let clunks = 0;
+      g.sound.laneRing = speed => { clunks++; ring.call(g.sound, speed); };
       for (let i=0; i<3000 && g.autopilot; i++) {
         g.time += 1/30;
         g.frameFlight(1/30);
         if (g.laneRide) lanes.add(g.laneRide.lane.def.id);
       }
-      return [[...lanes],g.mode,g.findUse()?.label,g.player.hull];
+      g.sound.laneRing = ring;
+      return [[...lanes],g.mode,g.findUse()?.label,g.player.hull,clunks];
     });
-    assert.deepEqual(trip,[['yard-spur'],'flying',"F  Dock at Cutter's Yard",100]);
+    // The eight-ring spur has six interior clunks and its own entry and release.
+    assert.deepEqual(trip,[['yard-spur'],'flying',"F  Dock at Cutter's Yard",100,6]);
     await render();
     await key('KeyF');
     assert.equal(await text('.port h2'),"Cutter's Yard");
@@ -249,6 +254,25 @@ async function check() {
     await tap('.pause .main');
     assert(await page.evaluate(() => !window.triton.paused && window.triton.player.mesh.visible));
     console.log('Photo mode drag, pinch, PNG and flight restoration verified');
+    // Charge under manual control and fly through the first interior hoop.
+    await page.evaluate(() => {
+      const g = window.triton, b = g.player.body;
+      const lane = g.world.lanes.find(l => l.def.id === 'halden-main');
+      b.pos.copy(lane.from).addScaledVector(lane.dir, lane.length / (lane.def.rings - 1) - 750);
+      b.face(lane.dir);
+      b.throttle = 1;
+      b.vel.copy(lane.dir).multiplyScalar(b.stats.speed);
+      window.ringSpeeds = [];
+      const ring = g.sound.laneRing.bind(g.sound);
+      g.sound.laneRing = speed => { window.ringSpeeds.push(speed); ring(speed); };
+    });
+    await key('More');
+    await key('KeyC');
+    await step(165);
+    const speeds = await page.evaluate(() => window.ringSpeeds);
+    assert.equal(speeds.length, 1);
+    assert(speeds[0] > .1 && speeds[0] < .2);
+    console.log('Single manual crossing and all guided lane clunks verified');
     assert.deepEqual(errors,[]);
   } finally {
     await browser.close();

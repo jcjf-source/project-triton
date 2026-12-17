@@ -1,0 +1,42 @@
+#lab {
+  position: fixed;
+  inset: 0;
+  overflow: auto;
+  padding: clamp(16px, 5vw, 40px) max(16px, (100vw - 740px) / 2) 56px;
+  display: grid;
+  align-content: start;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 12px;
+  background:
+    radial-gradient(ellipse 750px 520px at 64% -180px, #19405a70, transparent),
+    linear-gradient(165deg, #091424, #040813 68%);
+  scrollbar-gutter: stable both-edges;
+}
+#lab header { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; justify-content: space-between; }
+#lab h1 { font-size: clamp(30px, 5vw, 44px); font-weight: 560; }
+#lab a { display: flex; gap: .6em; align-items: center; color: var(--ice); text-decoration: none; }
+#lab a:hover { color: white; }
+#lab a img { width: 28px; height: 28px; border-radius: 6px; }
+#lab h2 { font-size: 20px; margin-top: 18px; }
+#lab button { min-height: 44px; padding: 8px 12px; border-radius: 4px; }
+#lab .row { flex-wrap: wrap; }
+#lab .row > button { flex: 1 1 auto; }
+#lab .travel { display: grid; gap: 8px; grid-template-columns: 1.15fr 1fr 1fr; }
+#lab .travel button[aria-busy=true] { opacity: 1; color: var(--amber); border-color: var(--amber); background: #ffb44b12; }
+#lab [role=status] { font: 13px var(--mono); color: var(--ice); min-height: 1.2em; }
+#lab [role=status] + h2 { margin-top: 0; }
+#lab .mounts { display: grid; grid-template-columns: 1fr auto auto; align-items: center; gap: 8px; }
+#lab .mounts span { padding-left: 12px; border-left: 3px solid; line-height: 1.25; }
+#lab .mounts button { min-width: 108px; }
+#lab .range { display: flex; gap: 12px; align-items: center; }
+#lab input[type=range] { flex: 1; padding: 0; }
+#lab .main:disabled { opacity: .52; }
+@media (max-width: 560px) {
+  #lab { font-size: 15px; gap: 10px; scrollbar-gutter: auto; }
+  #lab a { font-size: 13px; }
+  #lab .travel { grid-template-columns: 1fr 1fr; }
+  #lab .travel button:first-child { grid-column: span 2; }
+  #lab .mounts button { min-width: 0; }
+  #lab .mounts span { padding-left: 8px; }
+  #lab button { padding: 8px; }
+}

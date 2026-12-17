@@ -22,7 +22,7 @@ import { CareerControl } from './career';
 import { h } from './elements';
 import { BOLTS, MISSILE_DAMAGE, Missiles, Follower, Hauler, Passerby, Pirate, Ship, Shots, SHOT_SPEED, Sparks, Witness, type Npc } from './combat';
 import { CRUISE_CHARGE, IDLE, lead, type Controls } from './flight';
-import { crossedRing, fastestLane, followCourse, LANE_SPEED, plotCourse, remaining, type Course } from './navigation';
+import { crossedFreeRing, crossedRing, fastestLane, followCourse, LANE_SPEED, plotCourse, remaining, type Course } from './navigation';
 import { JUMP_SECONDS } from './jump-sound';
 import { TouchDeck } from './touch';
 import { Hud, distanceText, type Marker } from './hud';
@@ -116,7 +116,7 @@ export class Game {
   private gun = 0;
   private hullDef!: HullDef;
   private wasBoosting = false;
-  private wasCruising = false;
+  private readonly flightStart = new THREE.Vector3();
   private klaxon = 0;
   private kick = 0;
   private builtPaint = '';
@@ -280,7 +280,7 @@ export class Game {
     this.sighted.clear();
     this.card.hide();
     this.sound.gate(0, 0);
-    this.sound.ambience(0, 0, 0);
+    this.sound.ambience(0, 0);
     this.hud.reset();
     const begin = (p: Pilot) => {
       this.sound.start();
@@ -422,7 +422,6 @@ export class Game {
       const manual = b.cruise === 'off';
       this.disengage();
       if (manual || b.cruise !== 'off') b.toggleCruise();
-      if (b.cruise === 'charging') this.sound.surge();
     }
     if (k === 'KeyZ') {
       this.disengage();
@@ -628,7 +627,7 @@ export class Game {
     this.input.release();
     this.uiRoot.classList.add('paused');
     this.canvas.classList.remove('flying');
-    this.sound.ambience(0, 0, 0);
+    this.sound.ambience(0, 0);
     this.sound.gate(0, 0);
   }
 
@@ -1099,7 +1098,9 @@ export class Game {
       this.leaveLane();
       this.hud.say('Lane disrupted. Hostiles ahead.', 'warn');
       this.sound.alarm();
-    } else if (left < 25) {
+    } else if (left <= r.speed * dt) {
+      // Release on the exit plane. Leaving before it would also trigger
+      // the same hoop in free flight a few frames later.
       b.face(dir);
       this.leaveLane(true);
     }
@@ -1478,7 +1479,7 @@ export class Game {
       this.camera.rotateY(-Math.atan((panel / innerWidth + .03) * this.camera.aspect * Math.tan(29 * Math.PI / 180)));
     }
     this.camera.updateProjectionMatrix();
-    this.sound.ambience(0.12, 0, seepOf(this.pilot, this.world.def.id) * 0.6);
+    this.sound.ambience(0.12, seepOf(this.pilot, this.world.def.id) * 0.6);
     this.sound.gate(0, 0);
   }
 
@@ -1520,7 +1521,11 @@ export class Game {
       const c = this.controls(dt);
       boost = c.boost;
       if (this.laneRide) this.rideLane(dt);
-      else b.step(dt, c);
+      else {
+        this.flightStart.copy(b.pos);
+        b.step(dt, c);
+        if (crossedFreeRing(this.flightStart, b.pos, this.world.lanes)) this.sound.laneRing(b.vel.length() / LANE_SPEED);
+      }
       this.energy = THREE.MathUtils.clamp(this.energy + dt * (boost ? -this.hullDef.boostDrain : this.hullDef.recharge), 0, 1);
       if (!this.laneRide) this.collide();
     } else if ((this.deadT -= dt) <= 0) return this.respawn();
@@ -1635,13 +1640,11 @@ export class Game {
   private engineSound(boost: boolean, speed: number, alive: boolean, seep: number): void {
     const b = this.player.body, cam = this.camera;
     if (boost && !this.wasBoosting) this.sound.ignite();
-    if (b.cruise === 'on' && !this.wasCruising) this.sound.engage();
     this.wasBoosting = boost;
-    this.wasCruising = b.cruise === 'on';
     const turn = Math.min(1, (Math.abs(b.ang.x) + Math.abs(b.ang.y)) / b.stats.turn * 0.6 + Math.abs(this.input.axis('KeyA', 'KeyD')) * 0.7);
     if (this.mode === 'lane') this.sound.laneFlight(speed / LANE_SPEED, seep);
     else {
-      this.sound.ambience(null, Math.min(1, speed / LANE_SPEED * 1.4), seep);
+      this.sound.ambience(null, seep);
       this.sound.flight({
         throttle: b.throttle, speed: speed / b.stats.speed, boost, cruise: b.cruise,
         charge: b.cruise === 'charging' ? b.cruiseT / CRUISE_CHARGE : 0,

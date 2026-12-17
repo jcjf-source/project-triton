@@ -105,7 +105,10 @@ export function engineMix(voice: EngineVoice, s: EngineState): EngineMix {
   const p = VOICES[voice];
   const live = s.alive ? 1 : 0;
   const thr = clamp(s.drift ? s.throttle * 0.25 : s.throttle);
-  const boost = s.boost ? 1 : 0;
+  // The field takes over from the exhaust, including during spin-up. There
+  // is no broadband thrust, thruster hiss or turbine whistle inside it.
+  const exhaust = s.cruise === 'off' ? live : 0;
+  const boost = s.boost && exhaust ? 1 : 0;
   const on = s.cruise === 'on' ? 1 : 0;
   const charge = s.cruise === 'charging' ? clamp(s.charge) : on;
   // Revs follow the throttle, with the burner and the cruise drive pushing past the redline.
@@ -115,21 +118,21 @@ export function engineMix(voice: EngineVoice, s: EngineState): EngineMix {
   const humFreq = p.base * lerp(1, p.rise, clamp(rpm, 0, 1.3));
   return {
     humFreq,
-    humGain: live * p.hum * (0.4 + 0.6 * load) * (1 - 0.45 * on),
-    humCutoff: 140 + 1500 * load * load + 1200 * boost,
+    humGain: live * p.hum * (.36 + .51 * load + .15 * boost) * (1 - .57 * charge),
+    humCutoff: lerp(125 + 320 * load * load + 190 * boost, 164, charge),
     whineFreq: humFreq * p.whine * (1 + 0.35 * charge),
-    whineGain: live * p.whineAmt * (0.12 + 0.88 * Math.pow(clamp(rpm, 0, 1.3), 1.6)),
-    rumbleGain: live * p.noise * (0.25 + 0.75 * load) * (1 + 0.6 * boost),
-    rumbleCutoff: 110 + 700 * load + 1300 * boost,
-    roarGain: live * p.roar * boost,
-    roarCutoff: p.roarColor * (1 + 0.4 * clamp(s.speed - 1, 0, 1.5)),
-    crackleGain: live * p.crackle * boost,
-    cruiseFreq: p.cruiseNote * lerp(0.5, 1, charge),
-    cruiseGain: live * 0.07 * Math.pow(charge, 1.4),
-    shimmerGain: live * p.shimmer * (0.3 + 0.7 * load) * (1 + on),
-    chugRate: lerp(p.chugRate[0], p.chugRate[1], clamp(rpm)),
-    chugDepth: p.chug * (1 - 0.7 * on),
-    rcsGain: live * 0.045 * clamp(s.turn),
+    whineGain: exhaust * p.whineAmt * (0.10 + 0.45 * Math.pow(clamp(rpm, 0, 1.3), 1.6)),
+    rumbleGain: exhaust * p.noise * (0.2 + 0.52 * load) * (1 + 0.6 * boost),
+    rumbleCutoff: 92 + 155 * load + 420 * boost,
+    roarGain: live * p.roar * boost * .52,
+    roarCutoff: 92 + p.roarColor * (.12 + .04 * clamp(s.speed - 1, 0, 1.5)),
+    crackleGain: live * p.crackle * boost * .36,
+    cruiseFreq: p.cruiseNote * lerp(.24, .5, charge),
+    cruiseGain: live * .052 * Math.pow(charge, 1.2),
+    shimmerGain: exhaust * p.shimmer * (0.25 + 0.45 * load),
+    chugRate: lerp(lerp(p.chugRate[0], p.chugRate[1], clamp(rpm)), p.cruiseNote / 83, charge),
+    chugDepth: lerp(p.chug, .19, charge),
+    rcsGain: exhaust * 0.045 * clamp(s.turn),
   };
 }
 
@@ -146,8 +149,5 @@ export function laneMix(voice: EngineVoice, speed: number): EngineMix {
   mix.humCutoff = 165 + 75 * rate;
   mix.chugRate += 2 + 4 * rate;
   mix.chugDepth += .17;
-  mix.rumbleCutoff = 140 + 80 * rate;
-  mix.whineGain *= .28;
-  mix.shimmerGain *= .22;
   return mix;
 }
