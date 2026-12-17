@@ -24,6 +24,8 @@ export interface HudState {
   aiming: boolean;
   /** Active jobs and other reminders, listed under the system name. */
   objectives?: string[];
+  /** Missile rack, lock progress 0..1 on the target, flares left, and whether a missile is chasing you. */
+  missiles?: { count: number; lock: number; flares: number; incoming: boolean };
 }
 
 export const distanceText = (d: number) => (d >= 1000 ? `${(d / 1000).toFixed(1)}k` : `${Math.round(d)}`);
@@ -223,6 +225,16 @@ export class Hud {
     this.bar(bx, by + 17, 180, s.energy, '#b7a2ff', 'Energy');
     this.bar(bx, by + 34, 180, s.shield, ICE, 'Shield');
     this.bar(bx, by + 51, 180, s.hull, s.hull < 0.35 ? RED : '#8fe0a8', 'Hull');
+    if (s.missiles) {
+      const m = s.missiles, mx = w / 2 - 300;
+      this.text(`Missiles ${m.count}`, mx, by + 6, 13, m.count ? INK : DIM);
+      this.text(`Flares ${m.flares}`, mx, by + 24, 13, m.flares ? INK : DIM);
+      if (m.lock > 0) {
+        this.bar(mx, by + 34, 90, m.lock, m.lock >= 1 ? RED : AMBER, '');
+        this.text(m.lock >= 1 ? 'LOCK' : 'Locking', mx, by + 62, 12, m.lock >= 1 ? RED : AMBER);
+      }
+      if (m.incoming && Math.floor(performance.now() / 250) % 2) this.text('MISSILE', w / 2, by - 76, 18, RED, 'center', 600);
+    }
     if (s.target) {
       this.text('Target', w / 2 + 170, by + 23, 12, DIM);
       this.bar(w / 2 + 170, by + 34, 120, s.target.shield, ICE, '');

@@ -38,6 +38,8 @@ export interface HullDef {
   engine: EngineVoice;
   /** Pitch of this hull's guns: small mounts sound sharp, big ones low. */
   gunPitch: number;
+  /** Missile rack capacity. */
+  missiles: number;
 }
 
 export const HULLS: Record<ShipId, HullDef> = {
@@ -61,6 +63,7 @@ export const HULLS: Record<ShipId, HullDef> = {
     camera: 19,
     engine: 'turbine',
     gunPitch: 1,
+    missiles: 4,
   },
   kestrel: {
     id: 'kestrel',
@@ -82,6 +85,7 @@ export const HULLS: Record<ShipId, HullDef> = {
     camera: 17,
     engine: 'howler',
     gunPitch: 1.14,
+    missiles: 6,
   },
   drayhorse: {
     id: 'drayhorse',
@@ -103,6 +107,7 @@ export const HULLS: Record<ShipId, HullDef> = {
     camera: 30,
     engine: 'diesel',
     gunPitch: 0.84,
+    missiles: 2,
   },
   lantern: {
     id: 'lantern',
@@ -124,6 +129,7 @@ export const HULLS: Record<ShipId, HullDef> = {
     camera: 22,
     engine: 'ion',
     gunPitch: 0.74,
+    missiles: 4,
   },
   bastion: {
     id: 'bastion',
@@ -145,6 +151,7 @@ export const HULLS: Record<ShipId, HullDef> = {
     camera: 24,
     engine: 'reactor',
     gunPitch: 0.92,
+    missiles: 8,
   },
 };
 

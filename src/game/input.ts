@@ -21,7 +21,10 @@ export class Input {
       this.x = (e.clientX / innerWidth) * 2 - 1;
       this.y = 1 - (e.clientY / innerHeight) * 2;
     });
-    surface.addEventListener('pointerdown', () => (this.firing = true));
+    surface.addEventListener('pointerdown', (e) => {
+      if (e.button === 2) this.onKey('MouseRight');
+      else this.firing = true;
+    });
     addEventListener('pointerup', () => (this.firing = false));
     surface.addEventListener('contextmenu', (e) => e.preventDefault());
   }

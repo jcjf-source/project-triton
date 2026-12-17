@@ -639,6 +639,48 @@ export class Sound {
     }
   }
 
+  /** Missile seeker tone while acquiring: a short pip. Call faster as the lock firms up. */
+  lockTick() {
+    if (!this.ctx) return;
+    const b = this.bus(undefined, 0, 0, 0.7);
+    this.voice(b.node, b.t, 'sine', 1760, 1760, 0.04, 0.09, 0.003);
+  }
+
+  /** Missile lock achieved: a steady high tone. */
+  lockSolid() {
+    if (!this.ctx) return;
+    const b = this.bus(undefined, 0, 0, 0.7);
+    this.voice(b.node, b.t, 'sine', 2093, 2093, 0.35, 0.1, 0.005);
+    this.voice(b.node, b.t, 'sine', 1046, 1046, 0.35, 0.05, 0.005);
+  }
+
+  /** Missile away: ignition crack, then a rocket roar that pulls away. `at` places someone else's launch. */
+  missileLaunch(at?: Point) {
+    if (!this.ctx || (at && !this.room(at, 3500, 2))) return;
+    const b = this.bus(at, 0, 0.3, at ? 3 : 1);
+    this.burst(b.node, b.t, 'highpass', 2500, 1200, 0.05, 0.5);
+    this.burst(b.node, b.t + 0.02, 'bandpass', 900, 2600, 1.6, 0.45, 0.8, 0.08);
+    this.voice(b.node, b.t, 'sawtooth', 70, 140, 1.4, 0.12, 0.05);
+  }
+
+  /** A missile is tracking you: urgent, rising triple beeps. Call every half second or so. */
+  missileWarn() {
+    if (!this.ctx) return;
+    const b = this.bus(undefined, 0, 0, 0.9);
+    for (let i = 0; i < 3; i++) this.voice(b.node, b.t + i * 0.08, 'square', 1500 + i * 180, 1500 + i * 180, 0.05, 0.08, 0.003);
+  }
+
+  /** Flares out: pops and a fizzing hiss. */
+  flare() {
+    if (!this.ctx) return;
+    const b = this.bus(undefined, 0, 0.25);
+    for (let i = 0; i < 4; i++) {
+      this.burst(b.node, b.t + i * 0.07, 'bandpass', 1800, 1200, 0.04, 0.4, 2);
+      this.voice(b.node, b.t + i * 0.07, 'sine', 160, 70, 0.08, 0.3);
+    }
+    this.burst(b.node, b.t + 0.05, 'highpass', 5000, 3000, 1.2, 0.12, 0.7, 0.1);
+  }
+
   /** Another ship tears past close by. */
   whoosh(at: Point, strength: number) {
     if (!this.ctx || !this.room(at, 600, 1)) return;

@@ -94,6 +94,10 @@ lab.append(
     el('button', 'Dock clamps', () => sound.clamp()),
     el('button', 'Undock', () => sound.clamp(true)),
     el('button', 'Collision', () => sound.bump(0.8)),
+    el('button', 'Missile lock', () => { sound.lockTick(); setTimeout(() => sound.lockTick(), 200); setTimeout(() => sound.lockSolid(), 400); }),
+    el('button', 'Missile launch', () => sound.missileLaunch()),
+    el('button', 'Missile warning', () => sound.missileWarn()),
+    el('button', 'Flares', () => sound.flare()),
     el('button', 'Fly-by', () => sound.whoosh({ x: 0, y: 0, z: -60 }, 0.8)),
   ),
 );

@@ -1,8 +1,8 @@
 import { dps, hullOf, HULLS, SHIP_IDS, swapCost } from '../sim/hulls';
-import { cargoUsed, GUN_DAMAGE, HOLD_SIZE, holdSize, HULL_MAX, SHIELD_MAX, type Pilot } from '../sim/pilot';
+import { cargoUsed, GUN_DAMAGE, HOLD_SIZE, holdSize, HULL_MAX, SHIELD_MAX, type Pilot, missilesOf } from '../sim/pilot';
 import { storyPlace, type Line } from '../sim/campaign';
 import type { Rumor } from '../sim/rumors';
-import { buyShip, repair, repairCost, REPAINT_COST, repaint, shipRefusal, upgrade, UPGRADES } from '../sim/trade';
+import { buyShip, repair, repairCost, REPAINT_COST, repaint, shipRefusal, upgrade, UPGRADES, buyMissiles, MISSILE_PRICE } from '../sim/trade';
 import { hangar } from './hangar';
 import { cartographyTab, marketTab, missionsTab, newsItems } from './career-ui';
 import type { Loadout, StationDef, Tier } from '../sim/types';
@@ -26,7 +26,7 @@ const CONTROLS: [string, string][] = [
   ['W / S', 'Throttle up / down'], ['A / D', 'Strafe'], ['Q / E', 'Roll'],
   ['Shift', 'Afterburner'], ['C', 'Cruise engines'], ['Z', 'Drift: turn without changing course'],
   ['F', 'Dock, enter a lane, or use a gate'], ['N', 'Next destination'], ['G', 'Autopilot to destination'],
-  ['T', 'Next target'], ['J', 'Star chart and route plotting'], ['V', 'Scanner: pulse for signals, or scan what is close'], ['Space', 'Mouse steering on / off'], ['M', 'Mute'], ['P or Esc', 'Pause'],
+  ['T', 'Next target'], ['Right button or R', 'Missile: hold a target near the nose to lock first'], ['X', 'Flares: decoy missiles chasing you'], ['J', 'Star chart and route plotting'], ['V', 'Scanner: pulse for signals, or scan what is close'], ['Space', 'Mouse steering on / off'], ['M', 'Mute'], ['P or Esc', 'Pause'],
 ];
 
 /** What the story wants to show while docked. */
@@ -195,6 +195,11 @@ export class Ui {
         body.replaceChildren(
           h('div', { className: 'item' }, h('div', {}, h('strong', {}, 'Hull'), h('span', {}, `${Math.round(p.hull)} of ${HULL_MAX}`)),
             h('button', { disabled: !cost || !p.credits, onclick: act(() => repair(p)) }, cost ? `Repair, ${cost} cr` : 'No damage')),
+          (() => {
+            const cap = hullOf(p.ship).missiles, have = missilesOf(p), need = cap - have;
+            return h('div', { className: 'item' }, h('div', {}, h('strong', {}, 'Missiles'), h('span', {}, `${have} of ${cap} in the rack, ${MISSILE_PRICE} cr each`)),
+              h('button', { disabled: !need || p.credits < MISSILE_PRICE, onclick: act(() => buyMissiles(p)) }, need ? `Restock, ${(need * MISSILE_PRICE).toLocaleString('en')} cr` : 'Rack full'));
+          })(),
           ...(Object.keys(UPGRADES) as (keyof Loadout)[]).map((slot) => {
             const u = UPGRADES[slot], now = p.loadout[slot], next = (now + 1) as Tier;
             return h('div', { className: 'item' }, h('div', {}, h('strong', {}, u.name), h('span', {}, u.tiers[now])),

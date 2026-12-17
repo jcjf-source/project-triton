@@ -271,6 +271,14 @@ export class Sparks {
     }
   }
 
+  /** Missile exhaust smoke: small, pale and slow to fade. */
+  trail(pos: THREE.Vector3): void {
+    const s = glow('#9a9690', 3, 0.9);
+    s.position.copy(pos);
+    this.group.add(s);
+    this.live.push({ s, vel: new THREE.Vector3().randomDirection().multiplyScalar(3), life: 1.1, max: 1.1, size: 3 });
+  }
+
   /** A puff of smoke or a spark from a damaged hull. */
   smoke(pos: THREE.Vector3, vel: THREE.Vector3, size: number): void {
     const spark = Math.random() < 0.25;
@@ -319,11 +327,103 @@ const HAULER: FlightStats = { speed: 60, boost: 60, cruise: 60, turn: 0.3, accel
 const PIRATE_NAMES = ['Cinder', 'Moth', 'Rook', 'Tally', 'Grist', 'Haw', 'Sable', 'Nettle', 'Vandal', 'Pike'];
 const HAULER_NAMES = ['Patient Margaret', 'Second Mortgage', 'Ox of Heaven', 'Slow Thunder', 'Plain Dealing', 'Auntie Vee'];
 
+export const MISSILE_SPEED = 560;
+export const MISSILE_DAMAGE = 45;
+const MISSILE_TURN = 2.4;
+const MISSILE_LIFE = 8;
+
+interface Missile {
+  pos: THREE.Vector3; vel: THREE.Vector3; target: Ship | null; from: Ship; life: number; puff: number;
+  mesh: THREE.Group; decoy: THREE.Vector3 | null;
+}
+
+/** Homing missiles: they accelerate, lead their target with a limited turn rate, and leave smoke. */
+export class Missiles {
+  group = new THREE.Group();
+  live: Missile[] = [];
+  private static geo: THREE.CylinderGeometry | null = null;
+  private static mat: THREE.MeshStandardMaterial | null = null;
+
+  launch(from: Ship, at: THREE.Vector3, dir: THREE.Vector3, target: Ship | null): void {
+    if (!Missiles.geo) {
+      Missiles.geo = new THREE.CylinderGeometry(0.22, 0.22, 2.4, 8);
+      Missiles.geo.rotateX(Math.PI / 2);
+      Missiles.geo.userData.shared = true;
+    }
+    Missiles.mat ??= new THREE.MeshStandardMaterial({ color: '#c9ced4', roughness: 0.4, metalness: 0.7 });
+    const mesh = new THREE.Group();
+    mesh.add(new THREE.Mesh(Missiles.geo, Missiles.mat));
+    const flame = glow(from.team === 'player' ? '#ffe0a0' : '#ff8060', 5, 3);
+    flame.position.z = 1.6;
+    mesh.add(flame);
+    mesh.position.copy(at);
+    this.group.add(mesh);
+    this.live.push({ pos: at.clone(), vel: dir.clone().multiplyScalar(120).add(from.body.vel), target, from, life: MISSILE_LIFE, puff: 0, mesh, decoy: null });
+  }
+
+  /** Missiles chasing this ship. */
+  incoming(ship: Ship): Missile[] {
+    return this.live.filter((m) => m.target === ship && !m.decoy);
+  }
+
+  /** Flares: each missile chasing `ship` within range may swing onto the decoy instead. */
+  flare(ship: Ship, decoy: THREE.Vector3, chance = 0.7): number {
+    let fooled = 0;
+    for (const m of this.incoming(ship)) {
+      if (m.pos.distanceTo(ship.body.pos) < 1100 && Math.random() < chance) {
+        m.decoy = decoy.clone();
+        fooled++;
+      }
+    }
+    return fooled;
+  }
+
+  clear(): void {
+    for (const m of this.live) m.mesh.removeFromParent();
+    this.live.length = 0;
+  }
+
+  update(dt: number, ships: Ship[], sparks: Sparks, onHit: (ship: Ship | null, m: { pos: THREE.Vector3; from: Ship }) => void): void {
+    const want = new THREE.Vector3(), fwd = new THREE.Vector3();
+    this.live = this.live.filter((m) => {
+      m.life -= dt;
+      const t = m.target && m.target.hull > 0 && !(m.target as Npc).gone ? m.target : null;
+      const speed = Math.min(MISSILE_SPEED, m.vel.length() + 420 * dt);
+      fwd.copy(m.vel).normalize();
+      if (m.decoy) want.copy(m.decoy).sub(m.pos).normalize();
+      else if (t) want.copy(lead(m.pos, new THREE.Vector3(), t.body.pos, t.body.vel, speed)).sub(m.pos).normalize();
+      else want.copy(fwd);
+      // Turn toward the aim point no faster than the airframe allows.
+      const ang = fwd.angleTo(want);
+      if (ang > 1e-4) fwd.lerp(want, Math.min(1, (MISSILE_TURN * dt) / ang)).normalize();
+      m.vel.copy(fwd).multiplyScalar(speed);
+      m.pos.addScaledVector(m.vel, dt);
+      m.mesh.position.copy(m.pos);
+      m.mesh.quaternion.setFromUnitVectors(new THREE.Vector3(0, 0, -1), fwd);
+      if ((m.puff -= dt) <= 0) {
+        m.puff = 0.025;
+        sparks.trail(m.pos.clone().addScaledVector(fwd, -1.8));
+      }
+      const fuse = m.decoy && m.pos.distanceTo(m.decoy) < 20;
+      const hit = ships.find((s) => s !== m.from && s.team !== m.from.team && s.hull > 0 && s.body.pos.distanceTo(m.pos) < s.radius + 5);
+      if (hit || fuse || m.life <= 0) {
+        m.mesh.removeFromParent();
+        (m.mesh.children[1] as THREE.Sprite).material.dispose();
+        onHit(hit ?? null, m);
+        return false;
+      }
+      return true;
+    });
+  }
+}
+
 export interface AiWorld {
   player: Ship;
   /** False while the player is in a lane, docked or otherwise out of reach. */
   playerReachable: boolean;
   fire: (from: Ship, muzzle: THREE.Vector3, dir: THREE.Vector3) => void;
+  /** Launch a missile at the player. Optional: worlds without missiles leave it out. */
+  launch?: (from: Ship, at: THREE.Vector3, dir: THREE.Vector3) => void;
 }
 
 export abstract class Npc extends Ship {
@@ -361,7 +461,11 @@ export class Pirate extends Npc {
     }
   }
 
-  think(dt: number, { player, playerReachable, fire }: AiWorld): void {
+  /** Raiders sometimes carry a missile or two. */
+  missiles = Math.random() < 0.35 ? 1 + Math.floor(Math.random() * 2) : 0;
+  private missileCool = 6 + Math.random() * 6;
+
+  think(dt: number, { player, playerReachable, fire, launch }: AiWorld): void {
     const b = this.body;
     const dist = b.pos.distanceTo(player.body.pos);
     this.aware = playerReachable && dist < (this.aware ? 4200 : 2400);
@@ -384,6 +488,12 @@ export class Pirate extends Npc {
     const s = b.steer(aim);
     b.throttle = 1;
     b.step(dt, { ...IDLE, yaw: s.yaw, pitch: s.pitch, boost: breaking || dist > 1100 });
+    this.missileCool -= dt;
+    if (launch && this.missiles > 0 && this.missileCool <= 0 && !breaking && s.off < 0.35 && dist > 500 && dist < 1600) {
+      this.missiles--;
+      this.missileCool = 12 + Math.random() * 8;
+      launch(this, b.pos.clone().addScaledVector(b.forward(), 6), b.forward());
+    }
     if (!breaking && this.cool <= 0 && s.off < 0.14 && dist < 950) {
       this.cool = 0.32 + (Math.random() < 0.15 ? 1.1 : 0);
       const dir = aim.clone().sub(b.pos).normalize().add(new THREE.Vector3().randomDirection().multiplyScalar(0.018)).normalize();
