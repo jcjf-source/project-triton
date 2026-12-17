@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { career, changeRep, rankOf, repLabel, repWith } from '../src/sim/career';
 import { danger, remoteness } from '../src/sim/regions';
-import { clearSpot, completeChart, dataPrice, scannerOf, explored, pulse, scanSite, sellData, sitesIn, surveyPlanet, surveysIn } from '../src/sim/exploration';
+import { clearSpot, completeChart, landmarkSurveys, dataPrice, scannerOf, explored, pulse, scanSite, sellData, sitesIn, surveyPlanet, surveysIn } from '../src/sim/exploration';
 import { accept, boardAt, bountyKill, cannotAccept, complete, customs, distressReward, missionTarget, pickUp, deliverCourier, deliverSupply, expire, jumpsBetween, MAX_ACTIVE, onDeath } from '../src/sim/missions';
 import { cargoUsed, HOLD_SIZE, holdSize, newPilot } from '../src/sim/pilot';
 import { loadPilot, savePilot } from '../src/sim/save';
@@ -111,7 +111,7 @@ describe('missions', () => {
     let m = undefined;
     for (let t = 0; !m; t += 900) {
       p.playSeconds = t;
-      m = boardAt(p, harbor).find((o) => o.kind === 'courier');
+      m = boardAt(p, harbor).find((o) => o.kind === 'courier' && !o.passengers);
     }
     expect(accept(p, m)).toBe(true);
     expect(cargoUsed(p)).toBe(m.units);
@@ -378,6 +378,8 @@ describe('round 4: cost basis and complete charts', () => {
     expect(completeChart(p, 'verge')).toBeNull();
     for (const s of sitesIn(sys)) scanSite(p, s);
     for (const s of surveysIn(sys)) surveyPlanet(p, s);
+    expect(completeChart(p, 'verge')).toBeNull();
+    for (const s of landmarkSurveys(sys)) surveyPlanet(p, s);
     const bonus = completeChart(p, 'verge')!;
     expect(bonus.value).toBeGreaterThan(0);
     expect(completeChart(p, 'verge')).toBeNull();
@@ -398,5 +400,39 @@ describe('round 5: priority work and distress calls', () => {
   it('pays more for distress calls in rough space and from friends', () => {
     expect(distressReward(SYSTEMS.brackwater, 0)).toBeGreaterThan(distressReward(SYSTEMS.hearth, 0));
     expect(distressReward(SYSTEMS.halden, 80)).toBeGreaterThan(distressReward(SYSTEMS.halden, 0));
+  });
+});
+
+describe('round 6: passengers and landmark surveys', () => {
+  it('posts passenger jobs that take two units each and tip for a healthy hull', () => {
+    let m;
+    const p = newPilot('T', '#fff', 1);
+    for (let t = 0; !m && t < 90000; t += 900) {
+      p.playSeconds = t;
+      for (const st of stations) m ??= boardAt(p, st).find((o) => o.passengers);
+    }
+    expect(m).toBeDefined();
+    expect(m!.units).toBe(m!.passengers! * 2);
+    const smooth = newPilot('T', '#fff', 1), rough = newPilot('T', '#fff', 1);
+    smooth.loadout.hold = rough.loadout.hold = 3;
+    rough.hull = 40;
+    accept(smooth, m!);
+    accept(rough, m!);
+    const to = findStation(m!.to!)!.station;
+    deliverCourier(smooth, to);
+    deliverCourier(rough, to);
+    expect(smooth.credits).toBeGreaterThan(rough.credits);
+  });
+
+  it('lets you survey landmarks, and counts them toward charting', () => {
+    const sys = Object.values(SYSTEMS).find((s) => s.landmarks?.length)!;
+    const marks = landmarkSurveys(sys);
+    expect(marks.length).toBe(sys.landmarks!.length);
+    const p = newPilot('T', '#fff', 1);
+    const before = explored(p, sys.id);
+    surveyPlanet(p, marks[0]);
+    expect(explored(p, sys.id)).toBeGreaterThan(before);
+    expect(career(p).data[0].name).toMatch(/^Landmark survey/);
+    for (const s of sitesIn(sys)) for (const l of sys.landmarks!) expect(Math.hypot(...s.pos.map((v, i) => v - l.pos[i]))).toBeGreaterThan(1500);
   });
 });

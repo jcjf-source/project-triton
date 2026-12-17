@@ -75,7 +75,7 @@ export function newsItems(p: Pilot, st: StationDef): Node[] {
 function missionRow(m: Mission, here: string, action: Node | null, extra?: string): HTMLElement {
   const j = jumpsBetween(here, m.system);
   const where = j === 0 ? `${SYSTEMS[m.system]?.name}, this system` : `${SYSTEMS[m.system]?.name}, ${j} jump${j > 1 ? 's' : ''}`;
-  const meta = [KIND_LABEL[m.kind], '★'.repeat(m.risk), m.duration ? `${Math.round(m.duration / 60)} min` : 'no time limit', where].join('  ·  ');
+  const meta = [m.passengers ? 'Passengers' : m.contraband ? 'Smuggling' : KIND_LABEL[m.kind], '★'.repeat(m.risk), m.duration ? `${Math.round(m.duration / 60)} min` : 'no time limit', where].join('  ·  ');
   return h('div', { className: m.priority ? 'job priority' : 'job' },
     h('div', {},
       h('strong', {}, m.title),
@@ -128,7 +128,7 @@ export function cartographyTab(st: StationDef, p: Pilot, act: Act): Node[] {
   const here = findStation(st.id)!.system.id;
   const total = c.data.reduce((a, d) => a + dataPrice(d, here), 0);
   return [
-    h('p', { className: 'blurb' }, 'The cartographer buys anything your scanner logs. Data from other systems fetches a quarter more, and the far end of the map pays best. Press V in flight to pulse for signals, then fly close and press V again to scan. Planets can be surveyed from close orbit.'),
+    h('p', { className: 'blurb' }, 'The cartographer buys anything your scanner logs. Data from other systems fetches a quarter more, and the far end of the map pays best. Press V in flight to pulse for signals, then fly close and press V again to scan. Planets can be surveyed from close orbit, and landmarks from within 1.5 km.'),
     h('p', { className: 'note' }, `Your ${scannerOf(p).name}: ${Math.round(scannerOf(p).range / 1000)} km pulse, ${scannerOf(p).time.toFixed(1)} s per scan.`),
     c.data.length
       ? h('table', {},
