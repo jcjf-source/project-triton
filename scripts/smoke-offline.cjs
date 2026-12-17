@@ -41,8 +41,28 @@ async function check() {
     await page.goto('about:blank');
     const result = await page.goto(url + '?quality=low', { waitUntil: 'commit' });
     assert(result.fromServiceWorker());
+    const sheets = info.assets.filter(asset => asset.endsWith('.webp'));
+    for (const name of ['harbors', 'frontier', 'deep-space', 'contacts', 'inventory', 'surveys']) {
+      assert(sheets.some(asset => asset.includes('/' + name + '-')), 'Missing offline art for ' + name);
+    }
+    await page.evaluate(async sheets => {
+      for (const src of sheets) {
+        const image = new Image();
+        image.src = src;
+        await image.decode();
+      }
+    }, sheets);
+    await page.tap('.trial-link');
+    await page.locator('.trial-list button').first().tap();
+    await page.waitForSelector('.trial-clock');
+    await page.tap('[data-key=KeyP]');
+    await page.locator('.trial-actions').getByRole('button', { name: 'Title' }).tap();
+    console.log('Offline art decoded and flight trials opened without a career');
     await page.fill('#callsign','Offline');
     await page.tap('form .play');
+    await page.tap('[data-tab=carto]');
+    await page.waitForSelector('.survey-art');
+    await page.tap('[data-tab=bar]');
     await page.tap('.supply');
     await page.tap('.launch');
     await page.tap('[data-key=KeyP]');
