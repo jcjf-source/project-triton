@@ -22,7 +22,8 @@ import { CareerControl } from './career';
 import { h } from './elements';
 import { BOLTS, MISSILE_DAMAGE, Missiles, Follower, Hauler, Passerby, Pirate, Ship, Shots, SHOT_SPEED, Sparks, Witness, type Npc } from './combat';
 import { CRUISE_CHARGE, IDLE, lead, type Controls } from './flight';
-import { fastestLane, followCourse, LANE_SPEED, plotCourse, remaining, type Course } from './navigation';
+import { crossedRing, fastestLane, followCourse, LANE_SPEED, plotCourse, remaining, type Course } from './navigation';
+import { JUMP_SECONDS } from './jump-sound';
 import { TouchDeck } from './touch';
 import { Hud, distanceText, type Marker } from './hud';
 import { Cockpit } from './cockpit';
@@ -809,10 +810,10 @@ export class Game {
     this.setMode('transit');
     this.disengage();
     this.hud.clear();
-    this.sound.surge();
     this.flash = 1;
     const seep = Math.max(seepOf(p, rec.from), seepOf(p, rec.to));
-    this.transit = { gate, t: 0, length: wrong === 'long-transit' ? 17 : 4.5, wrong, knocks: 0, seep };
+    this.sound.enterGate(seep);
+    this.transit = { gate, t: 0, length: wrong === 'long-transit' ? 17 : JUMP_SECONDS, wrong, knocks: 0, seep };
     // Building the next system takes a moment, so do it behind the flash.
     this.card.enter(this.world.def.name, SYSTEMS[gate.to].name);
     const { uniforms } = this.tunnel.mat;
@@ -837,7 +838,7 @@ export class Game {
     b.dropCruise();
     this.camQuat.copy(b.quat);
     this.flash = 1;
-    this.sound.release();
+    this.sound.arriveGate();
     this.setMode('flying');
     this.hud.say(`${this.world.def.name} system, ${FACTIONS[this.world.def.faction]?.name ?? 'unclaimed'} space. Jump ${this.pilot.jumps.length} logged.`);
     this.career.arrived();
@@ -1058,7 +1059,7 @@ export class Game {
     b.drift = false;
     b.dropCruise();
     this.setMode('lane');
-    this.sound.surge();
+    this.sound.enterLane();
   }
 
   private leaveLane(completed = false): void {
@@ -1069,7 +1070,7 @@ export class Game {
     this.setMode('flying');
     if (completed && this.course) this.engage();
     else this.disengage();
-    this.sound.release();
+    this.sound.leaveLane();
   }
 
   private rideLane(dt: number): void {
@@ -1078,6 +1079,7 @@ export class Game {
     r.speed = Math.min(r.speed + 1500 * dt, LANE_SPEED, 160 + left * 1.4);
     const before = r.s;
     r.s += r.sign * r.speed * dt;
+    if (crossedRing(before, r.s, r.lane.length, r.lane.def.rings)) this.sound.laneRing(r.speed / LANE_SPEED);
     const dir = r.lane.dir.clone().multiplyScalar(r.sign);
     const want = r.lane.from.clone().addScaledVector(r.lane.dir, r.s);
     // Ease onto the centre line instead of snapping to it.
@@ -1495,9 +1497,7 @@ export class Game {
     // Fades in and out over a second or so rather than popping.
     const glimpse = copy ? THREE.MathUtils.smoothstep(x.t, 1.2, 2.2) : x.seep > 0.35 ? tunnelGlimpse(u.t.value, this.calm) : 0;
     u.ghost.value = glimpse * (1 - THREE.MathUtils.smoothstep(x.t, x.length - 0.6, x.length));
-    this.sound.ambience(0.5 * (1 - calm), 0.8 * (1 - calm), 0);
-    // Inside, you hear the gate itself; louder in the long quiet transits.
-    this.sound.gate(0.5 + calm * 0.5, x.seep);
+    this.sound.transit(x.t, x.length, calm, x.seep);
     for (const at of [9, 9.5, 10, 13.2]) {
       if (x.knocks < at && x.t >= at && calm > 0) {
         x.knocks = at;
@@ -1543,12 +1543,11 @@ export class Game {
     if (this.career.navsChanged()) this.refreshNavs();
 
     const speed = b.vel.length();
-    const fast = THREE.MathUtils.clamp(speed / LANE_SPEED, 0, 1);
     const alive = this.mode !== 'dead';
-    this.engineSound(boost, speed, alive);
-    this.sound.ambience(null, Math.min(1, fast * 1.4), seepOf(this.pilot, this.world.def.id));
+    const seep = seepOf(this.pilot, this.world.def.id);
+    this.engineSound(boost, speed, alive, seep);
     const nearGate = Math.min(Infinity, ...this.world.def.gates.map((g) => v3(g.pos).distanceTo(b.pos)));
-    this.sound.gate(THREE.MathUtils.clamp(1 - nearGate / 3500, 0, 1), seepOf(this.pilot, this.world.def.id));
+    this.sound.gate(THREE.MathUtils.clamp(1 - nearGate / 3500, 0, 1), seep);
     // updateNpcs may have just killed the player.
     if (!alive) return;
 
@@ -1633,24 +1632,22 @@ export class Game {
   }
 
   /** Feeds the engine synth, places the ears, and gives nearby ships their engine voices. */
-  private engineSound(boost: boolean, speed: number, alive: boolean): void {
+  private engineSound(boost: boolean, speed: number, alive: boolean, seep: number): void {
     const b = this.player.body, cam = this.camera;
-    const lane = this.mode === 'lane';
     if (boost && !this.wasBoosting) this.sound.ignite();
     if (b.cruise === 'on' && !this.wasCruising) this.sound.engage();
     this.wasBoosting = boost;
     this.wasCruising = b.cruise === 'on';
     const turn = Math.min(1, (Math.abs(b.ang.x) + Math.abs(b.ang.y)) / b.stats.turn * 0.6 + Math.abs(this.input.axis('KeyA', 'KeyD')) * 0.7);
-    this.sound.flight({
-      throttle: lane ? 1 : b.throttle,
-      speed: speed / b.stats.speed,
-      boost: boost || lane,
-      cruise: lane ? 'on' : b.cruise,
-      charge: b.cruise === 'charging' ? b.cruiseT / CRUISE_CHARGE : 0,
-      turn: this.mode === 'flying' ? turn : 0,
-      drift: b.drift,
-      alive,
-    });
+    if (this.mode === 'lane') this.sound.laneFlight(speed / LANE_SPEED, seep);
+    else {
+      this.sound.ambience(null, Math.min(1, speed / LANE_SPEED * 1.4), seep);
+      this.sound.flight({
+        throttle: b.throttle, speed: speed / b.stats.speed, boost, cruise: b.cruise,
+        charge: b.cruise === 'charging' ? b.cruiseT / CRUISE_CHARGE : 0,
+        turn: this.mode === 'flying' ? turn : 0, drift: b.drift, alive,
+      });
+    }
     const fwd = new THREE.Vector3(0, 0, -1).applyQuaternion(cam.quaternion), up = new THREE.Vector3(0, 1, 0).applyQuaternion(cam.quaternion);
     this.sound.listen(cam.position, fwd, up);
     const near = this.npcs

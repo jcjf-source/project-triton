@@ -1,5 +1,6 @@
 import type { EngineVoice } from '../sim/hulls';
-import { engineMix, VOICES, type EngineMix, type EngineState } from './engine-voice';
+import { engineMix, laneMix, VOICES, type EngineMix, type EngineState } from './engine-voice';
+import { fieldMix, JumpSound } from './jump-sound';
 
 /** All sound is synthesised, so there are no audio files to load. */
 
@@ -183,6 +184,7 @@ export class Sound {
   private noise!: AudioBuffer;
   private crackle!: AudioBuffer;
   private engine: EngineSynth | null = null;
+  private jump?: JumpSound;
   /** The player's engine runs through this: open in the chase view, muffled and boomy from the cockpit. */
   private cabin!: BiquadFilterNode;
   private npcEngines: { synth: EngineSynth; panner: PannerNode; id: object | null; closing: number }[] = [];
@@ -235,6 +237,7 @@ export class Sound {
     this.verb.connect(new BiquadFilterNode(ctx, { type: 'lowpass', frequency: 3800 })).connect(verb).connect(this.master);
     this.sfx = new GainNode(ctx, { gain: 1 });
     this.sfx.connect(this.master);
+    this.jump = new JumpSound(ctx, this.sfx, this.verb);
 
     this.cabin = new BiquadFilterNode(ctx, { type: 'lowpass', frequency: 20000, Q: 0.7 });
     this.cabin.connect(this.master);
@@ -294,14 +297,37 @@ export class Sound {
   }
 
   /** Call every frame. `near` 0..1 is how close the nearest gate is, `seep` how wrong it is. */
-  gate(near: number, seep: number): void {
+  gate(near: number, seep: number, glide = .4): void {
     if (!this.ctx || !this.gateHum) return;
     const t = this.ctx.currentTime, h = this.gateHum;
-    h.gain.gain.setTargetAtTime(near * near * 0.14, t, 0.4);
+    h.gain.gain.setTargetAtTime(near * near * 0.14, t, glide);
     h.sour.frequency.setTargetAtTime(123.6 * (1 - seep * 0.045), t, 2);
     const w = Math.max(0, seep - 0.15) * 0.9;
     h.whisper.gain.setTargetAtTime(w * 0.5, t, 1);
     h.breath.gain.setTargetAtTime(w * 0.5, t, 1);
+  }
+
+  enterGate(seep: number) {
+    // Silence flight as soon as we commit, before building the destination.
+    this.ambience(0, 0, 0);
+    this.jump?.enterGate(seep);
+    this.gate(.43, seep, .07);
+  }
+
+  transit(elapsed: number, length: number, calm: number, seep: number) {
+    const field = fieldMix(elapsed, length, calm);
+    this.jump?.transit(field);
+    this.gate(field.gate, seep, .04);
+  }
+
+  arriveGate() { this.jump?.arriveGate(); }
+  enterLane() { this.jump?.enterLane(); }
+  laneRing(speed: number) { this.jump?.laneRing(speed); }
+  leaveLane() { this.jump?.leaveLane(); }
+
+  laneFlight(speed: number, drone: number) {
+    this.ambience(null, 0, drone);
+    this.engine?.set(laneMix(this.engineVoice, speed));
   }
 
   /**

@@ -93,7 +93,7 @@ To add a star system, write it as a file in `src/sim/starmap/` (copy one of the 
 | Glasswing | Glasswing Institute | Verge, Hush | White dwarf and ice fields |
 | Hush | Unclaimed | Glasswing, Sol | A dim red star and an almost black sky |
 
-All models, textures and sounds are generated in code. The install manifest and home-screen icons live in `public/`. To hear every engine and weapon without flying, run `npm run dev` and open `/sounds.html` (or `sounds.html` on the hosted site).
+All models, textures and sounds are generated in code. The install manifest and home-screen icons live in `public/`. Open the [Sound Lab](https://jcjf-source.github.io/project-triton/sounds.html) or run `npm run dev` and visit `/sounds.html`. **Play gate jump** runs the full entry, transit and arrival sequence. **Play trade lane** demonstrates the magnetic pulses you hear as you pass each ring. Pick a ship to try its engine or test the weapons separately.
 
 Every push to `main` builds and deploys to GitHub Pages at https://jcjf-source.github.io/project-triton/ (see `.github/workflows/pages.yml`). Production builds use the `/project-triton/` base path set in `vite.config.ts`. Add `?quality=low|medium|high` to the URL to pick a graphics tier. Ship stats live in `src/sim/hulls.ts`, engine voices in `src/game/engine-voice.ts`.
 
@@ -105,7 +105,7 @@ The browser checks use Playwright with software WebGL. Run `npx playwright insta
 
 | Server | Checks |
 |---|---|
-| `npm run dev -- --port 5199 --strictPort` | `npm run smoke:desktop`, `npm run smoke:mobile`, `npm run smoke:gates`, `npm run smoke:worlds` |
+| `npm run dev -- --port 5199 --strictPort` | `npm run smoke:desktop`, `npm run smoke:mobile`, `npm run smoke:gates`, `npm run smoke:sound`, `npm run smoke:worlds` |
 | `npm run preview -- --port 5198 --strictPort` after building | `npm run smoke:offline` |
 
 Set `TRITON_URL` to override the server address, including a trailing slash. The default build URL for offline checks is `http://localhost:5198/project-triton/`. Set `TRITON_SHOTS` to a directory to capture each system during the worlds check. These tests emulate touch and graphics resets. Frame rates, thermal behaviour and platform-specific gestures still need checking on actual phones.

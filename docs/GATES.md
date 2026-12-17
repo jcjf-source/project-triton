@@ -59,6 +59,7 @@ Nothing in the gates flashes. Every dim, sag and glimpse is slow and smooth, wit
 
 ### What you hear
 
+- **Jump drive.** A steel latch closes, the coils wind up and the drive fires. The tunnel pulses against the gate's low fifth. As the exit opens, the pulse accelerates and cuts out just before the arrival strike. During long transits the drive falls silent to leave room for the knocks.
 - **Gate hum.** Every gate sings a low clean fifth as you approach (within 3.5 km). As its system's seepage rises the upper note sours into a slow beat, and a breathy whisper swells and fades under it. You hear it inside the tunnel too, loudest in the long quiet transits.
 - **Ghost voice.** Hails and crowds come with a broken-up voice on the open channel: formant-ish noise bursts in a narrow radio band, with dropouts. Never words.
 

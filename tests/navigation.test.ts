@@ -1,7 +1,7 @@
 import { Vector3 } from 'three';
 import { describe, expect, it } from 'vitest';
 import { FlightBody, IDLE } from '../src/game/flight';
-import { clearancePoints, fastestLane, followCourse, plotCourse, remaining } from '../src/game/navigation';
+import { clearancePoints, crossedRing, fastestLane, followCourse, LANE_SPEED, plotCourse, remaining } from '../src/game/navigation';
 import { HULLS, SHIP_IDS } from '../src/sim/hulls';
 import { SYSTEMS } from '../src/sim/systems';
 import type { LaneDef } from '../src/sim/types';
@@ -15,6 +15,29 @@ const [harbor, yard, tam] = halden.stations.map(st => ({pos: new Vector3(...st.p
 const lanes = halden.lanes.map(lane);
 
 describe('lane routing', () => {
+  it('sounds a ring once on crossing, excluding both mouths and handling exact hits', () => {
+    for (const steps of [[0, 1, 99, 100, 100, 101, 199, 201, 301], [300, 299, 201, 200, 200, 199, 101, 99, -1]]) {
+      expect(steps.slice(1).map((to, i) => crossedRing(steps[i], to, 300, 4)))
+        .toEqual([false, false, true, false, false, false, true, false]);
+    }
+  });
+
+  it('cues every interior ring on every route at the largest flight step', () => {
+    for (const system of Object.values(SYSTEMS)) {
+      for (const def of system.lanes) {
+        const { length } = lane(def);
+        for (const sign of [1, -1]) {
+          const step = sign * LANE_SPEED * .05;
+          let count = 0;
+          for (let s = sign > 0 ? 0 : length; s >= 0 && s <= length; s += step) {
+            if (crossedRing(s, s + step, length, def.rings)) count++;
+          }
+          expect(count, def.id).toBe(def.rings - 2);
+        }
+      }
+    }
+  });
+
   it('enters the Yard Spur in either direction', () => {
     const outbound = fastestLane(harbor.pos, yard, lanes, 420)!;
     expect(outbound.lane.def.id).toBe('yard-spur');

@@ -59,7 +59,7 @@ export const VOICES: Record<EngineVoice, VoiceProfile> = {
   // Lantern: an electric hum with a glassy halo. Almost no combustion noise.
   ion: {
     base: 61, rise: 1.7, hum: 0.17, humType: 'triangle', whine: 24, whineAmt: 0.06, whineType: 'sine',
-    grit: 0, chug: 0.12, chugRate: [2.2, 6], noise: 0.12, roar: 0.22, roarColor: 2600, crackle: 0, cruiseNote: 220, shimmer: 0.05,
+    grit: 0, chug: 0.12, chugRate: [2.2, 6], noise: 0.12, roar: 0.22, roarColor: 2600, crackle: 0, cruiseNote: 220, shimmer: 0.012,
   },
 };
 
@@ -131,4 +131,23 @@ export function engineMix(voice: EngineVoice, s: EngineState): EngineMix {
     chugDepth: p.chug * (1 - 0.7 * on),
     rcsGain: live * 0.045 * clamp(s.turn),
   };
+}
+
+/** The lane pulls the ship through its rings. Keep the hull's own pitched
+ * drive underneath, with no burner roar or crackle competing with the coils. */
+export function laneMix(voice: EngineVoice, speed: number): EngineMix {
+  const rate = clamp(speed);
+  const mix = engineMix(voice, {
+    throttle: .25 + .35 * rate, speed: rate, boost: false, cruise: 'on',
+    charge: 1, turn: 0, drift: false, alive: true,
+  });
+  mix.cruiseFreq *= .68 + .32 * rate;
+  mix.cruiseGain = .023 + .013 * rate;
+  mix.humCutoff = 165 + 75 * rate;
+  mix.chugRate += 2 + 4 * rate;
+  mix.chugDepth += .17;
+  mix.rumbleCutoff = 140 + 80 * rate;
+  mix.whineGain *= .28;
+  mix.shimmerGain *= .22;
+  return mix;
 }

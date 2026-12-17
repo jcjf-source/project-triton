@@ -61,6 +61,7 @@ src/game/           Everything you see and hear
   offline.ts        Secure production service worker registration
   comfort.ts        Reduced-motion flag and flash-safe gate effect curves
   audio.ts          Sound: synthesised engine, wind, drone and one-shot effects
+  jump-sound.ts     Gate latches, drive, transit field and trade lane pulses
 tests/              Simulation, rendering settings, flight controls, navigation and saves
 ```
 

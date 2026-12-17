@@ -5,6 +5,15 @@ import type { Lane, Solid } from './world';
 export const LANE_SPEED = 2600;
 export const ARRIVAL_RANGE = 380;
 
+/** The two mouths have their own latch. Count each interior ring once,
+ * including a frame that ends exactly on the plane, in either direction. */
+export function crossedRing(before: number, after: number, length: number, rings: number): boolean {
+  if (after < before) return crossedRing(length - before, length - after, length, rings);
+  const step = length / (rings - 1);
+  const next = Math.floor(before / step) + 1;
+  return next < rings - 1 && after >= next * step;
+}
+
 export interface Destination {
   pos: Vector3;
   /** For planets, measure the stop distance from the surface. */
