@@ -3,6 +3,7 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { hash, makeRng } from '../sim/rng';
 import type { StationDef, StationStyle } from '../sim/types';
 import { fitUV, hullMaterial, rockMaterial } from './render/materials';
+import { joinPlates } from './render/assembly';
 import { glow } from './ships';
 
 /*
@@ -242,6 +243,9 @@ const BUILD: Record<Exclude<StationStyle, 'ring'>, (k: Kit) => void> = { spire, 
 export function buildStyledStation(def: StationDef, style: Exclude<StationStyle, 'ring'>, windows: (seed: number) => THREE.Texture): THREE.Group {
   const k = kit(def, windows);
   BUILD[style](k);
+  // Rigid parts can be combined in each moving subassembly's own space.
+  k.g.traverse(o => { if (o instanceof THREE.Group && o !== k.g) joinPlates(o); });
+  joinPlates(k.g);
   k.g.position.set(...def.pos);
   k.g.userData.update = (t: number) => {
     for (const f of k.spin) f(t);

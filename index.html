@@ -2,12 +2,29 @@
 <html lang="en">
   <head>
     <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover, interactive-widget=resizes-content" />
+    <meta name="theme-color" content="#060e1b" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
     <title>Project Triton</title>
-    <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><circle cx='16' cy='16' r='11' fill='none' stroke='%237fd0ff' stroke-width='4'/></svg>" />
+    <link rel="icon" href="/triton.svg" type="image/svg+xml" />
+    <link rel="apple-touch-icon" href="/triton-180.png" />
+    <link rel="manifest" href="/manifest.webmanifest" />
+    <meta name="apple-mobile-web-app-title" content="Triton" />
+    <meta name="description" content="A space trading adventure. Pilot freighters, explore star systems and uncover the mystery of the gates." />
   </head>
   <body>
-    <canvas id="game"></canvas>
+    <style>
+      #boot { position: fixed; inset: 0; z-index: 10; display: grid; place-content: center; gap: 20px; padding: 30px; text-align: center; background: radial-gradient(ellipse at 50% 60%, #122a43, #050b15 65%); color: #bbddf2; font: 13px/1.6 monospace; }
+      #boot b { color: #fff; font: 600 clamp(20px, 5vw, 34px) system-ui; letter-spacing: .35em; }
+      #boot::before { content: ''; margin: auto; width: 38px; height: 38px; border-radius: 50%; border: 2px solid #83d6ff38; border-top-color: #ffb44b; animation: spin 1.6s linear infinite; }
+      #boot.error::before { display: none; }
+      @keyframes spin { to { transform: rotate(360deg); } }
+      @media (prefers-reduced-motion: reduce) { #boot::before { animation: none; } }
+    </style>
+    <div id="boot" role="status"><b>TRITON</b>Charting the stars…</div>
+    <canvas id="game" aria-label="Space flight"></canvas>
     <div id="ui"></div>
     <script type="module" src="/src/main.ts"></script>
   </body>

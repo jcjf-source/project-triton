@@ -24,7 +24,7 @@ export const SYSTEMS: Record<string, SystemDef> = {
     sun: { pos: [-60000, 14000, -90000], radius: 7000, color: '#ffd9a0' },
     nebula: ['#123a52', '#7a3f1d'],
     ambient: '#42566b',
-    look: LOOKS.sol,
+    look: { ...LOOKS.sol, nebula: { colors: ['#177791', '#854383', '#ffc9a3'], density: 1.22, style: 'wisps', dust: .78, band: .95 } },
     stations: [
       {
         id: 'low-harbor',
@@ -73,7 +73,9 @@ export const SYSTEMS: Record<string, SystemDef> = {
       { id: 'halden-corvane', name: 'Corvane Gate', pos: [-21900, -1300, 15300], to: 'corvane', toGate: 'corvane-halden' },
     ],
     planets: [
-      { name: 'Halden Prime', pos: [12500, -5500, -17000], radius: 5200, seed: 11, ...PLANET_STYLES.garden, low: '#1d4257', high: '#b79a6c', air: '#7fc4e8' },
+      { name: 'Halden Prime', pos: [12500, -5500, -17000], radius: 5200, seed: 11, ...PLANET_STYLES.garden, low: '#0d3865', high: '#859579',
+        air: '#70c5ff', clouds: 0.57, ice: 0.53, tilt: 0.44,
+        rings: { inner: 1.24, outer: 1.91, color: '#dccdbd', opacity: .8 } },
       { name: 'Tam', pos: [-30000, 2500, -24000], radius: 1500, seed: 5, ...PLANET_STYLES.moon },
     ],
     fields: [{ name: "Cutter's Field", pos: [-14500, 200, -15500], radius: 3800, count: 420 }],

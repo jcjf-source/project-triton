@@ -1,296 +1,336 @@
-import { quality } from './quality';
 import * as THREE from 'three';
 import { makeRng } from '../../sim/rng';
 import type { SystemLook } from '../../sim/look';
-import { kelvinToRgb, SIMPLEX } from './glsl';
+import { kelvinToRgb } from './glsl';
+import { quality, supportsHDR } from './quality';
 
 const STYLES = { wisps: 0, clouds: 1, veil: 2, sparse: 3 } as const;
 
-/*
- * The sky is baked once per system into an HDR cubemap: layered nebula glow with dark
- * dust lanes, a galactic band, and thousands of faint stars. The same cubemap, run
- * through PMREM, is the image-based light that every PBR surface reflects.
- */
-export interface Sky { target: THREE.WebGLCubeRenderTarget; env: THREE.WebGLRenderTarget; bandNormal: THREE.Vector3; key: string; users: number; used: number }
+export interface Sky {
+  target: THREE.WebGLCubeRenderTarget;
+  env: THREE.WebGLRenderTarget | null;
+  bandNormal: THREE.Vector3;
+  key: string;
+  users: number;
+  used: number;
+}
 
-// Skies of recently visited systems are kept, so a round trip through a gate does not bake again.
-const skyCache = new Map<string, Sky>();
-const KEEP_SKIES = 1;
-let skyClock = 0;
+// A single tileable noise volume. A trilinear fetch gives three independent fields.
+// All sky coordinates are directions in space, so there are no seams at cube edges.
+let volume: THREE.Data3DTexture | undefined;
+export function noiseVolume() {
+  if (volume) return volume;
+  const rnd = makeRng(7071);
+  const data = Uint8Array.from({ length: 64 ** 3 * 4 }, () => rnd() * 256);
+  volume = new THREE.Data3DTexture(data, 64, 64, 64);
+  volume.minFilter = volume.magFilter = THREE.LinearFilter;
+  volume.wrapS = volume.wrapT = volume.wrapR = THREE.RepeatWrapping;
+  volume.needsUpdate = true;
+  return volume;
+}
 
-export function bakeSky(renderer: THREE.WebGLRenderer, look: SystemLook, sunDir: THREE.Vector3, seed: number): Sky {
-  const key = JSON.stringify([look.nebula, look.stars.brightness, sunDir.toArray(), seed]);
-  let sky = skyCache.get(key);
-  if (!sky) {
-    sky = { ...bakeSkyNow(renderer, look, sunDir, seed), key, users: 0, used: 0 };
-    skyCache.set(key, sky);
+const vertexShader = 'varying vec3 d; void main(){ d = position; gl_Position = projectionMatrix*modelViewMatrix*vec4(position, 1.); }';
+
+// Bake once. Backlit dust, folded sheets of ionised gas, stellar nurseries and the
+// unresolved star field cost just one ordinary skybox lookup during flight.
+function skyMaterial(look: SystemLook, sunDir: THREE.Vector3, seed: number) {
+  const rnd = makeRng(seed);
+  const n = look.nebula;
+  const bandNormal = new THREE.Vector3(rnd() - 0.5, 1, rnd() - 0.5).normalize();
+  return {
+    bandNormal,
+    mat: new THREE.ShaderMaterial({
+      side: THREE.BackSide, depthTest: false, depthWrite: false,
+      uniforms: {
+        a: { value: new THREE.Color(n.colors[0]) }, b: { value: new THREE.Color(n.colors[1]) },
+        core: { value: new THREE.Color(n.colors[2]) }, density: { value: n.density },
+        style: { value: STYLES[n.style] }, dust: { value: n.dust }, band: { value: n.band },
+        bandN: { value: bandNormal }, sunD: { value: sunDir }, seed: { value: rnd() * 40 },
+        starGain: { value: look.stars.brightness }, noiseTex: { value: noiseVolume() },
+      },
+      vertexShader,
+      fragmentShader: /* glsl */ `
+        varying vec3 d;
+        uniform highp sampler3D noiseTex;
+        uniform vec3 a, b, core, bandN, sunD;
+        uniform float density, dust, band, seed, starGain;
+        uniform int style;
+
+        vec3 field(vec3 p){ return texture(noiseTex, p/64.).rgb - .5; }
+        vec3 bend(vec3 p){
+          vec3 i = floor(p), u = fract(p);
+          return field(i + u*u*(3. - 2.*u) + .5);
+        }
+        const mat3 turn = mat3(.00, .80, .60, -.80, .36, -.48, -.60, -.48, .64);
+        // Change basis between octaves, to avoid aligned creases in the dust.
+        vec3 turbulence(vec3 q){
+          vec3 v = vec3(0.);
+          float amp = 1.;
+          for(int i = 0; i < 6; i++){
+            v += field(q)*amp;
+            q = turn*q*2.07 + 4.3;
+            amp *= .61;
+          }
+          return v;
+        }
+
+        float peak(float x){ return exp(-x*x); }
+
+        // Two neighbouring galaxies have fixed bearings across the region.
+        // Project each direction onto an inclined disk. Warped logarithmic
+        // arms carry cold-blue star formation through the golden central bulge.
+        vec3 spiral(vec3 dir, vec3 axis, float roll, float lean, float size){
+          float front = dot(dir,axis);
+          if (front < .94) return vec3(0.);
+          vec3 x = normalize(cross(vec3(0.,1.,0.), axis));
+          vec2 v = vec2(dot(dir,x),dot(dir,cross(axis,x))) / (size*front);
+          vec2 uv = mat2(cos(roll),sin(roll),-sin(roll),cos(roll))*v;
+          uv.y /= lean;
+          float r = length(uv);
+          if (r > 1.45) return vec3(0.);
+          vec3 grains = turbulence(vec3(uv * 8.,roll+7.));
+          float winding = atan(uv.y,uv.x) - 3.8*log(r+.19) + grains.x*.64;
+          float lanes = .5 + .5*cos(winding*2.);
+          float dust = smoothstep(.33,1.,lanes - .29*grains.z);
+          float mist = exp(-r*2.65)*(1.-smoothstep(.79,1.45,r));
+          float froth = max(0., .9 + grains.z*1.4 + grains.y*.55);
+          vec3 disk = mix(vec3(.86,.61,.46),vec3(.42,.62,1.),smoothstep(.04,.6,r));
+          disk *= mist*(.075 + .33*dust*froth);
+          disk += vec3(1.,.5,.68)*max(0.,grains.y-.29)*mist*dust*.53;
+          float bulb = length(uv*vec2(1.,sqrt(lean)));
+          return disk + vec3(1.,.74,.45)*(.62*peak(bulb*18.) + .21*peak(bulb*5.));
+        }
+        void main(){
+          vec3 p = normalize(d);
+          vec3 q = p*3. + seed;
+          vec3 wind = bend(q*.65) + bend(q*1.35)*.43;
+          float latitude = dot(p, bandN);
+          float arch = latitude + wind.x*.35;
+          float broad = peak(arch*2.2);
+          float belt = peak(arch*6.);
+          vec3 flow = turbulence(q*1.5 + wind*1.1);
+          vec3 r = q*3.1 + wind*2.8 + flow*1.75;
+          vec3 gas = turbulence(r);
+          vec3 fine = turbulence(r*3. + gas*1.6);
+
+          // A soft luminous background seen through a narrower, turbulent ridge.
+          float ridge = arch + flow.y*.46 + gas.y*.14 + fine.y*.045;
+          float mass = clamp(.52 + wind.y + flow.x*.76 + gas.x*.5 + fine.x*.25, 0., 1.);
+          float w = style == 1 ? 3. : style == 2 ? 7. : 4.5;
+          float fold = peak(ridge*w);
+          float knot = peak((ridge + gas.z*.13)*12.)*mass;
+          float quiet = style == 3 ? .12 : 1.;
+          float envelope = (.09 + .48*broad + fold*.95)*mass;
+          float tint = smoothstep(-.36, .42, wind.z + flow.z*.46 + ridge*.7 - .06);
+          vec3 pigment = mix(a, b, tint);
+          vec3 gasLight = pigment*(.052 + .48*envelope*envelope + .12*fold);
+          gasLight += mix(pigment, core, .34)*knot*(.11 + .45*mass);
+          gasLight += core*pow(knot, 4.)*.55;
+          float lace = peak((ridge + gas.z*.24 + fine.z*.1)*38.);
+          gasLight += mix(core, pigment, .5)*lace*mass*(style == 0 ? .22 : .1);
+          // Cold molecular clouds occlude the emission. Their thin sunlit edges
+          // pick up a different colour from the material behind them.
+          float depth = gas.z*.73 + flow.x*.52 + fine.z*.27 + .17*belt;
+          float absorb = exp(-dust*smoothstep(-.05, .48, depth)*4.1);
+          vec3 rim = mix(b, core, .35)*peak((depth - .05)*14.)*envelope*fold*.22;
+          vec3 sky = (gasLight*absorb + rim)*density*quiet;
+          float bandLight = belt*(.015 + .12*knot) + broad*.006;
+          sky += vec3(.65,.76,1.)*bandLight*band*absorb;
+          sky += vec3(.006, .012, .028)*(.35 + density*.65);
+          sky += core*pow(max(dot(p, sunD), 0.), 10.)*.02*density;
+          if (style != 3 || band > .5) {
+            vec3 islands = spiral(p,normalize(vec3(-.92,.23,-.37)),.44,.51,.157)
+                         + spiral(p,normalize(vec3(.93,.2,.28)),-.7,.34,.194);
+            sky += islands*mix(.46,1.,absorb)*starGain;
+          }
+
+          // Granular starlight. The actual bright stars are drawn separately at
+          // screen resolution so small render targets don't turn them into dots.
+          vec3 flecks = field(p*890. + seed) + .5;
+          float hot = pow(flecks.x, 10.) + pow(flecks.y, 16.);
+          sky += vec3(.7,.83,1.)*hot*starGain*(.055 + .63*band*belt)*(.16 + .84*absorb);
+          gl_FragColor = vec4(sky, 1.);
+        }`,
+    }),
+  };
+}
+
+const skies = new Map<string, Sky>();
+let clock = 0;
+const keyOf = (look: SystemLook, sun: THREE.Vector3, seed: number) =>
+  JSON.stringify([look.nebula, look.stars.brightness, sun.toArray(), seed]);
+
+interface Job { key: string; look: SystemLook; sun: THREE.Vector3; seed: number; face: number; work?: ReturnType<typeof startBake> }
+const jobs: Job[] = [];
+
+function startBake(renderer: THREE.WebGLRenderer, j: Job) {
+  const { mat, bandNormal } = skyMaterial(j.look, j.sun, j.seed);
+  const scene = new THREE.Scene();
+  const mesh = new THREE.Mesh(new THREE.BoxGeometry(2, 2, 2), mat);
+  scene.add(mesh);
+  // sRGB8 gives dark nebulae good precision in half the space of RGBA16F.
+  const target = new THREE.WebGLCubeRenderTarget(quality().skySize, {
+    depthBuffer: false, colorSpace: THREE.SRGBColorSpace,
+    generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter,
+  });
+  const cam = new THREE.CubeCamera(.1, 10, target);
+  cam.coordinateSystem = renderer.coordinateSystem;
+  cam.updateCoordinateSystem();
+  cam.updateMatrixWorld();
+  const clean = () => { mesh.geometry.dispose(); mat.dispose(); };
+  return {
+    target, bandNormal, clean,
+    face(i: number) {
+      const prev = renderer.getRenderTarget();
+      // Allocate the full mip chain up front, build it only on the last face.
+      target.texture.generateMipmaps = i === 0 || i === 5;
+      renderer.setRenderTarget(target, i);
+      renderer.render(scene, cam.children[i] as THREE.Camera);
+      renderer.setRenderTarget(prev);
+    },
+  };
+}
+
+function advance(renderer: THREE.WebGLRenderer, j: Job): boolean {
+  const work = j.work ??= startBake(renderer, j);
+  work.face(j.face++);
+  if (j.face < 6) return false;
+  work.clean();
+  skies.set(j.key, { target: work.target, bandNormal: work.bandNormal, env: null, key: j.key, users: 0, used: ++clock });
+  const idle = [...skies.values()].filter(s => s.users === 0).sort((a,b) => a.used - b.used);
+  while (idle.length > (quality().tier === 'high' ? 3 : 1)) {
+    const s = idle.shift()!;
+    s.env?.dispose();
+    s.target.dispose();
+    skies.delete(s.key);
   }
+  return true;
+}
+
+/** Reflections need diffuse light, not a second full-resolution sky. */
+function reflection(renderer: THREE.WebGLRenderer, texture: THREE.CubeTexture) {
+  const small = new THREE.WebGLCubeRenderTarget(128, { depthBuffer: false, colorSpace: THREE.SRGBColorSpace });
+  const scene = new THREE.Scene();
+  scene.background = texture;
+  new THREE.CubeCamera(.1, 10, small).update(renderer, scene);
+  const pmrem = new THREE.PMREMGenerator(renderer);
+  const env = pmrem.fromCubemap(small.texture);
+  pmrem.dispose();
+  small.dispose();
+  return env;
+}
+
+export function bakeSky(renderer: THREE.WebGLRenderer, look: SystemLook, sun: THREE.Vector3, seed: number): Sky {
+  const key = keyOf(look, sun, seed);
+  // Finish a partial bake if the pilot gets to a gate early. Other queued
+  // destinations belong to the old system and are no longer worth baking.
+  const j = jobs.find(x => x.key === key) ?? { key, sun, seed, look, face: 0 };
+  for (const other of jobs) if (other !== j && other.work) {
+    other.work.clean();
+    other.work.target.dispose();
+  }
+  jobs.length = 0;
+  if (!skies.has(key)) while (!advance(renderer, j)) { /* finish the remaining faces */ }
+  const sky = skies.get(key)!;
   sky.users++;
-  sky.used = ++skyClock;
-  evictSkies();
+  sky.used = ++clock;
+  if (supportsHDR(renderer)) sky.env ??= reflection(renderer, sky.target.texture);
   return sky;
 }
 
 export function releaseSky(sky: Sky): void {
   sky.users--;
-  sky.used = ++skyClock;
+  sky.used = ++clock;
 }
 
-function evictSkies(): void {
-  const idle = [...skyCache.values()].filter((s) => s.users <= 0).sort((a, b) => a.used - b.used);
-  while (idle.length > KEEP_SKIES) {
-    const s = idle.shift()!;
-    s.target.dispose();
-    s.env.dispose();
-    skyCache.delete(s.key);
+export function forgetSkies(): void {
+  for (const job of jobs) {
+    job.work?.clean();
+    job.work?.target.dispose();
   }
-}
-
-function skyMaterial(look: SystemLook, sunDir: THREE.Vector3, seed: number) {
-  const rnd = makeRng(seed);
-  const bandNormal = new THREE.Vector3(rnd() - 0.5, 2 + rnd(), rnd() - 0.5).normalize();
-  const n = look.nebula;
-  const mat = new THREE.ShaderMaterial({
-    side: THREE.BackSide,
-    depthTest: false,
-    depthWrite: false,
-    uniforms: {
-      a: { value: new THREE.Color(n.colors[0]) },
-      b: { value: new THREE.Color(n.colors[1]) },
-      core: { value: new THREE.Color(n.colors[2]) },
-      density: { value: n.density },
-      style: { value: STYLES[n.style] },
-      dust: { value: n.dust },
-      band: { value: n.band },
-      bandN: { value: bandNormal },
-      sunD: { value: sunDir },
-      seed: { value: (Math.abs(seed) % 97) + 0.37 },
-      starGain: { value: look.stars.brightness },
-    },
-    vertexShader: 'varying vec3 d; void main(){ d = position; gl_Position = projectionMatrix*modelViewMatrix*vec4(position, 1.); }',
-    fragmentShader: /* glsl */ `
-      varying vec3 d;
-      uniform vec3 a, b, core, bandN, sunD;
-      uniform float density, dust, band, seed, starGain;
-      uniform int style;
-      ${SIMPLEX}
-
-      float cloudAt(vec3 q, float bandW){
-        vec3 r = q + vec3(fbm(q*.9, 4), fbm(q*.9 + 5.2, 4), fbm(q*.9 + 9.7, 4))*1.2;
-        // Large soft bodies of gas, with finer structure only inside them.
-        float body = smoothstep(-.4, .6, fbm(r*.7, 5));
-        float f;
-        if (style == 0) f = body*(.3 + 1.1*pow(ridged(r*1.1, 6), 3.));                                     // wisps
-        else if (style == 1) f = body*(.45 + .55*smoothstep(-.3, .6, fbm(r*2.2, 6)));                     // clouds
-        else if (style == 2) { vec3 s = r - bandN*dot(r, bandN)*.75; f = body*(.3 + .8*smoothstep(-.25, .75, fbm(s*1.1, 6))*(.6 + .4*ridged(s*.6, 4))); } // veil
-        else f = body*body*.5;                                                                             // sparse
-        return f*(.3 + bandW*.9);
-      }
-
-
-      void main(){
-        vec3 p = normalize(d);
-        float e = dot(p, bandN);
-        float bandW = exp(-e*e*10.);
-        vec3 q = p*1.7 + seed;
-
-        // Several shells give the clouds depth: near ones are offset, far ones fainter.
-        vec3 glow = vec3(0.);
-        for (int i = 0; i < 4; i++) {
-          float s = float(i);
-          vec3 qi = q*(1. + s*.18) + s*3.1;
-          float f = cloudAt(qi, bandW);
-          float k = smoothstep(-.3, .5, fbm(qi*.9 + 9., 4));
-          vec3 col = mix(a, b, k);
-          col = mix(col, core, smoothstep(.55, 1.1, f)*.7);
-          glow += col*f*(1. - s*.18);
-        }
-        glow *= density*.55;
-
-        // Dark dust: lanes along the band, patches elsewhere.
-        float lane = smoothstep(.0, .5, fbm(q*2.3 + 4., 6))*(.4 + bandW);
-        float absorb = exp(-lane*dust*3.);
-
-        vec3 sky = glow*absorb;
-        // The unresolved glow of billions of stars along the band.
-        sky += vec3(.9, .85, .8)*bandW*band*(.012 + .02*(fbm(q*4., 5)*.5 + .5))*absorb;
-        // A hint of the sun scattering through local dust.
-        sky += core*pow(max(dot(p, sunD), 0.), 6.)*.04*density;
-        gl_FragColor = vec4(sky, absorb);
-      }`,
-  });
-  const sky = new THREE.Mesh(new THREE.SphereGeometry(10, 64, 48), mat);
-  const scene = new THREE.Scene();
-  scene.add(sky);
-  return { mat, scene, bandNormal, dispose: () => { sky.geometry.dispose(); mat.dispose(); } };
-}
-
-/*
- * The nebula is smooth, so it is baked small: that is the expensive part. It can be baked ahead
- * of time, one cube face per frame, for the systems behind this system's gates, so arriving
- * through a gate only pays for the cheap star pass and the reflection blur.
- */
-const NEB_SIZE = 384;
-const nebulae = new Map<string, { cube: THREE.WebGLCubeRenderTarget; used: number }>();
-const KEEP_NEBULAE = 6;
-interface NebulaJob { key: string; look: SystemLook; sunDir: THREE.Vector3; seed: number; face: number; cube?: THREE.WebGLCubeRenderTarget; sky?: ReturnType<typeof skyMaterial>; cam?: THREE.CubeCamera }
-const nebulaJobs: NebulaJob[] = [];
-
-const nebulaKey = (look: SystemLook, sunDir: THREE.Vector3, seed: number) => JSON.stringify([look.nebula, sunDir.toArray(), seed]);
-
-function faceCamera(renderer: THREE.WebGLRenderer, target: THREE.WebGLCubeRenderTarget) {
-  const cam = new THREE.CubeCamera(0.1, 100, target);
-  cam.coordinateSystem = renderer.coordinateSystem;
-  cam.updateCoordinateSystem();
-  cam.updateMatrixWorld();
-  return cam;
-}
-
-function renderFace(renderer: THREE.WebGLRenderer, scene: THREE.Scene, cam: THREE.CubeCamera, target: THREE.WebGLCubeRenderTarget, face: number) {
-  const prev = renderer.getRenderTarget();
-  renderer.setRenderTarget(target, face);
-  renderer.render(scene, cam.children[face] as THREE.Camera);
-  renderer.setRenderTarget(prev);
-}
-
-function storeNebula(key: string, cube: THREE.WebGLCubeRenderTarget) {
-  nebulae.set(key, { cube, used: performance.now() });
-  const old = [...nebulae.entries()].sort((a, b) => a[1].used - b[1].used);
-  while (old.length > KEEP_NEBULAE) {
-    const [k, e] = old.shift()!;
-    e.cube.dispose();
-    nebulae.delete(k);
+  jobs.length = 0;
+  for (const sky of skies.values()) {
+    sky.env?.dispose();
+    sky.target.dispose();
   }
+  skies.clear();
 }
 
-/** Queue a system's nebula to bake in the background. */
-export function prewarmSky(look: SystemLook, sunDir: THREE.Vector3, seed: number): void {
-  const key = nebulaKey(look, sunDir, seed);
-  if (nebulae.has(key) || nebulaJobs.some((j) => j.key === key)) return;
-  nebulaJobs.push({ key, look, sunDir: sunDir.clone(), seed, face: 0 });
+export function prewarmSky(look: SystemLook, sun: THREE.Vector3, seed: number): void {
+  if (quality().tier !== 'high' || jobs.length >= 3) return;
+  const key = keyOf(look, sun, seed);
+  if (!skies.has(key) && !jobs.some(j => j.key === key)) jobs.push({ key, look, sun, seed, face: 0 });
 }
 
-/** Bakes one face of a queued nebula. Call once per frame when nothing else is baking. */
 export function pumpSkies(renderer: THREE.WebGLRenderer): void {
-  const j = nebulaJobs[0];
-  if (!j) return;
-  j.cube ??= new THREE.WebGLCubeRenderTarget(NEB_SIZE, { type: THREE.HalfFloatType });
-  j.sky ??= skyMaterial(j.look, j.sunDir, j.seed);
-  j.cam ??= faceCamera(renderer, j.cube);
-  renderFace(renderer, j.sky.scene, j.cam, j.cube, j.face++);
-  if (j.face < 6) return;
-  nebulaJobs.shift();
-  j.sky.dispose();
-  storeNebula(j.key, j.cube);
+  if (jobs.length && advance(renderer, jobs[0])) jobs.shift();
 }
 
-/** A small shader for the full-size pass: the nebula from the small cubemap plus sharp stars. */
-function starPass(look: SystemLook, bandNormal: THREE.Vector3, seed: number, neb: THREE.Texture) {
-  const mat = new THREE.ShaderMaterial({
-    side: THREE.BackSide,
-    depthTest: false,
-    depthWrite: false,
-    uniforms: {
-      neb: { value: neb }, bandN: { value: bandNormal }, band: { value: look.nebula.band },
-      seed: { value: (Math.abs(seed) % 97) + 0.37 }, starGain: { value: look.stars.brightness },
-    },
-    vertexShader: 'varying vec3 d; void main(){ d = position; gl_Position = projectionMatrix*modelViewMatrix*vec4(position, 1.); }',
-    fragmentShader: /* glsl */ `
-      varying vec3 d;
-      uniform samplerCube neb; uniform vec3 bandN; uniform float band, seed, starGain;
-      vec3 hash33(vec3 p){ p = fract(p*vec3(.1031, .1030, .0973)); p += dot(p, p.yxz + 33.33); return fract((p.xxy + p.yxx)*p.zyx); }
-      vec3 stars(vec3 p, float scale, float thresh){
-        vec3 q = p*scale; vec3 i = floor(q);
-        vec3 h = hash33(i + seed);
-        if (h.x < thresh) return vec3(0.);
-        vec3 c = i + .2 + .6*hash33(i + 7.1);
-        float dd = length(q - c);
-        float m = pow((h.x - thresh)/(1. - thresh), 6.);
-        vec3 tint = h.y < .3 ? vec3(1., .75, .55) : h.y < .7 ? vec3(1., .96, .9) : vec3(.7, .82, 1.);
-        return tint*m*exp(-dd*dd*30.)*4.;
-      }
+/** A direction per screen pixel avoids projecting cube corners at w=0
+ * when the camera faces a 45-degree bearing, e.g. Glasswing's Verge Lane. */
+export function skyBackdrop(texture: THREE.CubeTexture) {
+  const sky = new THREE.Mesh(new THREE.PlaneGeometry(2,2), new THREE.ShaderMaterial({
+    uniforms: { skyMap: { value: texture } },
+    depthTest: false, depthWrite: false,
+    vertexShader: `
+      varying vec3 direction;
       void main(){
-        vec3 p = normalize(d);
-        float e = dot(p, bandN), bandW = exp(-e*e*10.);
-        vec4 n = textureCube(neb, p);
-        vec3 st = stars(p, 380., .985 - bandW*band*.01) + stars(p, 900., .992 - bandW*band*.012);
-        gl_FragColor = vec4(n.rgb + st*starGain*mix(1., n.a, .8), 1.);
+        vec2 scale = vec2(projectionMatrix[0][0],projectionMatrix[1][1]);
+        direction = vec3(position.xy/scale,-1.) * mat3(viewMatrix);
+        gl_Position = vec4(position.xy,1.,1.);
       }`,
-  });
-  const mesh = new THREE.Mesh(new THREE.SphereGeometry(10, 32, 24), mat);
-  const scene = new THREE.Scene();
-  scene.add(mesh);
-  return { scene, dispose: () => { mesh.geometry.dispose(); mat.dispose(); } };
+    fragmentShader: `
+      uniform samplerCube skyMap;
+      varying vec3 direction;
+      void main(){ gl_FragColor = textureCube(skyMap, direction); }`,
+  }));
+  sky.frustumCulled = false;
+  sky.userData.noShadow = true;
+  sky.renderOrder = -100;
+  return sky;
 }
 
-function bakeSkyNow(renderer: THREE.WebGLRenderer, look: SystemLook, sunDir: THREE.Vector3, seed: number) {
-  const sky = skyMaterial(look, sunDir, seed);
-  const key = nebulaKey(look, sunDir, seed);
-  let neb = nebulae.get(key);
-  if (!neb) {
-    // Not prewarmed (the first system, or a jump nobody expected): bake it now, and drop any half-done job for it.
-    const i = nebulaJobs.findIndex((j) => j.key === key);
-    if (i >= 0) { const [j] = nebulaJobs.splice(i, 1); j.cube?.dispose(); j.sky?.dispose(); }
-    const cube = new THREE.WebGLCubeRenderTarget(NEB_SIZE, { type: THREE.HalfFloatType });
-    const cam = faceCamera(renderer, cube);
-    for (let f = 0; f < 6; f++) renderFace(renderer, sky.scene, cam, cube, f);
-    storeNebula(key, cube);
-    neb = nebulae.get(key)!;
-  }
-  neb.used = performance.now();
-  const target = new THREE.WebGLCubeRenderTarget(quality().skySize, { type: THREE.HalfFloatType, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter });
-  const stars = starPass(look, sky.bandNormal, seed, neb.cube.texture);
-  new THREE.CubeCamera(0.1, 100, target).update(renderer, stars.scene);
-  stars.dispose();
-  // Reflections are blurry anyway: build them from the small nebula map, which is far cheaper.
-  const pmrem = new THREE.PMREMGenerator(renderer);
-  const env = pmrem.fromCubemap(neb.cube.texture);
-  pmrem.dispose();
-  sky.dispose();
-  return { target, env, bandNormal: sky.bandNormal };
-}
-
-/** The bright stars, drawn as points so they stay sharp. Denser along the galactic band. */
+/** Bright stars and open clusters, sized according to their apparent brightness. */
 export function buildStars(seed: number, look: SystemLook, bandNormal: THREE.Vector3): THREE.Points {
   const rnd = makeRng(seed);
-  const pos: number[] = [];
-  const col: number[] = [];
-  const size: number[] = [];
+  const pos: number[] = [], col: number[] = [], size: number[] = [];
   const v = new THREE.Vector3();
-  let made = 0;
-  while (made < look.stars.count) {
-    const z = rnd() * 2 - 1;
-    const t = rnd() * Math.PI * 2;
-    const r = Math.sqrt(1 - z * z);
+  const cluster = new THREE.Vector3();
+  const count = look.stars.count;
+  for (let i = 0; i < count * 2; i++) {
+    const z = rnd() * 2 - 1, t = rnd() * Math.PI * 2, r = Math.sqrt(1 - z * z);
     v.set(r * Math.cos(t), z, r * Math.sin(t));
-    const e = v.dot(bandNormal);
-    // Reject some stars away from the band.
-    if (rnd() > 0.35 + 0.65 * Math.exp(-e * e * 8) * look.nebula.band + (1 - look.nebula.band) * 0.5) continue;
-    made++;
+    const grouped = i >= count * 1.5;
+    if (grouped) {
+      if (i % 32 === 0 || !cluster.lengthSq()) cluster.copy(v).addScaledVector(bandNormal, -v.dot(bandNormal)*.65).normalize();
+      v.multiplyScalar(.008 + .08*rnd()**2).add(cluster).normalize();
+    }
     pos.push(v.x * 1000, v.y * 1000, v.z * 1000);
-    const temp = 2800 + Math.pow(rnd(), 1.6) * 12000;
-    const [cr, cg, cb] = kelvinToRgb(temp);
-    const b = (0.12 + Math.pow(rnd(), 12) * 4) * look.stars.brightness;
-    col.push(cr * b, cg * b, cb * b);
-    size.push(1.2 + Math.min(3, b * 1.2));
+    const [cr, cg, cb] = kelvinToRgb(2900 + Math.pow(rnd(), 1.3) * 13000);
+    const power = (.125 + rnd() ** 9 * 2.58) * look.stars.brightness * (grouped ? .65 : 1);
+    col.push(cr * power, cg * power, cb * power);
+    size.push(1.8 + Math.sqrt(power)*1.55 + (power > 2.48 ? 10 : 0));
   }
   const geo = new THREE.BufferGeometry();
   geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
   geo.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
   geo.setAttribute('size', new THREE.Float32BufferAttribute(size, 1));
   const mat = new THREE.ShaderMaterial({
-    depthTest: false,
-    depthWrite: false,
-    // Additive but not "transparent", so the points draw first and everything else covers them.
-    blending: THREE.AdditiveBlending,
-    uniforms: { ratio: { value: Math.min(devicePixelRatio, 1.5) } },
-    vertexShader: `attribute vec3 color; attribute float size; uniform float ratio; varying vec3 vC;
-      void main(){ vC = color; gl_PointSize = size*ratio*1.6; gl_Position = projectionMatrix*modelViewMatrix*vec4(position, 1.); gl_Position.z = gl_Position.w; }`,
-    fragmentShader: `varying vec3 vC;
+    depthTest: false, depthWrite: false, blending: THREE.AdditiveBlending,
+    uniforms: { ratio: { value: 1 } },
+    vertexShader: `attribute vec3 color; attribute float size; uniform float ratio; varying vec3 vC; varying float spark;
+      void main(){ vC = color; spark = step(10., size); gl_PointSize = size*ratio;
+        gl_Position = projectionMatrix*modelViewMatrix*vec4(position, 1.); gl_Position.z = gl_Position.w; }`,
+    fragmentShader: `varying vec3 vC; varying float spark;
       void main(){ vec2 q = gl_PointCoord*2. - 1.; float r = dot(q, q); if (r > 1.) discard;
-        gl_FragColor = vec4(vC*exp(-r*4.)*1.4, 1.); }`,
+        float light = exp(-r*6.);
+        if (spark > .5) light = exp(-r*74.) + .085*exp(-r*5.) + .35*exp(-min(abs(q.x), abs(q.y))*34.)*(1.-r);
+        gl_FragColor = vec4(vC*light, 1.); }`,
   });
   const pts = new THREE.Points(geo, mat);
+  pts.onBeforeRender = (renderer) => {
+    mat.uniforms.ratio.value = THREE.MathUtils.clamp((renderer.getRenderTarget()?.height ?? innerHeight) / 900, .75, 1.65);
+  };
   pts.renderOrder = -10;
   pts.frustumCulled = false;
   return pts;

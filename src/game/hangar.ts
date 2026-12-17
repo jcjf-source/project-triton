@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { supportsHDR } from './render/quality';
 import type { HullModel } from '../sim/hulls';
 import { buildShip, dispose, setEngines } from './ships';
 
@@ -14,23 +15,39 @@ class Hangar {
   private shown = '';
   private angle = 0.9;
   private running = false;
+  private resize?: ResizeObserver;
   private last = 0;
+  private studioMap?: THREE.WebGLRenderTarget;
 
   private setup(): THREE.WebGLRenderer {
-    const r = new THREE.WebGLRenderer({ antialias: true, alpha: true });
+    const r = new THREE.WebGLRenderer({ antialias: true });
+    this.scene.background = new THREE.Color('#0c1a29');
     r.setPixelRatio(Math.min(devicePixelRatio, 2));
     r.toneMapping = THREE.ACESFilmicToneMapping;
     r.toneMappingExposure = 1.15;
     // A soft studio: a warm key, a cool fill and a bright strip for reflections.
-    const studio = new THREE.Scene();
-    studio.background = new THREE.Color('#141c26');
-    const strip = new THREE.Mesh(new THREE.BoxGeometry(12, 0.6, 2), new THREE.MeshBasicMaterial({ color: new THREE.Color(6, 5.6, 5) }));
-    strip.position.set(0, 6, 2);
-    studio.add(strip);
-    const pm = new THREE.PMREMGenerator(r);
-    this.scene.environment = pm.fromScene(studio, 0.04).texture;
-    this.scene.environmentIntensity = 0.6;
-    pm.dispose();
+    if (supportsHDR(r)) {
+      const studio = new THREE.Scene();
+      studio.background = new THREE.Color('#141c26');
+      const strip = new THREE.Mesh(new THREE.BoxGeometry(12, 0.6, 2), new THREE.MeshBasicMaterial({ color: new THREE.Color(6, 5.6, 5) }));
+      strip.position.set(0, 6, 2);
+      studio.add(strip);
+      const lightStudio = () => {
+        const pm = new THREE.PMREMGenerator(r);
+        this.studioMap = pm.fromScene(studio, 0.04);
+        this.scene.environment = this.studioMap.texture;
+        this.scene.environmentIntensity = 0.6;
+        pm.dispose();
+      };
+      lightStudio();
+      r.domElement.addEventListener('webglcontextlost', () => {
+        this.studioMap?.dispose();
+        dispose(this.scene);
+      });
+      r.domElement.addEventListener('webglcontextrestored', lightStudio);
+    } else {
+      this.scene.add(new THREE.HemisphereLight('#bddffb','#7a7198',1));
+    }
     const key = new THREE.DirectionalLight('#ffe6c8', 3.2);
     key.position.set(20, 25, 15);
     const fill = new THREE.DirectionalLight('#5a7cff', 0.9);
@@ -64,11 +81,16 @@ class Hangar {
     parent.append(r.domElement);
     r.domElement.className = 'hangar-view';
     const fit = () => {
-      const w = parent.clientWidth || 520, h = Math.round(w * 0.42);
+      const w = parent.clientWidth;
+      if (!w || !parent.isConnected) return;
+      const h = Math.max(150, Math.min(365, Math.round(w * .46)));
       r.setSize(w, h, true);
       this.camera.aspect = w / h;
       this.camera.updateProjectionMatrix();
     };
+    this.resize?.disconnect();
+    this.resize = new ResizeObserver(fit);
+    this.resize.observe(parent);
     fit();
     if (!this.running) {
       this.running = true;
@@ -80,7 +102,12 @@ class Hangar {
   private tick(t: number): void {
     const r = this.renderer!;
     if (!r.domElement.isConnected || !this.ship) {
+      this.resize?.disconnect();
       this.running = false;
+      return;
+    }
+    if (t - this.last < 32 || r.getContext().isContextLost()) {
+      requestAnimationFrame((n) => this.tick(n));
       return;
     }
     const dt = Math.min(0.05, (t - this.last) / 1000);

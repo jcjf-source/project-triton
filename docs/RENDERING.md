@@ -4,21 +4,25 @@ Everything is generated in code. The pieces live in `src/game/render/`.
 
 | File | What it does |
 |---|---|
-| `pipeline.ts` | HDR post stack: 4x MSAA half-float scene, light shafts, 6-level bloom, haze from depth, lens flare and dirt, speed blur, eye adaptation, colour grade, ACES tone mapping, dynamic resolution. |
+| `pipeline.ts` | Half-float scene where supported, hardware MSAA by tier, light shafts, 6-level bloom, depth haze, lens flare, speed blur, eye adaptation, colour grade, ACES tone mapping and dynamic resolution. |
 | `planet.ts` | Planets baked on the GPU into PBR maps, ray-marched atmosphere, clouds, rings that cast and catch shadows, night-side city lights. |
 | `star.ts` | Boiling, limb-darkened star surface and an animated corona. |
-| `sky.ts` | Per-system nebula, dust lanes, galactic band and stars baked into an HDR cubemap, which is also the reflection and fill light for every surface. |
+| `sky.ts` | A tileable 3D noise volume for gas and dust, nearby galaxies, sRGB cubemap baking, a screen-space sky, reflections and star clusters. |
+| `assembly.ts` | Rigid part batching, bevelled plates and distant ship silhouettes. |
+| `infrastructure.ts` | Instanced lane rings, position lamps, gate coils and housings. |
 | `materials.ts` | Procedural PBR hull plating (`hullMaterial`), asteroid rock (`rockMaterial`) and `fitUV` for texel density. |
 | `glsl.ts` | Shared shader code: simplex noise, fbm, ray-sphere. |
 
 ## Performance
 
-- **Dynamic resolution:** the pipeline steps its render scale between 0.6 and 1 from frame times (`Pipeline.scale`).
+- **Quality** controls pixel ratio, shadow resolution, atmosphere steps, texture sizes and MSAA limits. The renderer chooses a sample count supported by both the colour and depth formats. WebGL 2 devices without renderable half floats use 8-bit colour and a hemisphere fill. The lens pass smooths edges when hardware multisampling is unavailable.
+- **Dynamic resolution** steps between 0.6 and 1 from frame times, with a lower bound of 0.5 on Low. The title and station cap at 30 Hz. Paused scenes redraw on demand.
 - **Eye adaptation:** exposure eases toward the scene's log-average brightness, 0.8x to 2.6x (`Pipeline.meter()` reads it in the console).
-- **Arrival:** planets show a 256-wide preview and bake full maps in the background (`pumpBakes`, about 100k pixels a frame). Skies bake their expensive nebula at 384 per face; the skies behind a system's gates are baked ahead, one face per frame, once the planets are done (`prewarmSky`, `pumpSkies`). Reflections are built from the small nebula map.
-- **Caches:** finished planet maps and skies of recent systems are kept, so going back through a gate or respawning bakes nothing.
+- **Arrival** uses 256 or 512 pixel planet previews while full maps bake in strips (`pumpBakes`, about 100k pixels per frame). Sky faces are 512, 768 or 1024 pixels. The sky is sampled by view direction so it stays continuous at diagonal camera angles. Bright stars and clusters are drawn separately. Reflections use a small filtered copy. On High, `pumpSkies` prepares connecting systems one face per frame after the planets finish.
+- **Geometry** uses full detail near the camera. At a distance each civilian or pirate uses a single silhouette, and lane lights and rings are drawn in batches. Rigid ship and station parts that share a material are merged before rendering.
+- **Caches** keep a bounded number of recent planet maps and skies. GPU-only textures, partial bake jobs and reflections must be discarded on WebGL loss and rebuilt on restoration.
 
-`src/game/post.ts` runs the pipeline, then the lens pass (grain, vignette, the gate distortion).
+`src/game/post.ts` runs the pipeline and then the lens pass. In transit the tunnel samples the destination sky through the opening. Photo mode hides the HUD and captures the rendered buffer in the same tick as the draw.
 
 ## Making a system look different
 

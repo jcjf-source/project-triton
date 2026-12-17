@@ -57,6 +57,8 @@ export interface CareerState {
   /** Prices last seen at each station you have docked at. */
   seen: Record<string, { t: number; buy: Partial<Record<GoodId, number>>; sell: Partial<Record<GoodId, number>>; prev?: Partial<Record<GoodId, number>> }>;
   missions: Mission[];
+  /** The active contract pinned to the flight instruments, if any. */
+  tracked?: string;
   /** Board ids already taken, finished or failed, so they do not come back. */
   taken: string[];
   done: number;

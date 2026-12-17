@@ -1,56 +1,40 @@
-import { dps, hullOf, HULLS, SHIP_IDS, swapCost } from '../sim/hulls';
-import { cargoUsed, GUN_DAMAGE, HOLD_SIZE, holdSize, HULL_MAX, SHIELD_MAX, type Pilot, missilesOf } from '../sim/pilot';
+import { hullOf } from '../sim/hulls';
+import type { Pilot } from '../sim/pilot';
 import { storyPlace, type Line } from '../sim/campaign';
 import type { Rumor } from '../sim/rumors';
-import { buyShip, repair, repairCost, REPAINT_COST, repaint, shipRefusal, upgrade, UPGRADES, buyMissiles, MISSILE_PRICE } from '../sim/trade';
-import { hangar } from './hangar';
-import { cartographyTab, marketTab, missionsTab, newsItems } from './career-ui';
-import type { Loadout, StationDef, Tier } from '../sim/types';
+import type { StationDef } from '../sim/types';
+import { icon, wordmark } from './icons';
+import { downloadFile, h, tool, PAINTS, type Child } from './elements';
+import { BACKUP_LIMIT, readBackup } from '../sim/backup';
+import { findStation } from '../sim/systems';
+import { stationPanel, type StationStory } from './station-ui';
+import type { Preferences } from './preferences';
+import { distanceText } from './hud';
+import { quality } from './render/quality';
 
-type Child = Node | string | null | false;
-
-/** Tiny element helper. Strings always become text nodes, never HTML. */
-export function h<K extends keyof HTMLElementTagNameMap>(tag: K, props: Partial<HTMLElementTagNameMap[K]> = {}, ...kids: Child[]): HTMLElementTagNameMap[K] {
-  const el = Object.assign(document.createElement(tag), props);
-  el.append(...kids.filter((k): k is Node | string => !!k));
-  return el;
-}
-
-const PAINTS = [
-  ['Harbor orange', '#e0762f'], ['Signal yellow', '#e3bd3a'], ['Verge teal', '#2f9c95'],
-  ['Company blue', '#3f6fd0'], ['Old rose', '#c25b72'], ['Bone', '#d9d4c5'],
-] as const;
+const TOUCH_CONTROLS: [string,string][] = [
+  ['Stick', 'Drag to turn. Release to fly straight.'],
+  ['Throttle', 'Slide up or down to set your speed. Hold Boost for a burst.'],
+  ['Fire', 'Hold to shoot towards the centre. Use Target to cycle contacts.'],
+  ['Nav', 'Choose a local destination. Auto flies you there.'],
+  ['Scan', 'Pulse, scan a nearby object or cancel a scan.'],
+  ['More', 'Cruise, drift, roll, strafe and switch views.'],
+  ['Amber prompt', 'Tap to dock, ride a lane or jump.'],
+];
 
 const CONTROLS: [string, string][] = [
   ['Mouse', 'Steer toward the cursor'], ['Left button', 'Fire at the cursor'],
   ['W / S', 'Throttle up / down'], ['A / D', 'Strafe'], ['Q / E', 'Roll'],
   ['Shift', 'Afterburner'], ['C', 'Cruise engines'], ['Z', 'Drift: turn without changing course'],
   ['F', 'Dock, enter a lane, or use a gate'], ['N', 'Next destination'], ['G', 'Autopilot to destination'],
-  ['T', 'Next target'], ['Right button or R', 'Missile: hold a target near the nose to lock first'], ['X', 'Flares: decoy missiles chasing you'], ['J', 'Star chart and route plotting'], ['V', 'Scanner: pulse for signals, or scan what is close'], ['B', 'Cockpit or chase view'], ['Space', 'Mouse steering on / off'], ['M', 'Mute'], ['P or Esc', 'Pause'],
+  ['L', 'Local destinations'], ['T', 'Next target'], ['Right button or R', 'Missile: hold a target near the nose to lock first'], ['X', 'Flares: decoy missiles chasing you'], ['J', 'Star chart and route plotting'], ['V', 'Scanner: pulse for signals, or scan what is close'], ['B', 'Cockpit or chase view'], ['Space', 'Mouse steering on / off'], ['M', 'Mute'], ['P or Esc', 'Pause'],
 ];
-
-/** What the story wants to show while docked. */
-export interface StationStory {
-  /** Conversations that just happened here, newest last. */
-  scenes: { title: string; lines: Line[] }[];
-  choices: { id: string; label: string }[];
-  choose: (id: string) => void;
-  mission: string;
-  objective: string;
-  journal: string[];
-  /** Every conversation so far, oldest first. */
-  history: { title: string; lines: Line[] }[];
-  /** Kinds of gate anomaly you've seen, described. */
-  shown: string[];
-  /** Offered once the story is over: start it again, remembering. */
-  again?: () => void;
-}
 
 export class Ui {
   private root: HTMLElement;
   private panel: HTMLElement | null = null;
 
-  constructor(root: HTMLElement) {
+  constructor(root: HTMLElement, private options: Preferences, private changed: () => void) {
     this.root = root;
   }
 
@@ -69,178 +53,266 @@ export class Ui {
     this.root.append(el);
   }
 
-  title(saved: Pilot | null, onContinue: () => void, onNew: (callsign: string, paint: string) => void): void {
+  private modal(title: string, ...children: Child[]): HTMLDialogElement {
+    const dialog = h('dialog', { className: 'sheet', ariaLabel: title },
+      h('header', {}, h('h2', {}, title), tool('close', 'Close', () => dialog.close())),
+      h('div', { className: 'sheet-body' }, ...children));
+    dialog.onclose = () => dialog.remove();
+    this.root.append(dialog);
+    dialog.showModal();
+    return dialog;
+  }
+
+  private manual(): void {
+    const touch = this.root.classList.contains('touch');
+    const keys = (list: [string,string][]) => h('dl', { className: 'keymap' }, ...list.flatMap(([k,v]) => [h('dt', {}, k), h('dd', {}, v)]));
+    this.modal('Flight manual',
+      h('h3', {}, 'First run'),
+      h('p', {}, "Buy 10 rations at Low Harbor. Launch and follow the amber marker to Cutter’s Yard. Autopilot will slow down at the docks. Choose Dock to hand over the freight."),
+      h('h3', {}, 'Getting around'),
+      h('p', {}, 'Choose a destination in Nav and engage Auto, or steer by hand. Enter a marked lane for a faster ride. Plot interstellar routes on the star chart, then fly to the marked gate.'),
+      h('h3', {}, 'Contract work'),
+      h('p', {}, 'Accept work under Jobs at a station. Track pins a job to your flight display and selects the next stop when you launch or jump. A plotted route takes priority until you arrive or clear it.'),
+      h('h3', {}, 'Combat and surveying'),
+      h('p', {}, 'Aim for the lead circle ahead of a hostile. Keep the target near your nose until you have a missile lock. Launch flares if a missile follows you. Scan once to find signals, then again up close to collect data.'),
+      document.documentElement.dataset.offline === 'ready' ? h('p', { className: 'note' },
+        'Ready for offline play. Use Add to Home Screen or Install in your browser menu for quick access. Your pilot is saved in this browser.') : null,
+      h('details', { open: touch }, h('summary', {}, 'Touch controls'), keys(TOUCH_CONTROLS)),
+      h('details', { open: !touch }, h('summary', {}, 'Keyboard and mouse'), keys(CONTROLS)));
+  }
+
+  private settings(): void {
+    const { options: o } = this;
+    const apply = () => { this.changed(); this.syncSound(); };
+    const field = (label: string, el: HTMLElement) => h('label', { className: 'setting' }, h('span', {}, label), el);
+    const toggle = (label: string, k: 'muted'|'invert'|'assist'|'calm') => {
+      const box = h('input', { type: 'checkbox', checked: o[k] });
+      box.onchange = () => { o[k] = box.checked; apply(); };
+      return field(label, box);
+    };
+    const slider = (label: string, k: 'sensitivity'|'volume', min: number, max: number) => {
+      const v = h('output', {}, Math.round(o[k]*100) + '%');
+      const input = h('input', { type: 'range', min: String(min), max: String(max), step: '0.05', value: String(o[k]), ariaLabel: label });
+      input.oninput = () => {
+        o[k] = input.valueAsNumber;
+        v.value = Math.round(o[k]*100) + '%';
+        apply();
+      };
+      return field(label, h('span', { className: 'range' }, input, v));
+    };
+    const controls = h('select', {}, ...[['auto','Automatic'],['touch','Touch'],['mouse','Mouse and keys']].map(([value,label]) => h('option', { value }, label)));
+    controls.value = o.controls;
+    controls.onchange = () => { o.controls = controls.value as Preferences['controls']; apply(); };
+    const gfx = h('select', {}, ...['auto','low','medium','high'].map(value => h('option', { value }, value[0].toUpperCase() + value.slice(1))));
+    gfx.value = quality().tier;
+    const restart = h('button', { className: 'main', hidden: true, onclick: () => {
+      const url = new URL(location.href);
+      url.searchParams.set('quality', gfx.value);
+      location.assign(url.href);
+    } }, 'Apply graphics and restart');
+    gfx.onchange = () => { restart.hidden = gfx.value === quality().tier; };
+    const dialog = this.modal('Settings', slider('Sound', 'volume', 0, 1), toggle('Mute audio', 'muted'),
+      field('Controls', controls), slider('Steering', 'sensitivity', .5, 1.8),
+      toggle('Invert pitch', 'invert'), toggle('Aim assistance', 'assist'), toggle('Reduce camera motion', 'calm'),
+      this.panel?.classList.contains('title') ? field('Graphics', gfx) : h('p', { className: 'note' }, 'Change graphics quality from the title screen.'),
+      restart, h('button', { onclick: () => dialog.close() }, 'Done'));
+  }
+
+  private syncSound(): void {
+    const b = this.root.querySelector<HTMLButtonElement>('.audio');
+    if (!b) return;
+    const mute = this.options.muted;
+    b.ariaLabel = b.title = mute ? 'Enable sound' : 'Mute sound';
+    b.replaceChildren(icon(mute ? 'muted' : 'audio'));
+  }
+
+  mute(): void {
+    this.options.muted = !this.options.muted;
+    this.changed();
+    this.syncSound();
+  }
+
+  private tools(): HTMLElement {
+    const audio = tool(this.options.muted ? 'muted' : 'audio', this.options.muted ? 'Enable sound' : 'Mute sound', () => this.mute());
+    audio.classList.add('audio');
+    const full = tool('expand', 'Full screen', async () => {
+      try {
+        if (document.fullscreenElement) await document.exitFullscreen();
+        else await document.documentElement.requestFullscreen();
+      } catch { full.hidden = true; }
+    });
+    const sync = () => {
+      full.ariaLabel = full.title = document.fullscreenElement ? 'Exit full screen' : 'Full screen';
+      full.replaceChildren(icon(document.fullscreenElement ? 'shrink' : 'expand'));
+    };
+    sync();
+    document.onfullscreenchange = sync;
+    return h('div', { className: 'tools' },
+      tool('guide', 'Flight manual', () => this.manual()), audio,
+      tool('settings', 'Settings', () => this.settings()), document.fullscreenEnabled ? full : null);
+  }
+
+  private exportButton(p: Pilot) {
+    return h('button', { onclick: () => {
+      const file = new Blob([JSON.stringify(p)], { type: 'application/json' });
+      downloadFile(file, `Triton-${p.callsign.replace(/[^\w-]/g,'_')}-${Date.now()}.json`);
+    } }, 'Download pilot backup');
+  }
+
+  private pilotFiles(saved: Pilot | null, restore: (p: Pilot) => void) {
+    const input = h('input', { type: 'file', accept: '.json,application/json', ariaLabel: 'Pilot file', hidden: true });
+    const details = h('div', { className: 'pilot-info', ariaLive: 'polite' });
+    const choose = h('button', { onclick: () => input.click() }, 'Choose a pilot file');
+    const dialog = this.modal('Pilot files',
+      h('p', {}, 'To move a pilot to another device, download the backup and open it there. The file stays on your device.'),
+      saved ? this.exportButton(saved) : null, input, choose, details);
+    input.onchange = async () => {
+      const file = input.files?.[0];
+      if (!file) return;
+      input.value = '';
+      choose.disabled = true;
+      details.textContent = 'Checking file…';
+      let pilot: Pilot | null = null;
+      try {
+        if (file.size <= BACKUP_LIMIT) pilot = readBackup(await file.text());
+      } catch { /* The file may be temporarily unavailable on a phone. */ }
+      choose.disabled = false;
+      if (!pilot) {
+        details.textContent = 'Could not open this backup. Choose a Project Triton JSON file under 8 MB.';
+        return;
+      }
+      const station = findStation(pilot.lastStation)!.station;
+      details.replaceChildren(h('strong', {}, pilot.callsign + ' · ' + hullOf(pilot.ship).name),
+        h('p', {}, station.name + ' · ' + pilot.credits.toLocaleString('en') + ' cr · ' + pilot.jumps.length + ' jumps'),
+        ...(saved ? [h('p', { className: 'note' }, `Restoring replaces ${saved.callsign} on this device. Download a backup first to keep both.`)] : []),
+        h('button', { className: 'main', onclick: () => {
+          dialog.close();
+          restore(pilot);
+        } }, saved ? 'Replace pilot and continue' : 'Restore pilot and continue'));
+    };
+  }
+
+  title(saved: Pilot | null, onContinue: () => void, onNew: (callsign: string, paint: string) => void,
+    restore: (p: Pilot) => void, preview: (paint: string | null) => void): void {
     let paint: string = PAINTS[0][1];
-    const name = h('input', { value: '', placeholder: 'Wayward', maxLength: 16, id: 'callsign', autocomplete: 'off', spellcheck: false });
+    const name = h('input', { value: '', placeholder: 'Wayward', maxLength: 16, id: 'callsign', autocomplete: 'off', spellcheck: false, enterKeyHint: 'done' });
+    const colour = h('span', { className: 'colour', ariaLive: 'polite' }, PAINTS[0][0]);
     const swatches = h('div', { className: 'swatches' }, ...PAINTS.map(([label, color], i) => {
-      const b = h('button', { type: 'button', title: label, ariaLabel: label, className: i === 0 ? 'on' : '' });
-      b.style.background = color;
+      const b = h('button', { type: 'button', title: label, ariaLabel: label, ariaPressed: String(i === 0), className: i === 0 ? 'on' : '' }, icon('check'));
+      b.style.setProperty('--paint', color);
       b.onclick = () => {
         paint = color;
-        swatches.querySelectorAll('button').forEach((o) => o.classList.toggle('on', o === b));
+        colour.textContent = label;
+        preview(color);
+        swatches.querySelectorAll('button').forEach((o) => {
+          o.classList.toggle('on', o === b);
+          o.ariaPressed = String(o === b);
+        });
       };
       return b;
     }));
-    const form = h('form', {},
-      h('label', { htmlFor: 'callsign' }, 'Callsign'), name,
-      h('span', { className: 'label' }, 'Paint'), swatches,
-      h('button', { className: saved ? '' : 'main' }, 'New pilot'),
-      saved ? h('p', { className: 'note' }, `This replaces ${saved.callsign}.`) : null,
-    );
+    const model = h('span');
+    const shipName = (useSave: boolean) => {
+      const hd = hullOf(useSave && saved ? saved.ship : 'wren');
+      model.textContent = hd.name + '  /  ' + hd.role;
+    };
+    shipName(!!saved);
+    const play = h('button', { className: 'main play' }, 'New pilot', icon('arrow'));
+    const back = h('button', { type: 'button', className: 'secondary' }, 'Cancel');
+    const form = h('form', { hidden: !!saved },
+      h('label', { htmlFor: 'callsign' }, 'Callsign'), h('div', { className: 'name-field' }, icon('pilot'), name),
+      h('div', { className: 'label' }, 'Ship paint', colour), swatches,
+      h('div', { className: 'row' }, saved ? back : null, play));
+    const resume = saved ? h('div', { className: 'saved' },
+      h('p', { className: 'label' }, 'Current pilot'),
+      h('strong', {}, saved.callsign),
+      h('p', { className: 'note' }, storyPlace(saved)),
+      h('button', { className: 'main play', onclick: onContinue }, 'Continue', icon('arrow')),
+      h('button', { className: 'secondary', onclick: () => {
+        resume!.hidden = true;
+        form.hidden = false;
+        preview(paint);
+        shipName(false);
+      } }, icon('plus'), 'New pilot')) : null;
+    back.onclick = () => {
+      resume!.hidden = false;
+      form.hidden = true;
+      preview(null);
+      shipName(true);
+    };
     form.onsubmit = (e) => {
       e.preventDefault();
-      onNew(name.value, paint);
+      if (!saved) return onNew(name.value, paint);
+      const dialog = this.modal('Replace pilot?', h('p', {}, `Starting over will erase ${saved.callsign}’s career on this device.`),
+        h('div', { className: 'row' }, h('button', { onclick: () => dialog.close() }, 'Keep pilot'),
+          h('button', { className: 'main', onclick: () => { dialog.close(); onNew(name.value, paint); } }, 'Replace pilot')));
     };
-    this.show(h('section', { className: 'title' },
-      h('h1', {}, 'Project Triton'),
-      h('p', { className: 'lede' }, 'Haul freight. Dodge pirates. Take the gates.'),
-      saved ? h('button', { className: 'main', onclick: onContinue }, `Continue as ${saved.callsign}`) : null,
-      saved ? h('p', { className: 'note story-place' }, storyPlace(saved)) : null,
-      form,
+    const tools = this.tools();
+    tools.prepend(tool('files', 'Pilot files', () => this.pilotFiles(saved, restore)));
+    this.show(h('section', { className: 'title' }, tools,
+      h('div', { className: 'title-inner' },
+        h('h1', { ariaLabel: 'Project Triton' }, h('span', {}, 'Project'), wordmark()),
+        h('p', { className: 'lede' }, 'Haul freight. Dodge pirates. Take the gates.'),
+        resume, form),
+      h('footer', {}, icon('ship'), model)));
+  }
+
+  navigation(system: string, routes: { index: number; name: string; type: string; distance: number; selected: boolean }[],
+    canFly: boolean, select: (index: number, fly: boolean) => void, close: () => void): void {
+    this.show(h('section', { className: 'local-menu' },
+      h('header', {}, h('h2', {}, system + ' navigation'), tool('close', 'Back to flight', close)),
+      h('p', { className: 'note' }, canFly ? 'Select a marker or fly there on autopilot.' : 'Select a marker for when you leave the lane.'),
+      h('div', { className: 'routes' }, ...routes.map(n => h('div', { className: n.selected ? 'route on' : 'route' },
+        h('button', { className: 'mark', onclick: () => select(n.index, false) },
+          icon(n.type === 'Station' ? 'dock' : n.type === 'Planet' ? 'planet' : 'nav'),
+          h('span', {}, h('strong', {}, n.name), h('small', {}, n.type, ' · ', distanceText(n.distance), n.selected ? ' · Selected' : ''))),
+        canFly ? h('button', { className: 'fly', ariaLabel: 'Autopilot to ' + n.name, onclick: () => select(n.index, true) }, icon('auto'), ' Auto') : null))),
     ));
   }
 
   starchart(chart: HTMLElement, onClose: () => void): void {
     this.show(h('section', { className: 'starchart' },
-      h('h2', {}, 'Star chart'),
-      chart,
-      h('div', { className: 'row' }, h('button', { className: 'main', onclick: onClose }, 'Back to flight')),
-      h('p', { className: 'note' }, 'Plot a route and the gate to take is marked on your nav list. J or Esc closes the chart.')));
+      h('header', {}, h('h2', {}, 'Star chart'),
+        h('button', { className: 'back-flight', onclick: onClose }, icon('back'), 'Back to flight')),
+      h('div', { className: 'chart-body' }, chart,
+        h('p', { className: 'note' }, 'Select a system and plot a route to mark the next gate in Nav.'))));
   }
 
-  pause(onResume: () => void, onTitle: () => void, story?: { objective: string; heard: Line[] }): void {
+  pause(onResume: () => void, onTitle: () => void, photo: () => void, story?: { objective: string; heard: Line[]; jobs?: string[] }): void {
     this.show(h('section', { className: 'pause' },
-      h('h2', {}, 'Paused'),
-      // The story's current objective and the last things said on the radio, for anyone who missed them.
-      story?.objective ? h('p', { className: 'pause-objective' }, story.objective) : null,
-      story?.heard.length ? h('details', { className: 'pause-heard' }, h('summary', {}, 'Recent transmissions'),
-        ...story.heard.map((l) => h('blockquote', {}, h('cite', {}, l.who), h('p', {}, l.text)))) : null,
-      h('dl', {}, ...CONTROLS.flatMap(([k, v]) => [h('dt', {}, k), h('dd', {}, v)])),
-      h('div', { className: 'row' },
-        h('button', { className: 'main', onclick: onResume }, 'Resume'),
+      h('header', {}, h('h2', {}, 'Paused'), this.tools()),
+      h('div', { className: 'row' }, h('button', { className: 'main', onclick: onResume }, 'Resume', icon('arrow')),
+        h('button', { onclick: photo }, icon('camera'), 'Photo mode'),
         h('button', { onclick: onTitle }, 'Quit to title')),
-      h('p', { className: 'note' }, 'The game saves when you dock and when you jump. Quitting in flight returns you to your last station.'),
+      story?.objective ? h('p', { className: 'pause-objective' }, story.objective) : null,
+      story?.jobs?.length ? h('ul', { className: 'pause-jobs' }, ...story.jobs.map(line => h('li', {}, line))) : null,
+      story?.heard.length ? h('details', { className: 'pause-heard' }, h('summary', {}, 'Recent transmissions'),
+        ...story.heard.map(l => h('blockquote', {}, h('cite', {}, l.who), h('p', {}, l.text)))) : null,
+      h('details', { className: 'pause-heard' }, h('summary', {}, 'Flight controls'),
+        h('dl', { className: 'keymap' }, ...(this.root.classList.contains('touch') ? TOUCH_CONTROLS : CONTROLS).flatMap(([k,v]) => [h('dt', {}, k), h('dd', {}, v)]))),
+      h('p', { className: 'note' }, 'Your career saves on docking and jumping. Quitting in flight returns you to the last station.'),
     ));
   }
 
-  private hullCard(p: Pilot, id: keyof typeof HULLS, onBuy: () => void, onInspect: () => void, inspecting: boolean): HTMLElement {
-    const hd = HULLS[id], mine = (p.ship ?? 'wren') === id;
-    const cost = swapCost(p.ship ?? 'wren', id), why = shipRefusal(p, id);
-    const stat = (label: string, value: string) => h('div', {}, h('dt', {}, label), h('dd', {}, value));
-    return h('div', { className: `hull${mine ? ' mine' : ''}${inspecting ? ' inspecting' : ''}` },
-      h('div', { className: 'hull-head' },
-        h('button', { className: 'hull-name', title: 'Show in the hangar', onclick: onInspect }, h('strong', {}, hd.name), h('span', {}, ` ${hd.role}`)),
-        mine ? h('span', { className: 'note' }, 'Your ship')
-          : h('button', { disabled: !!why, title: why === 'cargo' ? 'Sell cargo first: it will not fit' : '', onclick: onBuy },
-            why === 'cargo' ? 'Hold too small for your cargo' : cost >= 0 ? `Buy, ${cost.toLocaleString('en')} cr` : `Swap, get ${(-cost).toLocaleString('en')} cr`)),
-      h('p', { className: 'note' }, hd.blurb),
-      h('dl', { className: 'stats' },
-        stat('Speed', String(hd.flight.speed)),
-        stat('Burner', String(hd.flight.boost)),
-        stat('Cruise', String(hd.flight.cruise)),
-        stat('Turn', hd.flight.turn.toFixed(1)),
-        stat('Armor', `${Math.round(hd.armor * 100)}%`),
-        stat('Shield', String(Math.round(SHIELD_MAX[p.loadout.shield] * hd.shield))),
-        stat('Hold', String(Math.round(HOLD_SIZE[p.loadout.hold] * hd.hold))),
-        stat('Guns', `${hd.guns.length}, ${Math.round(dps(hd, GUN_DAMAGE[p.loadout.gun]))} dps`)));
-  }
-
-  station(st: StationDef, p: Pilot, rumors: Rumor[], hooks: { changed: () => void; launch: () => void; click: () => void; chart?: () => HTMLElement }, story?: StationStory): void {
-    let tab: 'bar' | 'trade' | 'jobs' | 'carto' | 'ship' | 'dealer' | 'journal' | 'map' = 'bar';
-    let inspect: keyof typeof HULLS = p.ship ?? 'wren';
-    const body = h('div', { className: 'body' });
-    const status = h('p', { className: 'status' });
-    const names = { bar: st.bar, trade: 'Market', jobs: 'Jobs', carto: 'Cartographer', ship: 'Shipyard', dealer: 'Ship dealer', journal: 'Journal', map: 'Star chart' };
-    const tabs = (Object.keys(names) as (keyof typeof names)[]).map((id) => {
-      const b = h('button', { onclick: () => { tab = id; hooks.click(); render(); } }, names[id]);
-      b.dataset.tab = id;
-      return b;
-    });
-    const act = (fn: () => unknown) => () => {
-      fn();
-      hooks.click();
-      hooks.changed();
-      render();
-    };
-
-    const render = () => {
-      tabs.forEach((b) => b.classList.toggle('on', b.dataset.tab === tab));
-      status.textContent = `${p.credits.toLocaleString('en')} cr, ${hullOf(p.ship).name}, hold ${cargoUsed(p)}/${holdSize(p)}, hull ${Math.round(p.hull)}%`;
-      if (tab === 'bar') {
-        const quote = (r: Rumor) => h('blockquote', {}, h('cite', {}, r.who), h('p', {}, r.text));
-        body.replaceChildren(
-          h('p', { className: 'blurb' }, st.blurb),
-          ...(story?.scenes ?? []).map((sc) => h('div', { className: 'story' }, h('h3', {}, sc.title),
-            ...sc.lines.map((l) => {
-              const q = quote(l);
-              if (l.fx) q.classList.add('eerie');
-              return q;
-            }))),
-          ...rumors.map(quote),
-          ...newsItems(p, st));
-      } else if (tab === 'journal') {
-        body.replaceChildren(h('div', { className: 'journal' },
-          h('h3', {}, story?.mission || 'Story complete'),
-          ...(story?.again ? [h('button', { className: 'main again', onclick: story.again }, 'Go through again')] : []),
-          h('p', {}, story?.objective || 'There is nothing left to learn. Keep flying, if you can stand to.'),
-          h('h3', {}, 'What you know'),
-          story?.journal.length ? h('ol', {}, ...story.journal.map((j) => h('li', {}, j))) : h('p', { className: 'note' }, 'Nothing yet. The gates are just gates.'),
-          ...(story?.shown.length ? [h('h3', {}, 'What the gates have shown you'), h('ul', {}, ...story.shown.map((x) => h('li', {}, x)))] : []),
-          ...(story?.history.length ? [h('h3', {}, 'The story so far'), ...story.history.map((sc) => h('details', {},
-            h('summary', {}, sc.title),
-            ...sc.lines.map((l) => h('blockquote', {}, h('cite', {}, l.who), h('p', {}, l.text)))))] : [])));
-      } else if (tab === 'map') {
-        body.replaceChildren(hooks.chart?.() ?? h('p', { className: 'note' }, 'No chart available.'));
-      } else if (tab === 'trade') {
-        body.replaceChildren(...marketTab(st, p, act));
-      } else if (tab === 'jobs') {
-        body.replaceChildren(...missionsTab(st, p, act));
-      } else if (tab === 'carto') {
-        body.replaceChildren(...cartographyTab(st, p, act));
-      } else if (tab === 'ship') {
-        const cost = repairCost(p);
-        body.replaceChildren(
-          h('div', { className: 'item' }, h('div', {}, h('strong', {}, 'Hull'), h('span', {}, `${Math.round(p.hull)} of ${HULL_MAX}`)),
-            h('button', { disabled: !cost || !p.credits, onclick: act(() => repair(p)) }, cost ? `Repair, ${cost} cr` : 'No damage')),
-          (() => {
-            const cap = hullOf(p.ship).missiles, have = missilesOf(p), need = cap - have;
-            return h('div', { className: 'item' }, h('div', {}, h('strong', {}, 'Missiles'), h('span', {}, `${have} of ${cap} in the rack, ${MISSILE_PRICE} cr each`)),
-              h('button', { disabled: !need || p.credits < MISSILE_PRICE, onclick: act(() => buyMissiles(p)) }, need ? `Restock, ${(need * MISSILE_PRICE).toLocaleString('en')} cr` : 'Rack full'));
-          })(),
-          ...(Object.keys(UPGRADES) as (keyof Loadout)[]).map((slot) => {
-            const u = UPGRADES[slot], now = p.loadout[slot], next = (now + 1) as Tier;
-            return h('div', { className: 'item' }, h('div', {}, h('strong', {}, u.name), h('span', {}, u.tiers[now])),
-              now === 3 ? h('span', { className: 'note' }, 'Best available')
-                : h('button', { disabled: p.credits < u.cost[next], onclick: act(() => upgrade(p, slot)) }, `${u.tiers[next]}, ${u.cost[next].toLocaleString('en')} cr`));
-          }));
-      } else if (tab === 'dealer') {
-        const view = h('div', { className: 'hangar' });
-        const shown = HULLS[inspect];
-        const swatches = h('div', { className: 'swatches' }, ...PAINTS.map(([label, color]) => {
-          const b = h('button', {
-            type: 'button', title: `${label}, ${REPAINT_COST} cr`, ariaLabel: `Repaint ${label}`, className: p.paint === color ? 'on' : '',
-            disabled: p.paint !== color && p.credits < REPAINT_COST,
-            onclick: act(() => { repaint(p, color); inspect = p.ship ?? 'wren'; }),
-          });
-          b.style.background = color;
-          return b;
-        }));
-        body.replaceChildren(
-          view,
-          h('p', { className: 'hangar-caption' }, h('strong', {}, shown.name), ` ${shown.role}`),
-          h('div', { className: 'repaint' }, h('span', { className: 'note' }, `Repaint your ${hullOf(p.ship).name}, ${REPAINT_COST} cr`), swatches),
-          h('p', { className: 'blurb' }, 'Your guns, shield and hold upgrades move to the new hull. The dealer takes your old one in part exchange. Click a name to see it in the hangar.'),
-          ...SHIP_IDS.map((id) => this.hullCard(p, id, act(() => { if (buyShip(p, id)) inspect = id; }), () => { inspect = id; hooks.click(); render(); }, id === inspect)));
-        hangar.mount(view, shown.model, p.paint);
-      }
-    };
-    render();
-    this.show(h('section', { className: 'station' },
-      h('header', {}, h('h2', {}, st.name), status),
-      h('nav', {}, ...tabs), body,
-      // A pending story choice sits above Launch on every tab, so it can't scroll out of sight.
-      story?.choices.length ? h('div', { className: 'choicebar' }, h('span', {}, 'Your choice'),
-        ...story.choices.map((c) => h('button', { className: 'main', onclick: () => story.choose(c.id) }, c.label))) : null,
-      h('button', { className: 'main launch', onclick: hooks.launch }, 'Launch')));
+  station(st: StationDef, p: Pilot, rumors: Rumor[],
+    hooks: { changed: () => void; launch: () => void; click: () => void; chart: () => HTMLElement; quit: () => void; saved: () => boolean; photo: () => void },
+    story: StationStory): void {
+    this.show(stationPanel(st, p, rumors, {
+      ...hooks,
+      touch: () => this.root.classList.contains('touch'),
+      confirm: (title, detail, action, onYes) => {
+        const dialog = this.modal(title, h('p', {}, detail),
+          h('div', { className: 'row' }, h('button', { onclick: () => dialog.close() }, 'Cancel'),
+            h('button', { className: 'main', onclick: () => { dialog.close(); onYes(); } }, action)));
+      },
+      menu: () => {
+        const menu = this.modal(p.callsign, this.tools(),
+          h('p', { className: 'note' }, hooks.saved() ? 'Your career is saved on this device.' : 'Storage unavailable. Your career lasts until you reload or close this tab.'),
+          h('button', { onclick: () => { menu.close(); hooks.photo(); } }, icon('camera'), 'Photo mode'),
+          this.exportButton(p),
+          h('button', { onclick: () => { menu.close(); hooks.quit(); } }, 'Quit to title'),
+          h('button', { className: 'main', onclick: () => menu.close() }, 'Back to station'));
+      },
+    }, story));
   }
 }

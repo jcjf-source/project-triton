@@ -6,7 +6,8 @@ import {
 } from '../sim/exploration';
 import { danger } from '../sim/regions';
 import { FACTIONS } from '../sim/factions';
-import { bountyKill, complete, customs, customsChance, distressReward, pickUp, deliverCourier, expire, fail, MARK_RANGE, missionTarget, onDeath } from '../sim/missions';
+import { bountyKill, complete, customs, customsChance, distressReward, pickUp, deliverCourier, expire, fail, jobDestination, MARK_RANGE, missionTarget, onDeath } from '../sim/missions';
+import { routeGate } from '../sim/route';
 import type { Pilot } from '../sim/pilot';
 import { findStation, SYSTEMS } from '../sim/systems';
 import type { StationDef } from '../sim/types';
@@ -297,6 +298,7 @@ export class CareerControl {
     this.cool = PULSE_COOLDOWN;
     this.hooks.sound.surge();
     this.startWave(at);
+    this.hooks.hud.pulse();
     const fresh = pulse(this.p, this.system, [at.x, at.y, at.z]);
     const known = knownSignals(this.p, this.system).length;
     if (fresh.length) this.say(`Scanner: ${fresh.length} new signal${fresh.length > 1 ? 's' : ''} marked.`, 'good');
@@ -533,16 +535,15 @@ export class CareerControl {
   }
 
   /** Places worth autopiloting to: mission targets here, and signals you have picked up. */
-  navs(): { name: string; pos: THREE.Vector3 }[] {
-    const out: { name: string; pos: THREE.Vector3 }[] = [];
+  navs(): { name: string; pos: THREE.Vector3; job?: string }[] {
+    const out: { name: string; pos: THREE.Vector3; job?: string }[] = [];
     for (const m of career(this.p).missions) {
-      const t = missionTarget(m);
-      if (t && t.system === this.system && m.pos) out.push({ name: t.name, pos: v3(t.pos) });
-    }
-    if (this.escort) {
-      const d = this.world!.def;
-      const name = d.stations.find((s) => s.id === this.escort!.mission.to)?.name ?? d.gates.find((g) => g.id === this.escort!.mission.to)?.name ?? 'Escort destination';
-      out.push({ name: `Escort: ${name}`, pos: this.escort.dest });
+      const t = jobDestination(this.p, m, this.escort?.mission === m);
+      if (!t) continue;
+      const gate = this.system === t.system ? null : routeGate(this.system, t.system);
+      if (this.system !== t.system && !gate) continue;
+      const dest = gate ? `${gate.name} → ${SYSTEMS[t.system].name}` : t.name;
+      out.push({ job: m.id, name: '✦ ' + dest, pos: v3(gate?.pos ?? t.pos) });
     }
     if (this.distress) out.push({ name: `Distress: ${this.distress.npc.name}`, pos: this.distress.at });
     knownSignals(this.p, this.system).forEach((s, i) => out.push({ name: `Signal ${i + 1}`, pos: v3(s.pos) }));
@@ -551,7 +552,8 @@ export class CareerControl {
 
   /** Changes whenever the list from navs() would. */
   navsKey(): string {
-    return `${this.system}|${career(this.p).missions.map((m) => m.id).join(',')}|${knownSignals(this.p, this.system).length}|${!!this.escort}|${!!this.distress}`;
+    const jobs = career(this.p).missions.map(m => m.id + (m.got ? '+' : '')).join(',');
+    return `${this.system}|${jobs}|${knownSignals(this.p, this.system).map(s => s.id).join(',')}|${!!this.escort}|${!!this.distress}`;
   }
 
   /** True once after navs() changes. */
@@ -567,7 +569,7 @@ export class CareerControl {
     const p = this.p;
     const jobs: Record<string, string[]> = {}, charted: Record<string, number> = {}, standing: Record<string, string> = {}, customs: Record<string, string> = {};
     for (const m of career(p).missions) {
-      const t = missionTarget(m);
+      const t = jobDestination(p, m, this.escort?.mission === m);
       const sys = t?.system ?? m.system;
       (jobs[sys] ??= []).push(m.title);
     }
@@ -582,21 +584,29 @@ export class CareerControl {
     return { jobs, charted, standing, customs };
   }
 
+  private objective(m: Mission): string {
+    const p = this.p;
+    const clock = m.deadline !== undefined ? `  ${fmtTime(m.deadline - p.playSeconds)}` : '';
+    const t = missionTarget(m);
+    const away = t && t.system !== this.system ? `  (${SYSTEMS[t.system]?.name ?? t.system})` : '';
+    let what = m.title;
+    if (m.kind === 'bounty') what = `${m.title}  ${m.killed ?? 0}/${m.targets}`;
+    if (m.kind === 'supply') what = `${m.title}  ${Math.min(p.cargo[m.good!] ?? 0, m.units!)}/${m.units}  at ${findStation(m.to!)?.station.name}`;
+    if (m.kind === 'recover') what = m.got ? `${m.title}  (return to ${findStation(m.to!)?.station.name})` : m.title;
+    if (m.kind === 'courier' && m.contraband) what = `${m.title}  (contraband)`;
+    if (m.kind === 'escort') what = this.escort?.mission === m ? `${m.title}  hull ${Math.round((this.escort.npc.hull / this.escort.npc.hullMax) * 100)}%` : `${m.title}  (launch from ${findStation(m.from)?.station.name})`;
+    return `${what}${away}${clock}`;
+  }
+
+  pinned(): string | null {
+    const c = career(this.p), job = c.missions.find(m => m.id === c.tracked);
+    return job ? '✦ ' + this.objective(job) : null;
+  }
+
   /** Lines for the HUD's job list. */
-  objectives(): string[] {
+  objectives(excludePinned = false): string[] {
     const p = this.p, c = career(p);
-    const lines = c.missions.map((m) => {
-      const clock = m.deadline !== undefined ? `  ${fmtTime(m.deadline - p.playSeconds)}` : '';
-      const t = missionTarget(m);
-      const away = t && t.system !== this.system ? `  (${SYSTEMS[t.system]?.name ?? t.system})` : '';
-      let what = m.title;
-      if (m.kind === 'bounty') what = `${m.title}  ${m.killed ?? 0}/${m.targets}`;
-      if (m.kind === 'supply') what = `${m.title}  ${Math.min(p.cargo[m.good!] ?? 0, m.units!)}/${m.units}  at ${findStation(m.to!)?.station.name}`;
-      if (m.kind === 'recover') what = m.got ? `${m.title}  (return to ${findStation(m.to!)?.station.name})` : m.title;
-      if (m.kind === 'courier' && m.contraband) what = `${m.title}  (contraband)`;
-      if (m.kind === 'escort') what = this.escort?.mission === m ? `${m.title}  hull ${Math.round((this.escort.npc.hull / this.escort.npc.hullMax) * 100)}%` : `${m.title}  (launch from ${findStation(m.from)?.station.name})`;
-      return `${what}${away}${clock}`;
-    });
+    const lines = c.missions.filter(m => !excludePinned || m.id !== c.tracked).map(m => this.objective(m));
     if (this.distress) lines.unshift(`Distress: the ${this.distress.npc.name}  hull ${Math.round((this.distress.npc.hull / this.distress.npc.hullMax) * 100)}%  ~${this.distress.reward} cr`);
     if (c.found.length && this.world) {
       const left = knownSignals(p, this.system).length;

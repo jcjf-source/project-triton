@@ -8,13 +8,19 @@
     "build": "tsc --noEmit && vite build",
     "preview": "vite preview",
     "test": "vitest run",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "smoke:desktop": "node scripts/smoke-desktop.cjs",
+    "smoke:mobile": "node scripts/smoke-mobile.cjs",
+    "smoke:offline": "node scripts/smoke-offline.cjs",
+    "smoke:worlds": "node scripts/smoke-worlds.cjs",
+    "smoke:gates": "node scripts/smoke-gates.cjs"
   },
   "dependencies": {
     "three": "^0.187.0"
   },
   "devDependencies": {
     "@types/three": "^0.187.0",
+    "playwright": "^1.66.0",
     "typescript": "^7.0.2",
     "vite": "^8.4.4",
     "vitest": "^5.1.2"

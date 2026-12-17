@@ -1,0 +1,81 @@
+// Run against "npm run build" followed by "npm run preview -- --port 5198".
+const { chromium } = require('playwright');
+const assert = require('node:assert/strict');
+const url = process.env.TRITON_URL ?? 'http://localhost:5198/project-triton/';
+
+async function check() {
+  const browser = await chromium.launch({
+    executablePath: process.env.CHROMIUM_PATH,
+    args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--disable-dev-shm-usage'],
+  });
+  try {
+    const page = await browser.newPage({ hasTouch: true, isMobile: true, viewport: {width: 375, height: 667} });
+    page.setDefaultTimeout(120000);
+    const errors = [];
+    page.on('pageerror', error => errors.push(error.message));
+    page.on('console', m => { if (m.type() === 'error') errors.push(m.text()); });
+    await page.goto(url, { waitUntil: 'commit' });
+    await page.waitForFunction(() => document.documentElement.dataset.offline === 'ready' && navigator.serviceWorker.controller);
+    const info = await page.evaluate(async () => {
+      const manifestURL = document.querySelector('link[rel=manifest]').href;
+      const manifest = await (await fetch(manifestURL)).json();
+      const icons = await Promise.all(manifest.icons.map(async icon => {
+        const image = new Image();
+        image.src = new URL(icon.src, manifestURL);
+        await image.decode();
+        return image.width;
+      }));
+      const sw = await navigator.serviceWorker.ready;
+      const assets = (await (await caches.open((await caches.keys()).find(k => k.startsWith('triton:')))).keys()).map(r => r.url);
+      return { scope: sw.scope, start: new URL(manifest.start_url, manifestURL).href, icons, assets, dev: !!window.triton };
+    });
+    assert.equal(info.scope,url);
+    assert.equal(info.start,url);
+    assert.equal(info.dev,false);
+    assert.deepEqual(info.icons,[192,512,512]);
+    assert(info.assets.every(key => key.startsWith(url)));
+    assert(info.assets.includes(url + 'index.html') && info.assets.includes(url + 'sounds.html'));
+    console.log('App manifest, icons and worker scope verified. ' + info.assets.length + ' local assets ready');
+    await page.context().setOffline(true);
+    // Start from a fresh navigation with no network and a new quality setting.
+    await page.goto('about:blank');
+    const result = await page.goto(url + '?quality=low', { waitUntil: 'commit' });
+    assert(result.fromServiceWorker());
+    await page.fill('#callsign','Offline');
+    await page.tap('form .play');
+    await page.tap('.supply');
+    await page.tap('.launch');
+    await page.tap('[data-key=KeyP]');
+    await page.waitForSelector('.pause');
+    await page.reload({ waitUntil: 'commit' });
+    await page.tap('button[aria-label="Pilot files"]');
+    const downloading = page.waitForEvent('download');
+    await page.getByText('Download pilot backup').tap();
+    const backup = await (await downloading).path();
+    const file = page.locator('input[type=file]');
+    await file.setInputFiles({name:'bad.json',mimeType:'application/json',buffer:Buffer.from('{"version":1}')});
+    await page.getByText(/Could not open/).waitFor();
+    assert.equal(await page.locator('.pilot-info .main').count(),0);
+    await file.setInputFiles(backup);
+    await page.getByText('Replace pilot and continue').waitFor();
+    await page.tap('dialog [aria-label=Close]');
+    await page.tap('.saved .play');
+    assert.equal(await page.innerText('.station footer strong'),'Offline');
+    assert.match(await page.innerText('.brief'),/10\/10 aboard/);
+    assert.deepEqual(errors,[]);
+    console.log('Offline startup, trade, launch, pause, reload and saved cargo verified');
+    // Emulate a fresh installation with no pilot in this isolated browser.
+    await page.evaluate(() => localStorage.removeItem('project-triton.pilot'));
+    await page.reload({ waitUntil: 'commit' });
+    await page.tap('button[aria-label="Pilot files"]');
+    await file.setInputFiles(backup);
+    await page.getByText('Restore pilot and continue').tap();
+    assert.equal(await page.innerText('.station footer strong'),'Offline');
+    assert.match(await page.innerText('.brief'),/10\/10 aboard/);
+    assert.deepEqual(errors,[]);
+    console.log('Pilot export, malformed file, replacement cancellation and fresh install import verified');
+  } finally {
+    await browser.close();
+  }
+}
+check().catch(error => { console.error(error); process.exitCode = 1; });

@@ -1,0 +1,257 @@
+/**
+ * Run against the local Vite dev server. Real WebGL, pointer capture and touch
+ * events. The simulation clock is stepped by the test so a software GPU can
+ * reproduce a delivery without rendering every frame of the trip.
+ */
+const { chromium } = require('playwright');
+const assert = require('node:assert/strict');
+
+const url = process.env.TRITON_URL ?? 'http://localhost:5199/';
+const sizes = [[390,844],[320,568],[568,320],[844,390],[768,1024],[1024,768]];
+
+async function check() {
+  const browser = await chromium.launch({
+    executablePath: process.env.CHROMIUM_PATH,
+    args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--disable-dev-shm-usage'],
+  });
+  try {
+    const page = await browser.newPage({ hasTouch: true, isMobile: true, viewport: { width:390, height:844 } });
+    page.setDefaultTimeout(90000);
+    const errors = [];
+    page.on('pageerror', error => errors.push(error.message));
+    page.on('console', msg => { if (msg.type() === 'error') errors.push(msg.text()); });
+    const load = async () => {
+      await page.goto(url + '?quality=low', { waitUntil:'commit' });
+      await page.waitForFunction(() => window.triton?.world);
+      await page.evaluate(() => { window.triton.renderer.setAnimationLoop(null); });
+    };
+    const tap = selector => page.locator(selector).first().tap();
+    const text = selector => page.locator(selector).innerText();
+    const key = code => tap(`[data-key="${code}"]`);
+    const tab = id => tap(`[data-tab="${id}"]`);
+    const render = () => page.evaluate(() => window.triton.frame(1/30));
+    const step = n => page.evaluate(n => {
+      const g = window.triton;
+      for (let i=0; i<n; i++) {
+        g.time += 1/30;
+        g.frameFlight(1/30);
+      }
+    }, n);
+    const layout = async (width,height) => {
+      await page.setViewportSize({ width,height });
+      await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))));
+    };
+    const fits = async (selector, size) => {
+      const result = await page.locator(selector).evaluate(el => {
+        const box = el.getBoundingClientRect();
+        return box.x >= -1 && box.y >= -1 && box.right <= innerWidth+1 && box.bottom <= innerHeight+1 &&
+          el.scrollWidth <= el.clientWidth + 1;
+      });
+      assert(result, selector + ' overflow at ' + size);
+    };
+    await load();
+    await page.fill('#callsign','Eclipse');
+    await tap('.swatches [title="Verge teal"]');
+    await tap('form .play');
+    await render();
+    assert.equal(await text('.port h2'),'Low Harbor');
+    assert.match(await text('.brief'), /Buy 10 rations/);
+    assert.equal(await page.evaluate(() => window.triton.pilot.paint),'#2f9c95');
+
+    for (const [width,height] of sizes) {
+      await layout(width,height);
+      const size = width + 'x' + height;
+      await fits('.station',size);
+      await fits('.launch',size);
+      assert(await page.locator('.station .body').evaluate(el => el.clientHeight > 130), 'Station body too small ' + size);
+      // Visit every port service, including the separate 3D hangar renderer.
+      for (const id of ['jobs','carto','ship','dealer','journal','map','trade','bar']) {
+        await tab(id);
+        await fits('.station .body', size + ' ' + id);
+      }
+    }
+    console.log('Station services fit six viewports');
+    await layout(390,844);
+    await tab('trade');
+    await tap('[aria-label="One more"]');
+    await tap('.buy');
+    assert.equal(await page.evaluate(() => window.triton.pilot.cargo.rations),2);
+    await tap('.sellall');
+    await tap('dialog .row button');
+    await tab('journal');
+    assert.match(await text('.journal'),/2\/10 aboard/);
+    await tab('bar');
+    await tap('.supply');
+    assert.match(await text('.brief'),/10\/10 aboard/);
+    await tab('map');
+    await page.selectOption('.destination-picker select','hearth');
+    await tap('.destination-picker button');
+    await tap('.launch');
+    await render();
+    assert.match(await text('.destination'),/Hearth Gate/);
+    await key('KeyJ');
+    await tap('.destination-picker button');
+    await tap('.back-flight');
+    await step(1);
+    assert.match(await text('.destination'),/Cutter/);
+    console.log('Trade, delivery cargo and plotted gate priority verified');
+
+    const cdp = await page.context().newCDPSession(page);
+    const point = async (selector,id,x=.5,y=.5) => {
+      const rect = await page.locator(selector).boundingBox();
+      assert(rect, 'Missing control ' + selector);
+      return { x:rect.x+rect.width*x, y:rect.y+rect.height*y, id };
+    };
+    const touch = (type,touchPoints = []) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints });
+    const stick = await point('.stick',1);
+    const boost = await point('[data-key=ShiftLeft]',2);
+    const fire = await point('[data-key=Fire]',3);
+    await touch('touchStart',[stick,boost,fire]);
+    await touch('touchMove',[{...stick,x:stick.x+30,y:stick.y-15},boost,fire]);
+    const state = () => page.evaluate(() => {
+      const g = window.triton, i = g.input;
+      return [i.stickX > .2, i.stickY > .1, i.down('ShiftLeft'), i.firing, g.gun > 0, g.energy < 1];
+    });
+    await step(4);
+    assert.deepEqual(await state(),[true,true,true,true,true,true]);
+    await touch('touchCancel');
+    assert.deepEqual((await state()).slice(0,4),[false,false,false,false]);
+    await touch('touchStart',[await point('.throttle',1,.5,.1)]);
+    await step(1);
+    await touch('touchEnd');
+    assert.equal(await page.evaluate(() => window.triton.player.body.throttle),1);
+    await touch('touchStart',[await point('.stick',1,.75,.2),fire]);
+    await layout(844,390);
+    assert.deepEqual((await state()).slice(0,4),[false,false,false,false]);
+    await touch('touchEnd');
+    await render();
+    await key('KeyR');
+    await key('KeyX');
+    await key('Pulse');
+    await key('KeyT');
+    assert.deepEqual(await page.evaluate(() => {
+      const g = window.triton;
+      return [g.pilot.missiles,g.flares,g.hud.scanAt > 0];
+    }),[3,5,true]);
+    await key('More');
+    await key('KeyB');
+    await render();
+    assert(await page.evaluate(() => window.triton.canopy.frame.visible));
+    await key('More');
+    await key('KeyZ');
+    assert(await page.evaluate(() => window.triton.player.body.drift));
+    await key('More');
+    await key('KeyC');
+    assert.equal(await page.evaluate(() => window.triton.player.body.cruise),'charging');
+    await key('More');
+    const strafe = await point('[data-key=KeyD]',1), roll = await point('[data-key=KeyQ]',2);
+    await touch('touchStart',[strafe,roll]);
+    assert(await page.evaluate(() => window.triton.input.down('KeyD') && window.triton.input.down('KeyQ')));
+    await touch('touchEnd');
+    await key('More');
+    await key('KeyP');
+    await tap('.pause [aria-label="Settings"]');
+    await tap('dialog input[type=checkbox]');
+    await tap('dialog [aria-label=Close]');
+    await tap('.pause .main');
+    assert(await page.evaluate(() => window.triton.options.muted && !window.triton.paused));
+    console.log('Simultaneous steering, guns, boost, touch cancel, rotation, throttle, ordnance, scan, views, drift, cruise, roll, strafe and pause verified');
+
+    await key('KeyL');
+    await tap('.route.on .fly');
+    assert(await page.evaluate(() => window.triton.autopilot));
+    const trip = await page.evaluate(() => {
+      const g = window.triton;
+      const lanes = new Set();
+      for (let i=0; i<3000 && g.autopilot; i++) {
+        g.time += 1/30;
+        g.frameFlight(1/30);
+        if (g.laneRide) lanes.add(g.laneRide.lane.def.id);
+      }
+      return [[...lanes],g.mode,g.findUse()?.label,g.player.hull];
+    });
+    assert.deepEqual(trip,[['yard-spur'],'flying',"F  Dock at Cutter's Yard",100]);
+    await render();
+    await key('KeyF');
+    assert.equal(await text('.port h2'),"Cutter's Yard");
+    assert.match(await text('.station .body'),/Rations for the Yard complete/);
+    assert.match(await text('.station .body'),/400 cr/);
+    await load();
+    assert(await page.evaluate(() => window.triton.options.muted));
+    await tap('.saved .play');
+    assert.equal(await text('.port h2'),"Cutter's Yard");
+    assert.equal(await text('.station footer strong'),'Eclipse');
+    assert.match(await text('.brief'),/hull alloy/);
+    console.log('Yard Spur, reward, saved pilot and next mission verified');
+    await tab('jobs');
+    await tap('.job .main:enabled');
+    await tap('.job-actions [aria-pressed=false]');
+    const pinned = await page.evaluate(() => window.triton.pilot.career.tracked);
+    assert(pinned);
+    await load();
+    await tap('.saved .play');
+    await tap('.launch');
+    await render();
+    assert.equal(await page.evaluate(() => {
+      const g = window.triton;
+      return g.navs[g.nav]?.job;
+    }), pinned);
+    assert.match(await text('.destination'),/✦/);
+    console.log('Contract tracking and launch destination persist across reload');
+    const before = await page.evaluate(() => {
+      const g = window.triton;
+      window.oldSky = g.world.skyTexture;
+      const state = [g.player.body.pos.toArray(),g.pilot.career.tracked,g.npcs.length,g.world.solids.length];
+      g.renderer.forceContextLoss();
+      return state;
+    });
+    await page.waitForSelector('.restoring');
+    await page.evaluate(() => window.triton.renderer.forceContextRestore());
+    await page.waitForSelector('.restoring', { state: 'detached' });
+    await tap('.pause .main');
+    const after = await page.evaluate(() => {
+      const g = window.triton;
+      const state = [g.player.body.pos.toArray(),g.pilot.career.tracked,g.npcs.length,g.world.solids.length];
+      g.frame(1/30);
+      g.renderer.getContext().finish();
+      return [state, g.world.skyTexture !== window.oldSky, g.renderer.getContext().getError()];
+    });
+    assert.deepEqual(after,[before,true,0]);
+    console.log('WebGL context loss and mid-flight recovery verified');
+    await key('KeyP');
+    await page.getByRole('button', { name: 'Photo mode' }).tap();
+    await render();
+    const position = () => page.evaluate(() => window.triton.camera.position.toArray());
+    const starting = await position();
+    const finger = await point('.pan',1), pinch = await point('.pan',2,.75);
+    await touch('touchStart',[finger]);
+    await touch('touchMove',[{ ...finger,x: finger.x - 60 }]);
+    await touch('touchEnd');
+    await render();
+    const moved = await position();
+    assert.notDeepEqual(moved,starting);
+    await touch('touchStart',[finger,pinch]);
+    await touch('touchMove',[finger,{ ...pinch,x:pinch.x + 40 }]);
+    await touch('touchEnd');
+    await render();
+    assert.notDeepEqual(await position(),moved);
+    await tap('[aria-label="Hide ship"]');
+    assert(await page.evaluate(() => !window.triton.player.mesh.visible));
+    const download = page.waitForEvent('download');
+    await tap('[aria-label="Save PNG"]');
+    const file = await download;
+    assert.match(file.suggestedFilename(),/Triton-.*\.png$/);
+    assert.equal(await file.failure(),null);
+    const data = require('node:fs').readFileSync(await file.path());
+    assert.equal(data.toString('hex',0,8),'89504e470d0a1a0a');
+    assert(data.length > 10000, 'Expected a fully rendered sky');
+    await tap('[aria-label="Exit photo mode"]');
+    await tap('.pause .main');
+    assert(await page.evaluate(() => !window.triton.paused && window.triton.player.mesh.visible));
+    console.log('Photo mode drag, pinch, PNG and flight restoration verified');
+    assert.deepEqual(errors,[]);
+  } finally {
+    await browser.close();
+  }
+}
+check().catch(error => { console.error(error); process.exitCode = 1; });

@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { quality } from './quality';
 import { makeRng } from '../../sim/rng';
 
 /*
@@ -13,7 +14,9 @@ import { makeRng } from '../../sim/rng';
  * map, and an ORM map (R occlusion, G roughness, B metalness, the layout three.js reads).
  */
 
-const N = 1024;
+// Eight independent 1024² sets used to cost 128 MiB before the first frame.
+// Use finer tiling on small maps and share the underlying alloy across hulls.
+const N = quality().tier === 'high' ? 1024 : 512;
 
 interface TexSet { detail: THREE.DataTexture; normal: THREE.DataTexture; orm: THREE.DataTexture }
 
@@ -23,7 +26,7 @@ function tex(data: Uint8Array, srgb: boolean): THREE.DataTexture {
   t.magFilter = THREE.LinearFilter;
   t.minFilter = THREE.LinearMipmapLinearFilter;
   t.generateMipmaps = true;
-  t.anisotropy = 8;
+  t.anisotropy = quality().tier === 'high' ? 8 : 4;
   t.colorSpace = srgb ? THREE.SRGBColorSpace : THREE.NoColorSpace;
   t.needsUpdate = true;
   // Shared by every material that uses this set; dispose() helpers must leave it alone.
@@ -239,7 +242,7 @@ export interface HullOptions {
 }
 
 export function hullMaterial(o: HullOptions): THREE.MeshPhysicalMaterial {
-  const t = panels(o.seed ?? 1);
+  const t = panels(o.bare ? 3 : 1 + ((o.seed ?? 1) % 2));
   return new THREE.MeshPhysicalMaterial({
     color: o.color,
     map: t.detail,

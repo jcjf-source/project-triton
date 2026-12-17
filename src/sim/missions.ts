@@ -232,6 +232,7 @@ export function accept(p: Pilot, m: Mission): boolean {
 /** Pays out and removes a mission. Returns the reward. */
 export function complete(p: Pilot, m: Mission): number {
   const c = career(p);
+  if (c.tracked === m.id) delete c.tracked;
   c.missions = c.missions.filter((o) => o.id !== m.id);
   c.done++;
   changeRep(p, m.faction, 3 + m.risk * 2);
@@ -244,6 +245,7 @@ export function complete(p: Pilot, m: Mission): number {
 
 export function fail(p: Pilot, m: Mission): void {
   const c = career(p);
+  if (c.tracked === m.id) delete c.tracked;
   c.missions = c.missions.filter((o) => o.id !== m.id);
   c.failed++;
   changeRep(p, m.faction, -6);
@@ -341,6 +343,25 @@ export function missionTarget(m: Mission): { system: string; name: string; pos: 
   if (m.kind === 'escort') return null;
   const at = m.to ? findStation(m.to) : null;
   return at ? { system: at.system.id, name: at.station.name, pos: at.station.pos } : null;
+}
+
+/** The job board needs a useful local waypoint even when the job spans
+ * several systems. Escort routes and market trips have a second leg. */
+export function jobDestination(p: Pilot, m: Mission, escorting = false): ReturnType<typeof missionTarget> {
+  if (m.kind === 'escort') {
+    const at = findStation(m.from);
+    if (!at) return null;
+    const to = escorting
+      ? at.system.stations.find(st => st.id === m.to) ?? at.system.gates.find(g => g.id === m.to)
+      : at.station;
+    return to ? { system: at.system.id, name: to.name, pos: to.pos } : null;
+  }
+  if (m.kind === 'supply' && (p.cargo[m.good!] ?? 0) < m.units!) {
+    // Use the economies on the chart. Do not reveal live prices at unvisited markets.
+    const source = SYSTEMS[m.system].stations.slice().sort((a,b) => baseMult(a, m.good!) - baseMult(b, m.good!))[0];
+    if (source) return { system: m.system, name: source.name + ' · Market', pos: source.pos };
+  }
+  return missionTarget(m);
 }
 
 /** Pay for answering a distress call: more in rough space, more from friends. */

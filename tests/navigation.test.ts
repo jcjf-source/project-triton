@@ -1,0 +1,145 @@
+import { Vector3 } from 'three';
+import { describe, expect, it } from 'vitest';
+import { FlightBody, IDLE } from '../src/game/flight';
+import { clearancePoints, fastestLane, followCourse, plotCourse, remaining } from '../src/game/navigation';
+import { HULLS, SHIP_IDS } from '../src/sim/hulls';
+import { SYSTEMS } from '../src/sim/systems';
+import type { LaneDef } from '../src/sim/types';
+
+const lane = (def: LaneDef) => {
+  const from = new Vector3(...def.from), to = new Vector3(...def.to);
+  return { def, from, to, dir: to.clone().sub(from).normalize(), length: from.distanceTo(to) };
+};
+const halden = SYSTEMS.halden;
+const [harbor, yard, tam] = halden.stations.map(st => ({pos: new Vector3(...st.pos)}));
+const lanes = halden.lanes.map(lane);
+
+describe('lane routing', () => {
+  it('enters the Yard Spur in either direction', () => {
+    const outbound = fastestLane(harbor.pos, yard, lanes, 420)!;
+    expect(outbound.lane.def.id).toBe('yard-spur');
+    expect(outbound.sign).toBe(1);
+    expect(fastestLane(yard.pos, harbor, lanes, 420)).toMatchObject({ sign: -1, entry: outbound.exit, exit: outbound.entry });
+  });
+  it('can chain multiple lanes without backtracking at an exit', () => {
+    const first = fastestLane(harbor.pos, tam, lanes, 420)!;
+    const second = fastestLane(first.exit, tam, lanes, 420)!;
+    expect(first.lane.def.id).toBe('yard-spur');
+    expect(second.lane.def.id).toBe('tam-spur');
+    expect(fastestLane(second.exit, tam, lanes, 420)).toBeNull();
+  });
+  it('ignores a long detour, an empty network and a destination already in reach', () => {
+    expect(fastestLane(harbor.pos, {pos:new Vector3(500,0,900)}, lanes, 420)).toBeNull();
+    expect(fastestLane(yard.pos, harbor, [], 420)).toBeNull();
+    expect(fastestLane(tam.pos, tam, lanes, 420)).toBeNull();
+  });
+  it('chooses the right gateway lane at Halden', () => {
+    for (const [i, id] of ['halden-main', 'harvest-run', 'corvane-haul'].entries()) {
+      const target = {pos:new Vector3(...halden.gates[i].pos)};
+      expect(fastestLane(harbor.pos, target, lanes, 420)?.lane.def.id).toBe(id);
+    }
+  });
+});
+
+describe('autopilot', () => {
+  it('connects every station to the other ports and outbound gates without cycling', () => {
+    for (const system of Object.values(SYSTEMS)) {
+      const network = system.lanes.map(lane);
+      const solids = [
+        ...system.planets.map(p => ({pos:new Vector3(...p.pos),r:p.radius})),
+        ...system.stations.map(s => ({pos:new Vector3(...s.pos),r:95})),
+      ];
+      for (const start of system.stations) {
+        for (const stop of [...system.stations, ...system.gates]) {
+          if (start === stop) continue;
+          const trip = start.name + ' → ' + stop.name;
+          const goal = {pos:new Vector3(...stop.pos)};
+          const b = new FlightBody(HULLS.wren.flight);
+          const seen = new Set<string>();
+          b.pos.set(...start.pos);
+          const dir = (fastestLane(b.pos,goal,network,b.stats.cruise)?.entry ?? goal.pos).clone().sub(b.pos).normalize();
+          b.pos.addScaledVector(dir,330);
+          b.face(dir);
+          b.vel.copy(dir).multiplyScalar(40);
+          let course = plotCourse(b.pos,goal,network,solids,b.stats.cruise);
+          let closest = Infinity, arrived = false;
+          for (let i=0; i<4000; i++) {
+            const action = followCourse(b,course);
+            if (action === 'arrived') { arrived = true; break; }
+            if (action === 'board') {
+              const {lane,sign,exit} = course.passage!;
+              expect(seen.has(lane.def.id),trip).toBe(false);
+              seen.add(lane.def.id);
+              b.pos.copy(exit);
+              b.face(lane.dir.clone().multiplyScalar(sign));
+              b.vel.copy(b.forward()).multiplyScalar(140);
+              course = plotCourse(b.pos,goal,network,solids,b.stats.cruise);
+              continue;
+            }
+            b.step(.05,action);
+            for (const solid of solids) closest = Math.min(closest,b.pos.distanceTo(solid.pos)-solid.r);
+          }
+          expect(arrived,trip).toBe(true);
+          expect(closest,trip).toBeGreaterThan(7);
+          expect(remaining(b.pos,goal),trip).toBeLessThan(650);
+        }
+      }
+    }
+  });
+  it('boards within ring capture range and disengages cruise', () => {
+    const b = new FlightBody(HULLS.wren.flight), dt = .05;
+    const course = plotCourse(b.pos, yard, lanes, [], b.stats.cruise);
+    b.face(new Vector3(1,0,0));
+    let action;
+    for (let i = 0; i < 800; i++) {
+      action = followCourse(b, course);
+      if (typeof action === 'string') break;
+      b.step(dt,action);
+    }
+    expect(action).toBe('board');
+    expect(remaining(b.pos,{pos:course.passage!.entry})).toBeLessThan(170);
+    expect(b.cruise).toBe('off');
+  });
+  it.each(SHIP_IDS)('%s can make a U-turn and avoid a station and planet', id => {
+    const b = new FlightBody(HULLS[id].flight), dt = 1 / 30;
+    b.face(new Vector3(0,0,1));
+    b.vel.set(0,0,35);
+    const solids = [{pos:new Vector3(0,0,-5800),r:1700}, {pos:new Vector3(0,0,-1400),r:95}];
+    const goal = {pos:new Vector3(0,0,-12000)};
+    const course = plotCourse(b.pos, goal, [], solids, b.stats.cruise);
+    expect(course.waypoints.length).toBeGreaterThan(0);
+    let closest = Infinity;
+    for (let i = 0; i < 6000; i++) {
+      const action = followCourse(b, course);
+      if (typeof action === 'string') break;
+      b.step(dt, action);
+      for (const o of solids) closest = Math.min(closest, b.pos.distanceTo(o.pos)-o.r);
+    }
+    expect(closest).toBeGreaterThan(7);
+    expect(b.cruise).toBe('off');
+    expect(b.throttle).toBe(0);
+    for (let i=0;i<180;i++) b.step(dt, IDLE);
+    expect(remaining(b.pos, goal)).toBeLessThan(450);
+    expect(remaining(b.pos, goal)).toBeGreaterThan(300);
+  });
+  it.each(SHIP_IDS)('%s stops inside survey range without hitting a planet', id => {
+    const b = new FlightBody(HULLS[id].flight);
+    const goal = {pos:new Vector3(900,400,-5500),radius:2600};
+    const course = plotCourse(b.pos, goal, [], [{pos: goal.pos, r: goal.radius}], b.stats.cruise);
+    for (let i = 0; i < 1000; i++) {
+      const action = followCourse(b, course);
+      if (typeof action === 'string') break;
+      b.step(.05, action);
+    }
+    expect(b.throttle).toBe(0);
+    for (let i=0;i<100;i++) b.step(.05, IDLE);
+    expect(remaining(b.pos,goal)).toBeGreaterThan(280);
+    expect(remaining(b.pos,goal)).toBeLessThan(445);
+  });
+  it('keeps the original endpoints intact and ignores obstacles off the segment', () => {
+    const from = new Vector3(), to = new Vector3(1000,0,0);
+    expect(clearancePoints(from,to,[{pos:new Vector3(1200,0,0),r:50}, {pos:new Vector3(500,500,0),r:50}])).toEqual([]);
+    expect(from.length()).toBe(0);
+    expect(to.length()).toBe(1000);
+  });
+});
