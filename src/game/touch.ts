@@ -11,6 +11,7 @@ interface TouchState {
   cockpit: boolean;
   use: string;
   scan: string;
+  pulseCooldown: number;
   missiles: number;
   flares: number;
   locked: boolean;
@@ -170,6 +171,10 @@ export class TouchDeck {
     label(this.use, s.use.replace(/^F\s+/, ''));
     if (get('KeyF').ariaLabel !== this.use.textContent) get('KeyF').ariaLabel = this.use.textContent;
     label(this.scan, s.scan.replace(/^V\s+/, '').replace('(V to cancel)', '· Cancel'));
+    const pulse = get('Pulse'), wait = s.scan ? 0 : s.pulseCooldown;
+    const caption = wait ? wait + ' s' : 'Scan';
+    if (pulse.disabled !== !!wait) pulse.disabled = !!wait;
+    label(pulse.lastElementChild as HTMLElement, caption);
     this.helm(s.throttle, s.drift, s.cockpit);
     get('KeyG').classList.toggle('on', s.auto);
     const auto = s.auto ? 'Disengage autopilot' : 'Engage autopilot';

@@ -1717,6 +1717,7 @@ export class Game {
       this.deck.update({
         destination: selected.name, range, auto: this.autopilot, throttle: b.throttle,
         cruise: b.cruise !== 'off', drift: b.drift, cockpit: this.cockpit, use: action, scan: scanPrompt,
+        pulseCooldown: this.career.pulseCooldown,
         missiles: ammo, flares: this.flares, locked: this.lockT >= LOCK_TIME, incoming,
       });
     }

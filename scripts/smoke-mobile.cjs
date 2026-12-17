@@ -75,6 +75,19 @@ async function check() {
     }
     console.log('Station services fit six viewports');
     await layout(390,844);
+    await tab('dealer');
+    const model = page.locator('.hangar-view');
+    await model.focus();
+    await page.keyboard.press('ArrowRight');
+    assert.equal(await page.locator('.spin').getAttribute('aria-label'), 'Rotate ship');
+    await tap('.spin');
+    assert.equal(await page.locator('.spin').getAttribute('aria-label'), 'Pause rotation');
+    const turntable = await model.boundingBox();
+    await page.mouse.move(turntable.x + 60, turntable.y + 50);
+    await page.mouse.down();
+    await page.mouse.move(turntable.x + 135, turntable.y + 50);
+    await page.mouse.up();
+    assert.equal(await page.locator('.spin').getAttribute('aria-label'), 'Rotate ship');
     await tab('trade');
     assert.equal(await page.locator('.prices .inventory').count(), 10);
     assert.match(await text('.buy small'), /784 cr/);
@@ -144,6 +157,8 @@ async function check() {
     await key('KeyB');
     await render();
     assert(await page.evaluate(() => window.triton.canopy.frame.visible));
+    assert.equal(await page.locator('[data-key="Pulse"]').isDisabled(), true);
+    assert.match(await text('[data-key="Pulse"]'), /5 s/);
     await key('More');
     await key('KeyZ');
     assert(await page.evaluate(() => window.triton.player.body.drift));
@@ -299,6 +314,25 @@ async function check() {
     assert.equal(speeds.length, 1);
     assert(speeds[0] > .1 && speeds[0] < .2);
     console.log('Single manual crossing and all guided lane clunks verified');
+    const signal = await page.evaluate(() => {
+      const g = window.triton, b = g.player.body;
+      const [id, prop] = [...g.career.props][0];
+      b.pos.copy(prop.position);
+      b.dropCruise();
+      b.vel.setScalar(0);
+      b.throttle = 0;
+      return id;
+    });
+    await step(1);
+    await key('KeyV');
+    await step(10);
+    assert.match(await text('.scan-label'), /Scanning/);
+    await step(220);
+    assert(await page.evaluate(id => {
+      const g = window.triton;
+      return g.pilot.career.found.includes(id) && !g.career.signals().known.some(site => site.id === id);
+    }, signal));
+    console.log('Scanner cooldown, in-range prompt and completed discovery verified');
     assert.deepEqual(errors,[]);
   } finally {
     await browser.close();

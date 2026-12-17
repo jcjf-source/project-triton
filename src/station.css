@@ -199,8 +199,12 @@ button.price[aria-pressed=true] { color: var(--ice); border-color: #82cdff99; ba
 .job-actions { display: flex; flex-flow: column; gap: 6px; }
 .job-actions .tracked { color: #95ffd0; border-color: currentColor; }
 .job.priority { border-left: 2px solid var(--amber); padding-left: 12px; }
-.hangar { width: 100%; overflow: hidden; border: 1px solid var(--line); background: radial-gradient(ellipse at 50% 70%,#20394e,#081120); }
-.hangar-view { max-width: 100%; touch-action: pan-y; }
+.hangar { position: relative; width: 100%; overflow: hidden; border: 1px solid var(--line); border-radius: 5px; background: radial-gradient(ellipse at 50% 70%,#20394e,#081120); }
+.hangar-view { max-width: 100%; touch-action: pan-y; cursor: grab; outline-offset: -2px; }
+.hangar-view:active { cursor: grabbing; }
+.hangar small, .hangar .spin { position: absolute; bottom: 8px; background: #051220df; border-radius: 4px; }
+.hangar small { left: 8px; padding: 4px 8px; color: #bdd4e6; pointer-events: none; }
+.hangar .spin { display: grid; place-items: center; width: 44px; height: 44px; padding: 0; right: 8px; color: var(--ice); }
 .hangar-caption { margin: 10px 0; color: var(--dim); }
 .hangar-caption strong { color: var(--ink); font-size: 20px; }
 .repaint { margin-bottom: 16px; flex-wrap: wrap; }

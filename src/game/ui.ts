@@ -318,6 +318,7 @@ export class Ui {
     this.show(stationPanel(st, p, rumors, {
       ...hooks,
       touch: () => this.root.classList.contains('touch'),
+      calm: () => this.options.calm,
       confirm: (title, detail, action, onYes) => {
         const dialog = this.modal(title, h('p', {}, detail),
           h('div', { className: 'row' }, h('button', { onclick: () => dialog.close() }, 'Cancel'),

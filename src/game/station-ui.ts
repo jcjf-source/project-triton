@@ -22,6 +22,7 @@ interface StationHooks {
   chart: () => HTMLElement;
   confirm: Confirm;
   touch: () => boolean;
+  calm: () => boolean;
   saved: () => boolean;
 }
 
@@ -218,7 +219,7 @@ export function stationPanel(st: StationDef, p: Pilot, rumors: Rumor[], hooks: S
         h('div', { className: 'repaint' }, h('span', { className: 'note' }, `Repaint your ${hullOf(p.ship).name}, ${REPAINT_COST} cr`), swatches),
         h('p', { className: 'blurb' }, 'Your guns, shield and hold upgrades move to the new hull. The dealer takes your old one in part exchange. Select a name to inspect a ship.'),
         ...SHIP_IDS.map((id) => hullCard(p, id, () => hooks.confirm('Trade for the ' + HULLS[id].name + '?', 'Your ' + hullOf(p.ship).name + ' goes to the dealer. Your upgrades transfer to the new hull.', 'Trade ships', act(() => { if (buyShip(p, id)) inspect = id; })), () => { inspect = id; hooks.click(); render(true); }, id === inspect)));
-      hangar.mount(view, shown.model, p.paint);
+      hangar.mount(view, shown.model, p.paint, hooks.calm());
     }
     body.scrollTop = scroll;
   };
