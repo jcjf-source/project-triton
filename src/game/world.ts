@@ -292,6 +292,11 @@ export class World {
   private shadowSweep = 0;
   private renderer: THREE.WebGLRenderer;
   private lastT = 0;
+  private shadowBasis = new THREE.Matrix4();
+  private shadowInv = new THREE.Matrix4();
+  private snap = new THREE.Vector3();
+  private zero = new THREE.Vector3();
+  private up = new THREE.Vector3(0, 1, 0);
   private lastCam = new THREE.Vector3();
   private camSpeed = 0;
 
@@ -418,8 +423,10 @@ export class World {
 
   private buildField(center: THREE.Vector3, radius: number, count: number, seed: number, color: string) {
     const rnd = makeRng(seed);
-    const kinds = 3;
-    const mat = rockMaterial(color);
+    const kinds = 6;
+    const mat = rockMaterial('#ffffff');
+    const base = new THREE.Color(color);
+    const tint = new THREE.Color();
     const stations = this.def.stations.map((s) => v3(s.pos));
     const blocked = (p: THREE.Vector3, size: number) =>
       stations.some((s) => s.distanceTo(p) < 550 + size) ||
@@ -436,8 +443,10 @@ export class World {
         v.fromBufferAttribute(p, i).normalize();
         const big = n(v.x * 1.7 + 5, v.y * 1.7 + 5, v.z * 1.7 + 5);
         const small = n(v.x * 5 + 9, v.y * 5 + 9, v.z * 5 + 9);
-        const r = 0.62 + big * 0.75 + (small - 0.5) * 0.12;
-        p.setXYZ(i, v.x * r, v.y * r * 0.8, v.z * r);
+        // Half the kinds are blocky and faceted (folded noise), half rounded.
+        const facet = k % 2 ? Math.abs(n(v.x * 2.6 + 1, v.y * 2.6 + 1, v.z * 2.6 + 1) - 0.5) * -0.5 : 0;
+        const r = 0.62 + big * 0.75 + (small - 0.5) * 0.12 + facet;
+        p.setXYZ(i, v.x * r, v.y * r * (0.7 + 0.1 * k), v.z * r);
       }
       geo.computeVertexNormals();
       const per = Math.floor(count / kinds);
@@ -453,9 +462,14 @@ export class World {
         const at = new THREE.Vector3(Math.cos(a) * d, (rnd() - 0.5) * radius * 0.35, Math.sin(a) * d);
         const q = new THREE.Quaternion().setFromEuler(new THREE.Euler(rnd() * 6, rnd() * 6, rnd() * 6));
         const abs = at.clone().add(center);
-        if (blocked(abs, size)) continue;
-        mesh.setMatrixAt(used++, m.compose(at, q, new THREE.Vector3().setScalar(size)));
-        this.rocks.push({ pos: abs, r: size * 0.92 });
+        const stretch = new THREE.Vector3(0.75 + rnd() * 0.5, 0.75 + rnd() * 0.5, 0.75 + rnd() * 0.5);
+        const reach = Math.max(stretch.x, stretch.y, stretch.z);
+        if (blocked(abs, size * reach)) continue;
+        // Each rock a slightly different shade, some darker and some more weathered.
+        tint.copy(base).multiplyScalar(0.7 + rnd() * 0.5).offsetHSL((rnd() - 0.5) * 0.04, (rnd() - 0.5) * 0.1, 0);
+        mesh.setColorAt(used, tint);
+        mesh.setMatrixAt(used++, m.compose(at, q, stretch.multiplyScalar(size)));
+        this.rocks.push({ pos: abs, r: size * 0.92 * reach });
       }
       mesh.count = used;
       mesh.computeBoundingSphere();
@@ -477,8 +491,14 @@ export class World {
     for (const o of this.animated) o.userData.update?.(t);
     for (const s of this.suns) s.update(t, cam);
     for (const p of this.planets) p.update(t);
-    this.light.target.position.copy(cam);
-    this.light.position.copy(cam).addScaledVector(this.sunDir, 4000);
+    // Snap the shadow camera to whole shadow-map texels, so shadows don't crawl as the camera moves.
+    const sc = this.light.shadow.camera;
+    const texel = (sc.right - sc.left) / this.light.shadow.mapSize.x;
+    this.shadowBasis.lookAt(this.zero, this.sunDir, this.up);
+    const local = this.snap.copy(cam).applyMatrix4(this.shadowInv.copy(this.shadowBasis).transpose());
+    local.set(Math.round(local.x / texel) * texel, Math.round(local.y / texel) * texel, local.z).applyMatrix4(this.shadowBasis);
+    this.light.target.position.copy(local);
+    this.light.position.copy(local).addScaledVector(this.sunDir, 4000);
     // Ships come and go, so now and then make sure every lit mesh casts and takes shadows.
     if (--this.shadowSweep <= 0) {
       this.shadowSweep = 30;
