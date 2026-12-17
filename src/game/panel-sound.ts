@@ -48,10 +48,10 @@ export class PanelSound {
   }
 
   checkpoint(out: AudioNode, t: number, hz: number, finish: boolean) {
-    strike(out, t, 1.04, .44);
+    strike(out, t, .69 + hz * .00061, .181);
     bend(out, t, this.motor, [[.009, 117, .22], [.086, 65, .17], [.37, 52, 0]]);
-    this.key(out, t + .041, hz, .124, .46);
-    this.key(out, t + .089, hz * 1.5, .071, .54);
+    this.key(out, t + .041, hz, .18, .71);
+    this.key(out, t + .089, hz * 1.5, .091, .81);
     if (finish) {
       strike(out, t + .163, .72, .51);
       this.key(out, t + .167, hz * .5, .13, .88);

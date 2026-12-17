@@ -142,7 +142,7 @@ export class Score {
       this.next = now + .025;
     }
     if (scene !== this.scene || system !== this.system) {
-      const depth = { dock: .90, flight: .83, lane: .48, combat: .95 }[scene];
+      const depth = { dock: .90, flight: .99, lane: .48, combat: .95 }[scene];
       this.ensemble.gain.setTargetAtTime(depth, now, .35);
       this.scene = scene;
       this.system = system;

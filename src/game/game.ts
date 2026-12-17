@@ -122,7 +122,6 @@ export class Game {
   private cool = 0;
   private gun = 0;
   private hullDef!: HullDef;
-  private wasBoosting = false;
   private burner = new Afterburner();
   private readonly flightStart = new THREE.Vector3();
   private klaxon = 0;
@@ -380,7 +379,6 @@ export class Game {
     this.mouseFlight = true;
     this.flash = this.hurt = this.kick = 0;
     this.energy = 1;
-    this.wasBoosting = false;
     this.sound.park(0);
     this.sound.wake();
     this.player.mesh.visible = true;
@@ -1774,8 +1772,6 @@ export class Game {
   /** Feeds the engine synth, places the ears, and gives nearby ships their engine voices. */
   private engineSound(boost: boolean, speed: number, alive: boolean, seep: number): void {
     const b = this.player.body, cam = this.camera;
-    if (boost && !this.wasBoosting) this.sound.ignite();
-    this.wasBoosting = boost;
     const turn = Math.min(1, (Math.abs(b.ang.x) + Math.abs(b.ang.y)) / b.stats.turn * 0.6 + Math.abs(this.input.axis('KeyA', 'KeyD')) * 0.7);
     if (this.mode === 'lane') this.sound.laneFlight(speed / LANE_SPEED, seep);
     else {

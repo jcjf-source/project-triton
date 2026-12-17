@@ -196,12 +196,18 @@ const play = el('button', 'Play music', () => {
 play.ariaPressed = 'false';
 const musicRow = row(system, scene, play);
 musicRow.classList.add('score-select');
+let split = 0;
+system.onchange = () => { split = 0; };
 
 lab.append(
   header,
   el('p', 'Compare manual cruise with a guided lane ride or jump to another system.'),
   travelRow, status,
   el('h2', 'System music'), musicRow,
+  row(
+    el('button', 'Checkpoint', () => sound.checkpoint(system.value, split++, false)),
+    el('button', 'Finish line', () => { sound.checkpoint(system.value, split, true); split = 0; }),
+  ),
   el('h2', 'Docking and instruments'),
   row(
     el('button', 'Dock clamps', () => sound.clamp()),
@@ -227,7 +233,6 @@ lab.append(
   row(
     hold('Hold to boost', (v) => {
       if (v && (preview || state.cruise !== 'off')) return;
-      if (v && !state.boost) sound.ignite();
       state.boost = v;
       if (state.cruise === 'off') state.speed = v ? HULLS[ship].flight.boost / HULLS[ship].flight.speed : state.throttle;
     }),

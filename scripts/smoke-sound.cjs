@@ -25,6 +25,8 @@ async function check() {
     await page.getByLabel('Star system').selectOption('glasswing');
     await page.getByLabel('Flight situation').selectOption('combat');
     await page.getByRole('button', { name: 'Stop music' }).tap();
+    await page.getByRole('button', { name: 'Checkpoint' }).tap();
+    await page.getByRole('button', { name: 'Finish line' }).tap();
     await page.getByRole('button', { name: 'Scanner pulse' }).tap();
     assert(await page.locator('#lab').evaluate(lab => lab.scrollWidth <= lab.clientWidth + 1));
 
@@ -33,7 +35,7 @@ async function check() {
         const { Sound } = await import('/src/game/audio.ts');
         const { JUMP_SECONDS } = await import('/src/game/jump-sound.ts');
         const { HULLS } = await import('/src/sim/hulls.ts');
-        const ctx = new OfflineAudioContext(2, 55 * rate, rate);
+        const ctx = new OfflineAudioContext(2, 65 * rate, rate);
         const sound = new Sound();
         sound.mix(1, false);
         sound.start(ctx);
@@ -94,6 +96,18 @@ async function check() {
           sound.score('halden', 'dock');
         }));
         steps.push(at(54.2, () => { sound.mix(1, true, 1); sound.score('hush','combat'); sound.click('buy'); }));
+        const run = { ...flight, cruise: 'off', charge: 0, turn: .15, speed: 1 };
+        steps.push(at(56, () => {
+          sound.mix(1, false, 0);
+          sound.setEngine(HULLS.wren.engine);
+          sound.flight(run);
+        }));
+        // A held button must only strike the valve once, even across repeated updates.
+        for (let i = 0; i < 24; i++) steps.push(at(57 + i / 8, () => sound.flight({ ...run, speed: 2, boost: true })));
+        steps.push(at(60, () => sound.flight(run)));
+        steps.push(at(61, () => sound.ambience(0, 0)));
+        steps.push(at(62, () => sound.checkpoint('halden', 2, false)));
+        steps.push(at(63.5, () => sound.checkpoint('halden', 6, true)));
         const [buffer] = await Promise.all([ctx.startRendering(), ...steps]);
         const L = buffer.getChannelData(0), R = buffer.getChannelData(1);
         let peak = 0;
@@ -117,6 +131,8 @@ async function check() {
           dock: meter(42.16,42.41), launch: meter(44.25,44.48), coast: meter(44.9,45.39),
           pulse: meter(46.11,46.62), music: meter(49,50.5), faded: meter(52.85,53.2),
           sale: meter(53.28,53.55), quiet: meter(54.76,54.95),
+          thrust: meter(56.5, 56.99), ignition: meter(57.03, 57.2), burn: meter(58.8, 59.9),
+          split: meter(62.02, 62.2), finish: meter(63.55, 63.92),
           guns: weapons.map((kind, i) => {
             const t = 22 + 1.4 * i;
             return { kind, attack: meter(t + .015, t + .055), body: meter(t + .065, t + .15), tail: meter(t + .16, t + .26) };
@@ -144,6 +160,10 @@ async function check() {
       assert(result.pulse.rms > .02 && result.pulse.brightness < .14 && result.coast.brightness < .16, 'Noisy launch or scan');
       assert(result.music.rms > .01 && result.faded.rms < .001 && result.sale.rms > .008, 'Music slider affected the whole mix');
       assert(result.quiet.rms < .0001, 'Panel or music bypassed mute');
+      console.log('Boost attack ' + (result.ignition.rms / result.burn.rms).toFixed(1) + '× sustained, checkpoints rendered');
+      assert(result.thrust.rms > .01 && result.burn.rms > .025, 'Missing engine weight');
+      assert(result.ignition.rms > result.burn.rms * 1.15 && result.burn.brightness < .11, 'Weak ignition or noisy boost');
+      assert(result.split.rms > .04 && result.finish.rms > .025, 'Missing trial cues');
     }
     assert.deepEqual(errors, []);
   } finally {

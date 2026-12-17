@@ -185,7 +185,7 @@ describe('engine sound', () => {
 
   it('goes quiet when the ship is gone', () => {
     const m = engineMix('diesel', at({ throttle: 1, boost: true, alive: false }));
-    for (const k of ['humGain', 'whineGain', 'rumbleGain', 'roarGain', 'crackleGain', 'cruiseGain', 'rcsGain'] as const) expect(m[k]).toBe(0);
+    for (const k of ['motorGain', 'humGain', 'whineGain', 'rumbleGain', 'roarGain', 'crackleGain', 'cruiseGain', 'rcsGain', 'shimmerGain'] as const) expect(m[k]).toBe(0);
   });
 
   it('gives pirates a drive of their own', () => {
