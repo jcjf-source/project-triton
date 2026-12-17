@@ -219,7 +219,24 @@ export function notePrices(p: Pilot, st: StationDef): void {
     buyAt[g] = buyPrice(st, g, p.playSeconds, p);
     sellAt[g] = sellPrice(st, g, p.playSeconds, p);
   }
-  career(p).seen[st.id] = { t: p.playSeconds, buy: buyAt, sell: sellAt };
+  const old = career(p).seen[st.id];
+  // Keep the buy prices from the visit before, so the market can show which way things moved.
+  career(p).seen[st.id] = { t: p.playSeconds, buy: buyAt, sell: sellAt, prev: old?.buy };
+}
+
+/** Which way a good's buy price has moved here since your previous visit: 1 up, -1 down, 0 flat or unknown. */
+export function trend(p: Pilot, st: StationDef, good: GoodId): -1 | 0 | 1 {
+  const was = career(p).seen[st.id]?.prev?.[good];
+  if (!was) return 0;
+  const now = buyPrice(st, good, p.playSeconds, p);
+  return now > was * 1.03 ? 1 : now < was * 0.97 ? -1 : 0;
+}
+
+/** Sells everything in the hold you own (not mission freight). Returns credits made. */
+export function sellAll(p: Pilot, st: StationDef): number {
+  const before = p.credits;
+  for (const g of Object.keys(p.cargo) as GoodId[]) sell(p, st, g, p.cargo[g] ?? 0);
+  return p.credits - before;
 }
 
 /** The best price you have seen elsewhere for a good, or null if you have not been anywhere that buys it. */
