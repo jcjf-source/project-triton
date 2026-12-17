@@ -34,3 +34,9 @@ const mesh = new THREE.Mesh(fitUV(new THREE.BoxGeometry(4, 2, 8), 6), hullMateri
 ```
 
 Every opaque `MeshStandardMaterial` in a world scene casts and receives sun shadows automatically, within about 800 m of the camera.
+
+## Quality tiers
+
+`src/game/render/quality.ts` picks one of `low`, `medium` or `high` at start-up. Add `?quality=low` (or `medium`, `high`) to the URL to force a tier; the choice is saved in localStorage, and `?quality=auto` clears it. Without a saved choice the tier is guessed from the GPU name: software renderers get `low`, integrated and mobile GPUs `medium`.
+
+Tiers change the pixel-ratio cap, MSAA samples, sun shadow map size, atmosphere ray-march steps, planet map size and sphere density, star cubemap size, and the lowest dynamic render scale. They don't change the look settings, so all tiers should read the same at a glance.

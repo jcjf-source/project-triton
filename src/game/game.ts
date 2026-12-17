@@ -1,3 +1,4 @@
+import { quality } from './render/quality';
 import * as THREE from 'three';
 import { FACTIONS } from '../sim/factions';
 import { hullOf, shotDamage, type HullDef } from '../sim/hulls';
@@ -141,7 +142,7 @@ export class Game {
   constructor(canvas: HTMLCanvasElement, uiRoot: HTMLElement) {
     this.canvas = canvas;
     this.renderer = new THREE.WebGLRenderer({ canvas, logarithmicDepthBuffer: true, powerPreference: 'high-performance' });
-    this.renderer.setPixelRatio(Math.min(devicePixelRatio, 1.5));
+    this.renderer.setPixelRatio(Math.min(devicePixelRatio, quality().pixelRatio));
     this.renderer.setSize(innerWidth, innerHeight);
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
     this.post = new Post(this.renderer, this.camera);

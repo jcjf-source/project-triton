@@ -1,3 +1,4 @@
+import { quality } from './quality';
 import * as THREE from 'three';
 import { FullScreenQuad } from 'three/addons/postprocessing/Pass.js';
 import type { SystemLook } from '../../sim/look';
@@ -285,7 +286,7 @@ export class Pipeline {
   readonly output: THREE.WebGLRenderTarget;
   private quad = new FullScreenQuad();
   private size = new THREE.Vector2();
-  /** Render scale, 0.6..1. Drops when frames run slow, creeps back when there is headroom. */
+  /** Render scale, quality().minScale..1. Drops when frames run slow, creeps back when there is headroom. */
   scale = 1;
   private frameMs = 16;
   private frames = 0;
@@ -308,7 +309,7 @@ export class Pipeline {
     this.shafts?.dispose();
     for (const m of this.mips) m.dispose();
     const depth = new THREE.DepthTexture(w, h, THREE.FloatType);
-    this.hdr = new THREE.WebGLRenderTarget(w, h, { type: THREE.HalfFloatType, samples: 4, depthTexture: depth, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter });
+    this.hdr = new THREE.WebGLRenderTarget(w, h, { type: THREE.HalfFloatType, samples: quality().msaa, depthTexture: depth, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter });
     this.shafts = rt(w >> 1, h >> 1);
     this.mips = Array.from({ length: LEVELS }, (_, i) => rt(w >> (i + 1), h >> (i + 1)));
     this.output.setSize(w, h);
@@ -337,10 +338,10 @@ export class Pipeline {
     if (++this.frames < 90) return;
     this.frames = 0;
     let next = this.scale;
-    if (this.frameMs > 21 && this.scale > 0.6) {
+    if (this.frameMs > 21 && this.scale > quality().minScale + 1e-3) {
       this.failedAt = this.scale;
       this.failedTime = now;
-      next = Math.max(0.6, this.scale - 0.1);
+      next = Math.max(quality().minScale, this.scale - 0.1);
     } else if (this.frameMs < 17.5 && this.scale < 1) {
       // Don't climb back to a scale that was too slow in the last 30 seconds.
       const blocked = this.scale + 0.1 >= this.failedAt - 1e-3 && now - this.failedTime < 30000;

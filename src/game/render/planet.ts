@@ -1,3 +1,4 @@
+import { quality as gfx } from './quality';
 import * as THREE from 'three';
 import type { PlanetKind } from '../../sim/planets';
 import type { PlanetDef } from '../../sim/types';
@@ -559,7 +560,7 @@ export function buildPlanet(renderer: THREE.WebGLRenderer, def: PlanetDef, sunDi
           vec2 tp = raySphere(ro, rd, 1.);
           float t0 = max(ta.x, 0.), t1 = ta.y;
           if (tp.x > 0.) t1 = min(t1, tp.x);
-          const int N = 16, L = 6;
+          const int N = ${gfx().atmoSteps}, L = ${gfx().atmoLight};
           float ds = (t1 - t0)/float(N);
           vec3 sumR = vec3(0.), sumM = vec3(0.);
           float odR = 0., odM = 0.;
