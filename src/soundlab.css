@@ -21,6 +21,7 @@
 #lab button { min-height: 44px; padding: 8px 12px; border-radius: 4px; }
 #lab .row { flex-wrap: wrap; }
 #lab .row > button { flex: 1 1 auto; }
+#lab .score-select select { min-width: 0; flex: 1; min-height: 44px; font-size: 16px; }
 #lab .travel { display: grid; gap: 8px; grid-template-columns: 1.15fr 1fr 1fr; }
 #lab .travel button[aria-busy=true] { opacity: 1; color: var(--amber); border-color: var(--amber); background: #ffb44b12; }
 #lab [role=status] { font: 13px var(--mono); color: var(--ice); min-height: 1.2em; }
@@ -32,6 +33,7 @@
 #lab input[type=range] { flex: 1; padding: 0; }
 #lab .main:disabled { opacity: .52; }
 @media (max-width: 560px) {
+  #lab .score-select button { flex-basis: 100%; }
   #lab { font-size: 15px; gap: 10px; scrollbar-gutter: auto; }
   #lab a { font-size: 13px; }
   #lab .travel { grid-template-columns: 1fr 1fr; }

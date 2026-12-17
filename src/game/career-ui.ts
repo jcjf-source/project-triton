@@ -10,10 +10,11 @@ import { cargoUsed, holdSize, type Pilot } from '../sim/pilot';
 import type { StationDef } from '../sim/types';
 import { icon } from './icons';
 import { h } from './elements';
+import type { PanelCue } from './panel-sound';
 
 /** Wraps a change so the panel saves, clicks and redraws. */
 export type Confirm = (title: string, detail: string, action: string, onYes: () => void) => void;
-export type Act = (fn: () => unknown) => () => void;
+export type Act = (fn: () => unknown, cue?: PanelCue) => () => void;
 
 const cr = (n: number) => `${n.toLocaleString('en')} cr`;
 const arrow = (t: number) => (t ? h('span', { className: t > 0 ? 'trend up' : 'trend down', title: t > 0 ? 'Up since your last visit' : 'Down since your last visit' }, t > 0 ? ' \u25B2' : ' \u25BC') : null);
@@ -180,7 +181,7 @@ export function missionsTab(st: StationDef, p: Pilot, act: Act, confirm: Confirm
     h('h3', {}, 'Board'),
     ...(board.length ? board.map((m) => {
       const why = cannotAccept(p, m);
-      return missionRow(m, here, h('button', { className: why ? '' : 'main', disabled: !!why, title: why ?? '', onclick: act(() => { accept(p, m); return 'Job accepted'; }) }, 'Accept'), why ?? undefined, suitsShip(p, m) ? hullOf(p.ship).name : undefined);
+      return missionRow(m, here, h('button', { className: why ? '' : 'main', disabled: !!why, title: why ?? '', onclick: act(() => { accept(p, m); return 'Job accepted'; }, 'contract') }, 'Accept'), why ?? undefined, suitsShip(p, m) ? hullOf(p.ship).name : undefined);
     }) : [h('p', { className: 'note' }, 'Nothing posted. New work comes in every fifteen minutes or so.')]),
   ];
 }

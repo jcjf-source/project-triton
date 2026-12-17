@@ -2,6 +2,8 @@ import type { EngineVoice } from '../sim/hulls';
 import { engineMix, laneMix, VOICES, type EngineMix, type EngineState } from './engine-voice';
 import { fieldMix, JumpSound } from './jump-sound';
 import { crackle, noise } from './sound-samples';
+import { PanelSound, type PanelCue } from './panel-sound';
+import { Score, type ScoreScene } from './score';
 import { WeaponSound, type GunKind } from './weapon-sound';
 
 export type { GunKind } from './weapon-sound';
@@ -200,6 +202,7 @@ export class Sound {
   private engine: EngineSynth | null = null;
   private jump?: JumpSound;
   private weapons!: WeaponSound;
+  private panel!: PanelSound;
   /** The player's engine runs through this: open in the chase view, muffled and boomy from the cockpit. */
   private cabin!: BiquadFilterNode;
   private npcEngines: { synth: EngineSynth; panner: PannerNode; id: object | null; closing: number }[] = [];
@@ -211,11 +214,31 @@ export class Sound {
   private engineVoice: EngineVoice = 'turbine';
   muted = false;
   private volume = .7;
+  private music = .45;
+  private track?: Score;
 
-  mix(volume: number, muted: boolean) {
+  mix(volume: number, muted: boolean, music = this.music) {
     this.volume = volume;
     this.muted = muted;
+    this.music = music;
+    this.track?.volume(music);
     if (this.ctx) this.master.gain.setTargetAtTime(muted ? 0 : volume * .7, this.ctx.currentTime, .04);
+  }
+
+  score(system: string, scene: ScoreScene) {
+    if (!this.ctx) return;
+    if (scene === 'silent' || this.muted || !this.music || !this.volume) {
+      this.track?.tick(system, 'silent');
+      return;
+    }
+    this.track ??= new Score(this.ctx, this.master, this.verb, this.music);
+    this.track.tick(system, scene);
+  }
+
+  park(seep: number) {
+    this.drive = 'off';
+    this.ambience(0, seep * .6);
+    this.gate(0, 0);
   }
 
   /**
@@ -241,6 +264,7 @@ export class Sound {
     this.sfx.connect(this.master);
     this.jump = new JumpSound(ctx, this.sfx, this.verb);
     this.weapons = new WeaponSound(ctx);
+    this.panel = new PanelSound(ctx);
 
     this.cabin = new BiquadFilterNode(ctx, { type: 'lowpass', frequency: 20000, Q: 0.7 });
     this.cabin.connect(this.master);
@@ -715,11 +739,30 @@ export class Sound {
     this.voice(b.node, b.t, 'sine', 55, 126, .72, .4, .018);
   }
 
-  click() { this.tone('sine', 1250, 900, 0.05, 0.08); }
-  comm() { this.tone('sine', 760, 740, 0.07, 0.09); this.tone('sine', 1010, 990, 0.09, 0.08, 0.08); }
-  alarm() { for (let i = 0; i < 3; i++) this.tone('square', 520, 420, 0.16, 0.1, i * 0.22); }
-  surge() { this.hiss(200, 5000, 1.1, 0.35); this.tone('sawtooth', 50, 260, 1.1, 0.12); }
-  release() { this.hiss(5000, 120, 1.2, 0.4); }
+  click(cue: PanelCue = 'select') {
+    if (!this.ctx) return;
+    const b = this.bus(undefined, 0, cue === 'select' ? .045 : .21);
+    this.panel.press(b.node, b.t, cue);
+  }
+
+  comm() {
+    if (!this.ctx) return;
+    const b = this.bus(undefined, 0, .15);
+    this.panel.comm(b.node, b.t);
+  }
+
+  alarm() {
+    if (!this.ctx) return;
+    const b = this.bus(undefined, 0, .29);
+    this.panel.alert(b.node, b.t);
+  }
+
+  scanPulse(found = 0) {
+    if (!this.ctx) return;
+    const b = this.bus(undefined, 0, .73);
+    this.panel.pulse(b.node, b.t, found);
+  }
+
   knock() { this.tone('sine', 95, 42, 0.16, 0.9); this.hiss(380, 80, 0.1, 0.4); }
 
   /** Your shield just gave out: a falling electrical whine and a crackle. */
@@ -748,23 +791,16 @@ export class Sound {
     this.voice(b.node, b.t + 0.15, 'triangle', 660, 660, 0.16, 0.3, 0.005);
   }
 
-  /** Target lock: three rising pips, sharper for a hostile. */
   lock(hostile = true) {
     if (!this.ctx) return;
-    const b = this.bus(undefined, 0, 0, 0.7);
-    const base = hostile ? 1320 : 990;
-    for (let i = 0; i < 3; i++) this.voice(b.node, b.t + i * 0.045, hostile ? 'square' : 'sine', base * (1 + i * 0.12), base * (1 + i * 0.12), 0.035, 0.14);
+    const b = this.bus(undefined, 0, .12);
+    this.panel.lock(b.node, b.t, hostile);
   }
 
-  /** Docking clamps: a heavy clunk, a ratchet and air hiss. Undocking runs it backwards-ish. */
   clamp(undock = false) {
     if (!this.ctx) return;
-    const b = this.bus(undefined, 0, 0.35);
-    const t = b.t + (undock ? 0.25 : 0);
-    this.voice(b.node, t, 'sine', 70, 35, 0.35, 0.7, 0.003);
-    for (const [r, g] of [[1, 0.1], [2.3, 0.06], [3.9, 0.04]]) this.voice(b.node, t, 'sine', 190 * r, 185 * r, 0.4, g);
-    for (let i = 0; i < 5; i++) this.burst(b.node, b.t + (undock ? 0 : 0.3) + i * 0.05, 'bandpass', 2500, 2200, 0.02, 0.12, 5);
-    this.burst(b.node, b.t + (undock ? 0 : 0.5), 'highpass', 3000, 6000, 0.6, 0.12, 0.7, 0.05);
+    const b = this.bus(undefined, 0, .54);
+    this.panel.clamp(b.node, b.t, undock);
   }
 
   /** Scraped or rammed something. `strength` 0..1. */

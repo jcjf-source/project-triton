@@ -296,10 +296,10 @@ export class CareerControl {
       return true;
     }
     this.cool = PULSE_COOLDOWN;
-    this.hooks.sound.surge();
     this.startWave(at);
     this.hooks.hud.pulse();
     const fresh = pulse(this.p, this.system, [at.x, at.y, at.z]);
+    this.hooks.sound.scanPulse(fresh.length);
     const known = knownSignals(this.p, this.system).length;
     if (fresh.length) this.say(`Scanner: ${fresh.length} new signal${fresh.length > 1 ? 's' : ''} marked.`, 'good');
     else this.say(known ? `Scanner: nothing new. ${known} signal${known > 1 ? 's' : ''} still unscanned.` : `Scanner: nothing within ${Math.round(scannerOf(this.p).range / 1000)} km.`);
@@ -343,7 +343,7 @@ export class CareerControl {
     this.say(`${s.name}: ${res.lines[0]}`);
     for (const l of res.lines.slice(1)) this.say(l, 'good');
     this.say(`Survey data logged, worth about ${s.value} cr at any station.`, 'good');
-    this.hooks.sound.comm();
+    this.hooks.sound.click('reward');
     const o = this.props.get(s.id);
     if (o) o.userData.scanned = true;
     this.checkComplete();
@@ -357,7 +357,7 @@ export class CareerControl {
   private finishSurvey(s: Survey): void {
     const d = surveyPlanet(this.p, s);
     this.say(`${s.radius ? 'Planetary survey' : 'Survey'} of ${s.name} complete. Data worth about ${d.value} cr.`, 'good');
-    this.hooks.sound.comm();
+    this.hooks.sound.click('reward');
     this.checkComplete();
   }
 

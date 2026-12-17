@@ -6,6 +6,7 @@ import { buy, buyShip, GOODS, quoteTrade, repair, repairCost, REPAINT_COST, repa
 import { findStation } from '../sim/systems';
 import { icon, type Icon } from './icons';
 import { barView, dialogue } from './contacts';
+import type { PanelCue } from './panel-sound';
 import { hangar } from './hangar';
 import { cartographyTab, marketTab, missionsTab, newsItems, type Confirm } from './career-ui';
 import { h, tool, PAINTS } from './elements';
@@ -14,7 +15,7 @@ import type { GoodId, Loadout, StationDef, Tier } from '../sim/types';
 interface StationHooks {
   changed: () => void;
   launch: () => void;
-  click: () => void;
+  click: (cue?: PanelCue) => void;
   menu: () => void;
   chart: () => HTMLElement;
   confirm: Confirm;
@@ -92,12 +93,12 @@ export function stationPanel(st: StationDef, p: Pilot, rumors: Rumor[], hooks: S
     button.dataset.tab = id;
     return button;
   });
-  const act = (fn: () => unknown) => () => {
+  const act = (fn: () => unknown, cue?: PanelCue) => () => {
     const credits = p.credits;
     const message = fn();
     const diff = p.credits - credits;
     const cost = diff ? (diff > 0 ? '+' : '−') + Math.abs(diff).toLocaleString('en') + ' cr' : '';
-    hooks.click();
+    hooks.click(cue ?? (diff < 0 ? 'buy' : diff > 0 ? 'sell' : 'select'));
     hooks.changed();
     setReceipt([typeof message === 'string' ? message : '', cost].filter(Boolean).join(' · '));
     render();

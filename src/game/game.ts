@@ -79,6 +79,7 @@ export class Game {
   private last = 0;
   private redraw = true;
   private wideDock = false;
+  private combatUntil = 0;
 
   private pilot!: Pilot;
   private world!: World;
@@ -165,7 +166,7 @@ export class Game {
       uiRoot.classList.toggle('swap-helm', o.swapHelm);
       this.input.touch = touch;
       if (this.world) this.world.scene.userData.calm = this.calm;
-      this.sound.mix(o.volume, o.muted);
+      this.sound.mix(o.volume, o.muted, o.music);
     };
     apply();
     this.ui = new Ui(uiRoot, this.options, () => { apply(); storeOptions(this.options); });
@@ -258,6 +259,7 @@ export class Game {
 
   private setMode(m: Mode): void {
     this.mode = m;
+    if (m !== 'flying') this.combatUntil = 0;
     this.redraw = true;
     this.world.scene.userData.menu = m === 'title' || m === 'docked';
     this.uiRoot.dataset.mode = m;
@@ -341,6 +343,7 @@ export class Game {
     if (this.canopy) this.canopy.frame.visible = false;
     this.world.scene.userData.menu = true;
     this.uiRoot.classList.add('framing');
+    this.sound.score(this.world.def.id, 'silent');
     this.paused = true;
     this.redraw = true;
     this.photo = new Photo({
@@ -633,6 +636,7 @@ export class Game {
     this.uiRoot.classList.add('paused');
     this.canvas.classList.remove('flying');
     this.sound.ambience(0, 0);
+    this.sound.score(this.world.def.id, 'silent');
     this.sound.gate(0, 0);
   }
 
@@ -718,6 +722,7 @@ export class Game {
     this.save();
     if (!quiet) this.sound.clamp();
     this.setMode('docked');
+    this.sound.park(seepOf(p, this.world.def.id));
     this.disengage();
     this.orbit.copy(v3(st.pos));
     this.player.mesh.visible = false;
@@ -734,7 +739,7 @@ export class Game {
     const choices = choice?.options ?? [];
     if (choice?.lines.length) scenes = [...scenes, { title: choice.title, lines: choice.lines }];
     this.ui.station(st, p, rumors, {
-      changed: () => this.save(), click: () => this.sound.click(), launch: () => this.launch(st),
+      changed: () => this.save(), click: cue => this.sound.click(cue), launch: () => this.launch(st),
       chart: () => starChart(this.chartOptions()), quit: () => this.toTitle(), saved: () => this.checkpoints.persisted,
       photo: () => this.openPhoto(),
     }, {
@@ -796,7 +801,6 @@ export class Game {
     s.mesh.visible = true;
     this.camQuat.copy(b.quat);
     this.setMode('flying');
-    this.sound.release();
     this.sound.clamp(true);
     this.hud.say(`${st.name}: Clear skies, ${this.pilot.callsign}.`);
     const beat = storyBeat(this.pilot, 'launch', this.world.def.id);
@@ -963,7 +967,8 @@ export class Game {
       }
     }
     if (notes.length) {
-      this.sound.comm();
+      if (notes.some(n => n.kind === 'reward')) this.sound.click('reward');
+      else this.sound.comm();
       this.save();
     }
     this.syncStory();
@@ -1454,6 +1459,8 @@ export class Game {
     lens.wrong.value = Math.max(seep * 0.6, this.storyFx * 0.8) * (this.calm ? .24 : 1);
     if (this.mode !== 'title') this.playRadio(dt);
     this.world.gateSeep.value = seep;
+    this.sound.score(this.world.def.id, this.mode === 'docked' ? 'dock' : this.mode === 'lane' ? 'lane'
+      : this.mode === 'flying' ? this.time < this.combatUntil ? 'combat' : 'flight' : 'silent');
     if (held) return this.world.prepareMaps();
 
     if (this.mode === 'transit') return this.frameTransit(dt);
@@ -1489,8 +1496,6 @@ export class Game {
       this.camera.rotateY(-Math.atan((panel / innerWidth + .03) * this.camera.aspect * Math.tan(29 * Math.PI / 180)));
     }
     this.camera.updateProjectionMatrix();
-    this.sound.ambience(0.12, seepOf(this.pilot, this.world.def.id) * 0.6);
-    this.sound.gate(0, 0);
   }
 
   private frameTransit(dt: number): void {
@@ -1621,6 +1626,7 @@ export class Game {
     }
     for (const n of this.npcs) {
       if (!n.name || n.body.pos.distanceTo(b.pos) > 5000) continue;
+      if (n.team === 'pirate' && n.body.pos.distanceToSquared(b.pos) < 2200 ** 2) this.combatUntil = this.time + 5;
       markers.push({ name: n.name, pos: n.body.pos, kind: n.team === 'pirate' ? 'hostile' : n.team === 'civil' ? 'civil' : 'unknown', selected: n === this.target });
     }
     const t = this.target;

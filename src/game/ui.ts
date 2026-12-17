@@ -11,6 +11,7 @@ import { stationPanel, type StationStory } from './station-ui';
 import type { Preferences } from './preferences';
 import { distanceText } from './hud';
 import { quality } from './render/quality';
+import type { PanelCue } from './panel-sound';
 
 const TOUCH_CONTROLS: [string,string][] = [
   ['Stick', 'Drag to turn. Release to fly straight.'],
@@ -90,7 +91,7 @@ export class Ui {
       box.onchange = () => { o[k] = box.checked; apply(); };
       return field(label, box);
     };
-    const slider = (label: string, k: 'sensitivity'|'volume', min: number, max: number) => {
+    const slider = (label: string, k: 'sensitivity'|'volume'|'music', min: number, max: number) => {
       const v = h('output', {}, Math.round(o[k]*100) + '%');
       const input = h('input', { type: 'range', min: String(min), max: String(max), step: '0.05', value: String(o[k]), ariaLabel: label });
       input.oninput = () => {
@@ -111,7 +112,7 @@ export class Ui {
       location.assign(url.href);
     } }, 'Apply graphics and restart');
     gfx.onchange = () => { restart.hidden = gfx.value === quality().tier; };
-    const dialog = this.modal('Settings', slider('Sound', 'volume', 0, 1), toggle('Mute audio', 'muted'),
+    const dialog = this.modal('Settings', slider('Master volume', 'volume', 0, 1), slider('Music', 'music', 0, 1), toggle('Mute audio', 'muted'),
       field('Controls', controls), slider('Steering', 'sensitivity', .5, 1.8),
       toggle('Touch stick on the right', 'swapHelm'),
       toggle('Invert pitch', 'invert'), toggle('Aim assistance', 'assist'), toggle('Reduce camera motion', 'calm'),
@@ -296,7 +297,7 @@ export class Ui {
   }
 
   station(st: StationDef, p: Pilot, rumors: Rumor[],
-    hooks: { changed: () => void; launch: () => void; click: () => void; chart: () => HTMLElement; quit: () => void; saved: () => boolean; photo: () => void },
+    hooks: { changed: () => void; launch: () => void; click: (cue?: PanelCue) => void; chart: () => HTMLElement; quit: () => void; saved: () => boolean; photo: () => void },
     story: StationStory): void {
     this.show(stationPanel(st, p, rumors, {
       ...hooks,

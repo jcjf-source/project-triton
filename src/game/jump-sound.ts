@@ -1,4 +1,4 @@
-import { monoSample, noiseSource, smooth, steel } from './sound-samples';
+import { monoSample, noiseSource, smooth, bend, strike, type Bend } from './sound-samples';
 
 // The gate hum is E and B. The drive starts an octave below it and bends into
 // that same fifth. Keep the weight in the centre and let the upper notes spread.
@@ -45,7 +45,6 @@ function rotor() {
   return samples;
 }
 
-type Bend = [seconds: number, hz: number, gain: number];
 const rotorSample = monoSample(rotor, ROTOR_RATE);
 
 export class JumpSound {
@@ -89,9 +88,7 @@ export class JumpSound {
   }
 
   private hit(at: number, rate: number, level: number, pan = 0) {
-    const bolt = new AudioBufferSourceNode(this.ctx, { buffer: steel(), playbackRate: rate });
-    bolt.connect(new GainNode(this.ctx, { gain: level })).connect(this.pan(pan));
-    bolt.start(at);
+    strike(this.pan(pan), at, rate, level);
   }
 
   private latch(at: number, level: number, pitch: number) {
@@ -105,21 +102,7 @@ export class JumpSound {
   /** Curved pitch between keyframes with independent amplitude. All short
    * events are clocked in audio time so a busy render thread can't smear them. */
   private bend(at: number, wave: PeriodicWave | AudioBuffer | null, pan: number, ...points: Bend[]) {
-    const osc = wave instanceof AudioBuffer
-      ? new AudioBufferSourceNode(this.ctx, { buffer: wave })
-      : new OscillatorNode(this.ctx, wave ? { periodicWave: wave } : {});
-    const pitchParam = osc instanceof OscillatorNode ? osc.frequency : osc.playbackRate;
-    const unit = osc instanceof OscillatorNode ? 1 : ROOT;
-    const level = new GainNode(this.ctx, { gain: 0 });
-    osc.connect(level).connect(this.pan(pan));
-    pitchParam.setValueAtTime(points[0][1] / unit, at);
-    level.gain.setValueAtTime(0, at);
-    for (const [dt, pitch, volume] of points) {
-      pitchParam.exponentialRampToValueAtTime(pitch / unit, at + dt);
-      level.gain.linearRampToValueAtTime(volume, at + dt);
-    }
-    osc.start(at);
-    osc.stop(at + points[points.length - 1][0]);
+    bend(this.pan(pan), at, wave, points, ROOT);
   }
 
   enterGate(seep: number) {

@@ -118,10 +118,12 @@ export function engineMix(voice: EngineVoice, s: EngineState): EngineMix {
   const humFreq = p.base * lerp(1, p.rise, clamp(rpm, 0, 1.3));
   return {
     humFreq,
-    humGain: live * p.hum * (.36 + .51 * load + .15 * boost) * (1 - .57 * charge),
+    // Leave room for radio and music under ordinary power. Keep both the
+    // burner and cruise field at their full level.
+    humGain: live * p.hum * (.36 + .51 * load + .15 * boost) * lerp(boost ? 1 : .61, .43, charge),
     humCutoff: lerp(125 + 320 * load * load + 190 * boost, 164, charge),
     whineFreq: humFreq * p.whine * (1 + 0.35 * charge),
-    whineGain: exhaust * p.whineAmt * (0.10 + 0.45 * Math.pow(clamp(rpm, 0, 1.3), 1.6)),
+    whineGain: exhaust * p.whineAmt * (0.10 + 0.45 * Math.pow(clamp(rpm, 0, 1.3), 1.6)) * (boost ? 1 : .68),
     rumbleGain: exhaust * p.noise * (0.2 + 0.52 * load) * (1 + 0.6 * boost),
     rumbleCutoff: 92 + 155 * load + 420 * boost,
     roarGain: live * p.roar * boost * .52,

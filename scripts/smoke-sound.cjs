@@ -21,6 +21,11 @@ async function check() {
     }
     await page.getByRole('button', { name: 'Tack Driver, burst' }).tap();
     await page.getByRole('button', { name: 'Missile launch' }).tap();
+    await page.getByRole('button', { name: 'Play music' }).tap();
+    await page.getByLabel('Star system').selectOption('glasswing');
+    await page.getByLabel('Flight situation').selectOption('combat');
+    await page.getByRole('button', { name: 'Stop music' }).tap();
+    await page.getByRole('button', { name: 'Scanner pulse' }).tap();
     assert(await page.locator('#lab').evaluate(lab => lab.scrollWidth <= lab.clientWidth + 1));
 
     for (const rate of [44100, 48000]) {
@@ -28,7 +33,7 @@ async function check() {
         const { Sound } = await import('/src/game/audio.ts');
         const { JUMP_SECONDS } = await import('/src/game/jump-sound.ts');
         const { HULLS } = await import('/src/sim/hulls.ts');
-        const ctx = new OfflineAudioContext(2, 38 * rate, rate);
+        const ctx = new OfflineAudioContext(2, 55 * rate, rate);
         const sound = new Sound();
         sound.mix(1, false);
         sound.start(ctx);
@@ -79,6 +84,16 @@ async function check() {
         }));
         steps.push(at(35, () => sound.mix(1, true)));
         steps.push(at(36, () => { sound.enterGate(.5); sound.fire('sawtooth'); sound.missileLaunch(); }));
+        steps.push(at(38, () => { sound.arriveGate(); sound.park(0); }));
+        steps.push(at(42, () => { sound.mix(1, false); sound.clamp(); }));
+        steps.push(at(44, () => sound.clamp(true)));
+        steps.push(at(46, () => sound.scanPulse(2)));
+        for (let i = 0; i < 24; i++) steps.push(at(48.25 + i / 4, () => {
+          if (i === 10) sound.mix(1, false, 0);
+          if (i === 20) sound.click('sell');
+          sound.score('halden', 'dock');
+        }));
+        steps.push(at(54.2, () => { sound.mix(1, true, 1); sound.score('hush','combat'); sound.click('buy'); }));
         const [buffer] = await Promise.all([ctx.startRendering(), ...steps]);
         const L = buffer.getChannelData(0), R = buffer.getChannelData(1);
         let peak = 0;
@@ -99,6 +114,9 @@ async function check() {
           spin: meter(14.3, 14.9), lock: meter(15.05, 15.21), cruise: meter(17.25, 17.95),
           manual: meter(19.01, 19.18), motor: meter(28.18, 28.45), nearby: meter(30.05, 30.4), far: meter(31.65, 32),
           burst: meter(33.9, 34.22), muted: meter(36, 37.95),
+          dock: meter(42.16,42.41), launch: meter(44.25,44.48), coast: meter(44.9,45.39),
+          pulse: meter(46.11,46.62), music: meter(49,50.5), faded: meter(52.85,53.2),
+          sale: meter(53.28,53.55), quiet: meter(54.76,54.95),
           guns: weapons.map((kind, i) => {
             const t = 22 + 1.4 * i;
             return { kind, attack: meter(t + .015, t + .055), body: meter(t + .065, t + .15), tail: meter(t + .16, t + .26) };
@@ -122,6 +140,10 @@ async function check() {
       assert(result.nearby.rms > .04 && result.far.rms < result.nearby.rms * .18, 'Missing spatial falloff');
       assert(result.motor.rms > .05 && result.burst.rms > .095, 'Missing missile motor or rapid fire');
       assert(result.tail.rms < .001 && result.muted.rms < .0001, 'Audio lingered or bypassed mute');
+      assert(result.dock.rms > .09 && result.launch.rms > .09, 'Missing docking latch');
+      assert(result.pulse.rms > .02 && result.pulse.brightness < .14 && result.coast.brightness < .16, 'Noisy launch or scan');
+      assert(result.music.rms > .01 && result.faded.rms < .001 && result.sale.rms > .008, 'Music slider affected the whole mix');
+      assert(result.quiet.rms < .0001, 'Panel or music bypassed mute');
     }
     assert.deepEqual(errors, []);
   } finally {
