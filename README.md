@@ -22,6 +22,9 @@ Then open the address it prints. You need a desktop browser with WebGL 2, a mous
 | F | Dock, enter a lane, or use a gate |
 | N / G | Next destination, autopilot to it |
 | T | Next target |
+| Right button or R | Missile (hold a target near the nose to lock) |
+| X | Flares |
+| B | Cockpit or chase view |
 | J | Star chart: see every system and plot a route |
 | V | Scanner: pulse for signals, or scan whatever is close |
 | H, P or Esc | Pause and show controls |

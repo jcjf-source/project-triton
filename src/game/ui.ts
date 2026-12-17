@@ -26,7 +26,7 @@ const CONTROLS: [string, string][] = [
   ['W / S', 'Throttle up / down'], ['A / D', 'Strafe'], ['Q / E', 'Roll'],
   ['Shift', 'Afterburner'], ['C', 'Cruise engines'], ['Z', 'Drift: turn without changing course'],
   ['F', 'Dock, enter a lane, or use a gate'], ['N', 'Next destination'], ['G', 'Autopilot to destination'],
-  ['T', 'Next target'], ['Right button or R', 'Missile: hold a target near the nose to lock first'], ['X', 'Flares: decoy missiles chasing you'], ['J', 'Star chart and route plotting'], ['V', 'Scanner: pulse for signals, or scan what is close'], ['Space', 'Mouse steering on / off'], ['M', 'Mute'], ['P or Esc', 'Pause'],
+  ['T', 'Next target'], ['Right button or R', 'Missile: hold a target near the nose to lock first'], ['X', 'Flares: decoy missiles chasing you'], ['J', 'Star chart and route plotting'], ['V', 'Scanner: pulse for signals, or scan what is close'], ['B', 'Cockpit or chase view'], ['Space', 'Mouse steering on / off'], ['M', 'Mute'], ['P or Esc', 'Pause'],
 ];
 
 /** What the story wants to show while docked. */

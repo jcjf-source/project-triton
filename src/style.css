@@ -154,3 +154,6 @@ h3 { font-size: 19px; font-weight: 600; margin: 22px 0 6px; }
   75% { opacity: 1; }
   100% { opacity: 0; }
 }
+
+.canopy { position: absolute; inset: 0; pointer-events: none; }
+.canopy svg { width: 100%; height: 100%; display: block; }

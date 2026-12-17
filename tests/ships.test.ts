@@ -54,6 +54,10 @@ describe('hulls', () => {
     expect(HULLS.kestrel.flight.strafe).toBeGreaterThan(HULLS.drayhorse.flight.strafe);
   });
 
+  it('seat the pilot inside the hull', () => {
+    for (const h of Object.values(HULLS)) expect(Math.hypot(...h.cockpit)).toBeLessThan(h.radius + 2);
+  });
+
   it('each sound different', () => {
     expect(new Set(hulls.map((h) => h.engine)).size).toBe(hulls.length);
     expect(new Set(hulls.map((h) => h.gunPitch)).size).toBe(hulls.length);
