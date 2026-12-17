@@ -23,7 +23,6 @@
 .choicebar button { flex: 1; }
 .story blockquote.eerie p { color: #c9d6ff; font-style: italic; }
 .story blockquote.eerie cite { color: #8f9cff; }
-.title .story-place { margin: -18px 0 26px; }
 .journal .again { margin: 4px 0 8px; }
 .pause-objective { color: var(--amber); margin: 12px 0 0; }
 .pause-objective::before { content: '\25C6  '; }

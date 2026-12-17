@@ -150,7 +150,9 @@ Surf surface(vec3 d){
       float near = smoothstep(.25, 0., alt);
       float town = smoothstep(.55, .9, fbm(p*14., 5)*.5 + .5) * near;
       town *= smoothstep(.4, .7, fbm(p*3. + 2., 4)*.5 + .5 + near*.2);
-      s.glow = town*smoothstep(.85, .6, lat);
+      // Lit streets surrounded by much fainter suburbs.
+      float lamps = hash13(floor(d*480.));
+      s.glow = town*(.035 + 1.45*pow(lamps, 5.))*smoothstep(.85, .6, lat);
     }
   }
   // Polar caps.
@@ -168,7 +170,7 @@ float cloud(vec3 d){
   // Cloud belts: wet at the equator and mid-latitudes, dry around 25 degrees.
   float lat = abs(d.y);
   c *= .8 + .2*cos(lat*11.);
-  c = smoothstep(1. - cloudCover*.9, 1. - cloudCover*.9 + .3, c);
+  c = smoothstep(.76 - cloudCover*.72, .76 - cloudCover*.72 + .32, c);
   float detail = fbm(p*10. + w*3., 5)*.5 + .5;
   return clamp(c*(.5 + .7*detail), 0., .95);
 }
@@ -267,9 +269,9 @@ function bakeRows(renderer: THREE.WebGLRenderer, def: PlanetDef, mode: number, t
   // The first render allocates the mip chain; after that, skip rebuilding it until the end.
   if (mips && target.texture.userData.started) target.texture.generateMipmaps = last;
   target.texture.userData.started = true;
-  renderer.setRenderTarget(target);
   target.scissorTest = true;
   target.scissor.set(0, y0, target.width, y1 - y0);
+  renderer.setRenderTarget(target);
   renderer.render(bakeScene!, bakeCam);
   target.scissorTest = false;
   renderer.setRenderTarget(prev);
@@ -305,7 +307,7 @@ function disposeSet(m: Partial<MapSet>) {
  */
 interface Baked extends MapSet { users: number; used: number }
 const bakedCache = new Map<string, Baked>();
-const KEEP_UNUSED = 10;
+const KEEP_UNUSED = 3;
 let useClock = 0;
 
 interface Job {
@@ -321,6 +323,18 @@ interface Job {
   done: (b: Baked) => void;
 }
 const jobs: Job[] = [];
+
+/** GPU-only map contents vanish on a WebGL reset. Discard partially baked
+ * rows too, otherwise the next frame would carry on over blank textures. */
+export function forgetPlanetMaps() {
+  for (const job of jobs) {
+    job.height?.dispose();
+    disposeSet(job.set);
+  }
+  jobs.length = 0;
+  for (const maps of bakedCache.values()) disposeSet(maps);
+  bakedCache.clear();
+}
 
 function keyOf(def: PlanetDef, size: number) {
   const { name: _n, pos: _p, ...look } = def;
@@ -395,10 +409,15 @@ const RING_BAND = /* glsl */ `
 uniform float ringIn, ringOut, ringOpacity, ringSeed;
 float _h1(float x){ return fract(sin(x*127.1 + ringSeed)*43758.5453); }
 float _n1(float x){ float i = floor(x), f = fract(x); f = f*f*(3. - 2.*f); return mix(_h1(i), _h1(i + 1.), f); }
+// Average sub-pixel ridges into their local mean at grazing angles.
+float ringGrain(float x, float frequency, float footprint) {
+  return mix(_n1(x*frequency), .5, smoothstep(.32,1.3,footprint*frequency));
+}
 float ringDensity(float r){
   float t = (r - ringIn)/(ringOut - ringIn);
+  float w = fwidth(t);
   if (t < 0. || t > 1.) return 0.;
-  float d = .35 + .35*_n1(t*12.) + .2*_n1(t*55.) + .15*_n1(t*230.) + .1*_n1(t*900.);
+  float d = .35 + .35*_n1(t*12.) + .2*ringGrain(t,55.,w) + .15*ringGrain(t,230.,w) + .1*ringGrain(t,900.,w);
   d *= smoothstep(0., .03, t) * smoothstep(1., .93, t);
   d *= .15 + .85*smoothstep(.006, .02, abs(t - .64));   // the big gap
   d *= .5 + .5*smoothstep(.0, .25, t);                   // faint inner ring
@@ -433,7 +452,7 @@ export function buildPlanet(renderer: THREE.WebGLRenderer, def: PlanetDef, sunDi
   const key = keyOf(def, size);
   const cached = bakedCache.get(key);
   let baked: Baked | null = cached ? take(cached) : null;
-  let preview: MapSet | null = baked ? null : bakeNow(renderer, def, 256);
+  let preview: MapSet | null = baked ? null : bakeNow(renderer, def, priority > .27 ? 512 : 256);
   const first = baked ?? preview!;
   const surfRT = first.surf, normRT = first.norm;
   const glow = new THREE.Color(def.lights ?? '#000000');
@@ -634,6 +653,7 @@ export function buildPlanet(renderer: THREE.WebGLRenderer, def: PlanetDef, sunDi
           #include <logdepthbuf_fragment>
           vec3 p = (vW - center)/radius;
           float r = length(p);
+          float w = fwidth(r);
           float d = ringDensity(r);
           if (d < .003) discard;
           float lit = raySphere(p, sunDir, 1.).x > 0. ? .04 : 1.;
@@ -642,7 +662,7 @@ export function buildPlanet(renderer: THREE.WebGLRenderer, def: PlanetDef, sunDi
           // Lit face is opaque-ish dust; seen from the dark side, light comes through thin parts.
           float face = sunSide == viewSide ? 1. : (1. - d)*1.4;
           float fwd = pow(max(dot(-v, sunDir), 0.), 8.)*2.;
-          float tone = .75 + .5*_n1(r*300.);
+          float tone = .6 + .28*_n1(r*48.) + .32*ringGrain(r,300.,w) + .18*ringGrain(r,900.,w);
           vec3 c = color*tone*(lit*abs(dot(sunDir, ringNormal))*1.6*face + lit*fwd*(1. - d) + .02);
           gl_FragColor = vec4(c, d);
         }`,

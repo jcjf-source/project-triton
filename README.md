@@ -11,7 +11,26 @@ npm install
 npm run dev
 ```
 
-Then open the address it prints. You need a desktop browser with WebGL 2, a mouse and a keyboard.
+Open the address it prints in a browser with WebGL 2 and hardware acceleration. Use a mouse and keyboard, a touchscreen, or choose your control scheme in Settings.
+
+**First flight** — At Low Harbor, buy 10 rations from the Bar briefing. Launch and tap **Auto** or press **G**. Your ship will take the Yard Spur and slow down at Cutter's Yard. Choose **Dock** or press **F** to collect your reward. Check the new briefing before flying back.
+
+### Touch controls
+
+| Control | Action |
+|---|---|
+| Stick and slider | Steer and set the throttle. Release the stick to fly straight. |
+| Nav and Auto | Pick a destination and fly there automatically. Steering by hand takes over. |
+| Amber prompt | Dock, ride or leave a lane, or jump through a gate. |
+| Fire and Boost | Hold either or both while steering. |
+| Target, missile and flare | Cycle contacts, lock a hostile near the nose, fire a missile or evade an incoming one. |
+| Scan | Look for signals or scan the nearest discovery. |
+| More | Choose cockpit or chase view, cruise, drift, strafe or roll. |
+| Chart and Pause | Plan a trip, review the radio log, take photos or adjust controls. |
+
+Both orientations work. Settings include steering sensitivity, pitch inversion, aim assistance, reduced camera motion and audio controls. Change graphics quality at the title screen. Try Low if your device runs hot or struggles to keep up.
+
+### Keyboard and mouse
 
 | Control | Action |
 |---|---|
@@ -20,23 +39,31 @@ Then open the address it prints. You need a desktop browser with WebGL 2, a mous
 | W / S, A / D, Q / E | Throttle, strafe, roll |
 | Shift / C / Z | Afterburner, cruise, drift |
 | F | Dock, enter a lane, or use a gate |
+| L | Open local navigation and select a destination |
 | N / G | Next destination, autopilot to it |
 | T | Next target |
 | Right button or R | Missile (hold a target near the nose to lock) |
 | X | Flares |
 | B | Cockpit or chase view |
+| Space / M | Toggle mouse steering / mute audio |
 | J | Star chart: see every system and plot a route |
 | V | Scanner: pulse for signals, or scan whatever is close |
 | H, P or Esc | Pause and show controls |
 
-**Ships:** you start in a Wren. The Ship dealer tab at any station sells four more: the Kestrel interceptor (fast, four guns, tiny hold), the Drayhorse bulk hauler (slow, armored, two and a half times the hold) the Lantern explorer (fastest cruise, biggest shield) and the Bastion heavy gunship (three guns, heavy armour). The dealer shows each one on a turntable and repaints your ship for a small fee. Your upgrades carry over and your old hull is taken in part exchange.
+### Your pilot
 
-**First run:** fill your hold with rations at Low Harbor, take the Yard Spur lane to Cutter's Yard, and bring back alloy.
+The game saves locally when you dock, launch, trade or jump. Continue returns to your last station. If the browser denies storage, a station warning tells you that your progress lasts only for this tab. Use **Station menu → Download pilot backup** before leaving. To move your pilot between devices, open **Pilot files** on the title screen and choose the JSON file. You can review the pilot and download the previous save before confirming a replacement.
+
+On a secure production site, the first visit caches the game for offline play where supported. The flight manual shows when the game is ready offline. Use your browser's **Install** or **Add to Home Screen** option. An installed app may have separate storage, so keep a pilot backup. Close all game tabs and reopen to pick up a newly installed release.
+
+Open **Photo mode** from Pause or the station menu. Drag or use the arrow keys to orbit. Pinch, scroll or use + and − to zoom. Hide the ship for a landscape shot. **Save** downloads a PNG without controls.
+
+You start in a Wren. Under **Ships** you can inspect four more hulls on a turntable. The Kestrel has four guns and a tiny hold, the Drayhorse carries two and a half times as much cargo as the Wren, the Lantern has the fastest cruise and strongest shields, and the Bastion has heavy armour. Your upgrades carry over and the dealer takes your old hull in part exchange.
 
 ## Making a living
 
 - **Trading.** Ten goods. Every station has an economy (agricultural, refinery, mining, research and so on) that sets what is cheap and what is wanted. Buying a station out pushes its price up and dumping a full hold pushes it down; both recover with time. Shortages and gluts come and go every twenty minutes, and the freight wire in each bar says where. The market shows the best price you have seen elsewhere for each good.
-- **Jobs.** Each station's board posts courier runs, supply contracts, bounties, escorts and survey jobs, refreshed every fifteen minutes. Finishing jobs builds standing, which unlocks riskier, better paid work. Failing or abandoning one costs standing.
+- **Jobs.** The station board posts courier runs, supply contracts, bounties, escorts, recoveries and surveys every fifteen minutes. Use **Track** to pin one job and select the next stop on launch or arrival. An explicit route from the chart takes priority. Finishing work builds standing, which unlocks riskier, better paid work. Failing or abandoning a job costs standing.
 - **Exploration.** Press V in flight to pulse the scanner and mark hidden signals nearby. Fly within 600 m and press V again to scan: derelicts, anomalies, caches and old beacons, some with salvage. Planets can be surveyed from close orbit and landmarks from within 1.5 km. Chart everything in a system for a bonus. Sell the data to any cartographer, for a quarter more outside the system it came from. Death loses unsold data and courier freight.
 
 ## Code
@@ -66,9 +93,22 @@ To add a star system, write it as a file in `src/sim/starmap/` (copy one of the 
 | Glasswing | Glasswing Institute | Verge, Hush | White dwarf and ice fields |
 | Hush | Unclaimed | Glasswing, Sol | A dim red star and an almost black sky |
 
-All models, textures and sounds are generated in code, so there are no asset files. To hear every engine and weapon without flying, run `npm run dev` and open `/sounds.html` (or `sounds.html` on the hosted site).
+All models, textures and sounds are generated in code. The install manifest and home-screen icons live in `public/`. To hear every engine and weapon without flying, run `npm run dev` and open `/sounds.html` (or `sounds.html` on the hosted site).
 
 Every push to `main` builds and deploys to GitHub Pages at https://jcjf-source.github.io/project-triton/ (see `.github/workflows/pages.yml`). Production builds use the `/project-triton/` base path set in `vite.config.ts`. Add `?quality=low|medium|high` to the URL to pick a graphics tier. Ship stats live in `src/sim/hulls.ts`, engine voices in `src/game/engine-voice.ts`.
+
+## Running checks
+
+Run `npm test` for the simulation and control tests. `npm run build` typechecks, bundles both HTML entry points and generates the offline asset list. Use `npm run preview` to serve the build at the production base path.
+
+The browser checks use Playwright with software WebGL. Run `npx playwright install chromium` once, or set `CHROMIUM_PATH` to an installed Chromium executable. Start the corresponding server in another terminal before each group.
+
+| Server | Checks |
+|---|---|
+| `npm run dev -- --port 5199 --strictPort` | `npm run smoke:desktop`, `npm run smoke:mobile`, `npm run smoke:gates`, `npm run smoke:worlds` |
+| `npm run preview -- --port 5198 --strictPort` after building | `npm run smoke:offline` |
+
+Set `TRITON_URL` to override the server address, including a trailing slash. The default build URL for offline checks is `http://localhost:5198/project-triton/`. Set `TRITON_SHOTS` to a directory to capture each system during the worlds check. These tests emulate touch and graphics resets. Frame rates, thermal behaviour and platform-specific gestures still need checking on actual phones.
 
 ## Node version
 

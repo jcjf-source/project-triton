@@ -4,12 +4,15 @@ import { ringSag } from './comfort';
 import { resolveLook, type SystemLook } from '../sim/look';
 import { hash, makeRng } from '../sim/rng';
 import type { GateDef, LaneDef, StationDef, SystemDef, Vec3 } from '../sim/types';
+import { gateHousing, laneRings } from './render/infrastructure';
+import { joinPlates } from './render/assembly';
 import { fitUV, hullMaterial, rockMaterial } from './render/materials';
-import { buildPlanet, pumpBakes, type PlanetParts } from './render/planet';
+import { buildPlanet, forgetPlanetMaps, pumpBakes, type PlanetParts } from './render/planet';
 import { SYSTEMS } from '../sim/systems';
-import { bakeSky, buildStars, prewarmSky, pumpSkies, releaseSky, type Sky } from './render/sky';
+import { bakeSky, buildStars, forgetSkies, prewarmSky, pumpSkies, releaseSky, skyBackdrop, type Sky } from './render/sky';
 import { buildStar, type StarParts } from './render/star';
 import { dispose, glow } from './ships';
+import { driftParticles } from './trails';
 import { buildHazard } from './hazards';
 import { buildLandmark, LANDMARK_RADIUS } from './landmarks';
 import { buildStyledStation } from './stations';
@@ -150,30 +153,63 @@ function buildStation(def: StationDef): THREE.Group {
     }
     lights.push([0, 270, 0, '#ff5a4a'], [0, -270, 0, '#ff5a4a']);
   } else if (style === 'refinery') {
-    // Industrial: tanks, a lattice of girders, hot work lights and a flare stack.
-    add(new THREE.CylinderGeometry(60, 60, 140, 32), lit);
-    add(new THREE.BoxGeometry(300, 18, 18), plain);
-    add(new THREE.BoxGeometry(18, 18, 300), plain);
-    for (let i = 0; i < 6; i++) {
-      const a = (i / 6) * Math.PI * 2 + rnd() * 0.3;
-      const d = 110 + rnd() * 50;
-      const r = 26 + rnd() * 18;
-      add(new THREE.SphereGeometry(r, 24, 16), plain, Math.cos(a) * d, -10 + rnd() * 40, Math.sin(a) * d);
-      add(new THREE.CylinderGeometry(3, 3, d, 6), plain, Math.cos(a) * d * 0.5, 0, Math.sin(a) * d * 0.5).rotation.set(Math.PI / 2, 0, -a + Math.PI / 2);
+    // A terraced freight terminal with a rotating warehouse ring. Inspection
+    // gantries support the tanks and the loading mouths face out to space.
+    const amber = new THREE.MeshBasicMaterial({ color: new THREE.Color(2.1,.68,.12) });
+    const cyan = new THREE.MeshBasicMaterial({ color: new THREE.Color(.14,1.05,1.85) });
+    const paint = hullMaterial({ color:'#cf7842',seed:2 });
+    const dark = hullMaterial({ color:'#273343',seed:1,bare:true });
+    const ring = (r: number, tube: number, y: number, mat: THREE.Material) =>
+      add(new THREE.TorusGeometry(r,tube,6,64),mat,0,y).rotation.x = Math.PI/2;
+    const tier = (top: number, base: number, height: number, y: number, mat: THREE.Material) =>
+      add(new THREE.CylinderGeometry(top,base,height,32),mat,0,y);
+    tier(36,55,216,18,lit);
+    tier(68,72,42,18,plain);
+    tier(43,65,18,-79,dark);
+    tier(28,35,82,-119,lit);
+    tier(20,26,20,-167,plain);
+    tier(50,44,10,61,dark);
+    tier(60,55,21,73,lit);
+    tier(53,65,8,88,plain);
+    tier(30,34,13,130,paint);
+    tier(14,32,11,141,plain);
+    tier(6,12,35,162,lit);
+    tier(2,5,18,187,plain);
+    for (const y of [63,84,114]) ring(y===114?37:59,1.1,y,cyan);
+    for (const y of [-150,-116,-70,32]) ring(y === 32 ? 70 : y === -70 ? 43 : 33,1.35,y,amber);
+    add(new THREE.TorusGeometry(176,12,9,96),lit,0,-29,0,spin).rotation.x = Math.PI/2;
+    add(new THREE.TorusGeometry(184,2,5,96),plain,0,-17,0,spin).rotation.x = Math.PI/2;
+    for (let i=0; i<6; i++) {
+      const a = Math.PI*2*i/6, c = Math.cos(a), s = Math.sin(a);
+      const box = (x:number,y:number,z:number,w:number,h:number,l:number,m:THREE.Material,parent = g) => {
+        const part = add(new THREE.BoxGeometry(w,h,l),m,c*x - s*z,y,s*x + c*z,parent);
+        part.rotation.y = -a;
+        return part;
+      };
+      // Bulk tanks with equatorial straps and heat exchangers.
+      box(94,18,0,76,14,18,lit);
+      for (const z of [-9,9]) box(82,9,z,55,4,4,paint);
+      add(new THREE.SphereGeometry(30,22,14),plain,134*c,20,134*s);
+      for (const y of [14,26]) add(new THREE.TorusGeometry(29.6,1.6,5,24),dark,134*c,y,134*s).rotation.x=Math.PI/2;
+      add(new THREE.CylinderGeometry(9,12,6,12),paint,134*c,51,134*s);
+      box(134,56,0,10,3,10,amber);
+      // Cargo pods and docking bays on the ring.
+      box(112,-29,0,128,8,10,plain,spin);
+      box(178,-29,0,44,32,45,lit,spin);
+      box(195,-29,0,16,26,39,paint,spin);
+      box(204,-29,0,4,20,34,dark,spin);
+      box(207,-20,0,2,1.5,34,cyan,spin);
+      for (const z of [-16,16]) box(207,-29,z,2,17,1.7,amber,spin);
+      for (let j=0; j<4; j++) box(175,-10,(j-1.5)*9,31,7,7,j%2?plain:paint,spin);
+      if (i%2) {
+        box(42,104,0,10,37,11,plain);
+        box(42,130,0,3,34,3,dark);
+        box(42,148,0,3,3,3,amber);
+        box(40,-96,0,8,57,9,dark);
+      }
+      lights.push([c*134,58,s*134,'#ffa04b']);
     }
-    for (let i = 0; i < 10; i++) {
-      const x = -140 + rnd() * 280, z = -140 + rnd() * 280;
-      add(new THREE.BoxGeometry(4, 60 + rnd() * 80, 4), plain, x, -60, z);
-      lights.push([x, -10 + rnd() * 30, z, '#ffb060']);
-    }
-    add(new THREE.CylinderGeometry(6, 10, 160, 10), plain, 0, 150);
-    const flare = glow('#ff8a3a', 90, 2.2);
-    flare.position.y = 240;
-    g.add(flare);
-    spinners.push([flare, 0]);
-    g.userData.flare = flare;
-    add(new THREE.TorusGeometry(150, 8, 8, 64), lit, 0, -20, 0, spin).rotation.x = Math.PI / 2;
-    spinners[0][1] = 0.02;
+    spinners[0][1]=.04;
   } else {
     // Habitat: a big lit sphere with window bands, docking arms and a ring of pods.
     add(new THREE.SphereGeometry(110, 48, 32), lit);
@@ -190,21 +226,21 @@ function buildStation(def: StationDef): THREE.Group {
     add(new THREE.TorusGeometry(175, 3, 6, 64), plain, 0, 60, 0, spin).rotation.x = Math.PI / 2;
   }
   for (const [x, y, z, c] of lights) {
-    const s = glow(c, 26, 2);
+    const s = glow(c, 18, 1.5);
     s.position.set(x, y, z);
     g.add(s);
   }
-  add(new THREE.CylinderGeometry(1.5, 1.5, 130, 5), plain, 0, 235);
+  add(new THREE.CylinderGeometry(1, 2.5, 180, 5), plain, 0, 210);
   const blink = ([[300, '#ff5a4a'], [-200, '#ff5a4a'], [178, '#ffd9a0']] as [number, string][]).map(([y, c]) => {
-    const s = glow(c, 60, 2);
+    const s = glow(c, 29, 1.75);
     s.position.y = y;
     g.add(s);
     return s;
   });
+  for (const [o] of spinners) if (o instanceof THREE.Group) joinPlates(o);
+  joinPlates(g);
   g.userData.update = (t: number) => {
     for (const [o, rate] of spinners) o.rotation.y = t * rate;
-    const flare = g.userData.flare as THREE.Sprite | undefined;
-    if (flare) flare.scale.setScalar(80 + Math.sin(t * 7) * 6 + Math.sin(t * 13) * 4);
     blink.forEach((s, i) => (s.material.opacity = i === 2 ? 0.5 : Math.sin(t * 2.4 + i * 2) > 0.6 ? 1 : 0.06));
   };
   return g;
@@ -217,14 +253,7 @@ function buildGate(def: GateDef, inward: THREE.Vector3, seep: { value: number })
   g.lookAt(inward);
   const steel = hullMaterial({ color: '#6a747e', seed: 3, bare: true, flatShading: true });
   const hot = new THREE.MeshStandardMaterial({ color: '#000', emissive: '#7fc8ff', emissiveIntensity: 4 });
-  g.add(new THREE.Mesh(fitUV(new THREE.TorusGeometry(230, 24, 8, 48)), steel), new THREE.Mesh(new THREE.TorusGeometry(204, 4, 8, 64), hot));
-  for (let i = 0; i < 6; i++) {
-    const a = (i / 6) * Math.PI * 2;
-    const b = new THREE.Mesh(fitUV(new THREE.BoxGeometry(90, 34, 110)), steel);
-    b.position.set(Math.cos(a) * 262, Math.sin(a) * 262, 0);
-    b.rotation.z = a;
-    g.add(b);
-  }
+  gateHousing(g,steel,hot);
   const swirl = new THREE.ShaderMaterial({
     transparent: true,
     depthWrite: false,
@@ -250,7 +279,12 @@ function buildGate(def: GateDef, inward: THREE.Vector3, seep: { value: number })
         float r = length(p), a = atan(p.y,p.x) + spin + 2.5/(r+.25);
         float f = fbm(vec3(cos(a)*2.,sin(a)*2.,r*3.-t*.5*(1.-sick*.7)));
         float m = smoothstep(.35,.8,f)*(1.-smoothstep(.75,1.,r))*smoothstep(.05,.5,r);
-        vec3 col = mix(vec3(.08,.25,.5),vec3(.5,.85,1.),f);
+        // Light catches on the lip of the aperture. Filaments curl into
+        // the centre, leaving a dark window through the middle.
+        float rim = exp(-abs(.96-r)*33.) + exp(-abs(.89-r)*80.)*.38;
+        float thread = pow(abs(sin(5.*a+f*8.+r*18.)),18.);
+        m += rim*1.65 + thread*.35*smoothstep(.15,.85,r);
+        vec3 col = mix(vec3(.08,.19,.68),vec3(.43,.95,1.),f);
         col = mix(col, mix(vec3(.25,.04,.05),vec3(.9,.55,.45),f), sick);
         // Dark shapes pressed against the far side of the membrane.
         float press = smoothstep(.62,.7, fbm(vec3(p*3.,t*.08))) * smoothstep(.3,.9,seep);
@@ -259,6 +293,7 @@ function buildGate(def: GateDef, inward: THREE.Vector3, seep: { value: number })
   });
   g.add(new THREE.Mesh(new THREE.CircleGeometry(205, 48), swirl));
   g.traverse((o) => { if ((o as THREE.Mesh).material === steel) o.castShadow = o.receiveShadow = true; });
+  joinPlates(g);
   const calm = new THREE.Color('#7fc8ff'), sore = new THREE.Color('#ff6a52');
   g.userData.update = (t: number) => {
     swirl.uniforms.t.value = t;
@@ -271,8 +306,6 @@ function buildGate(def: GateDef, inward: THREE.Vector3, seep: { value: number })
   return g;
 }
 
-const DUST = 500;
-const DUST_BOX = 500;
 
 export class World {
   readonly def: SystemDef;
@@ -285,9 +318,10 @@ export class World {
   /** How wrong this system's gates look. Set every frame from the pilot's seepage. */
   readonly gateSeep = { value: 0 };
   private stars: THREE.Points;
-  private dust: THREE.Points;
-  private dustSeed = Float32Array.from({ length: DUST * 3 }, () => Math.random() * DUST_BOX);
+  private dust: ReturnType<typeof driftParticles>;
   private sky: Sky;
+  private background: ReturnType<typeof skyBackdrop>;
+  get skyTexture() { return this.sky.target.texture; }
   private suns: StarParts[] = [];
   private planets: PlanetParts[] = [];
   private light: THREE.DirectionalLight;
@@ -303,7 +337,7 @@ export class World {
   private lastCam = new THREE.Vector3();
   private camSpeed = 0;
 
-  constructor(renderer: THREE.WebGLRenderer, def: SystemDef) {
+  constructor(renderer: THREE.WebGLRenderer, def: SystemDef, readonly backdrop = false) {
     this.def = def;
     this.renderer = renderer;
     const { scene } = this;
@@ -313,8 +347,9 @@ export class World {
     this.sunDir = sunPos.clone().normalize();
 
     this.sky = bakeSky(renderer, look, this.sunDir, hash(def.id));
-    scene.background = this.sky.target.texture;
-    scene.environment = this.sky.env.texture;
+    this.background = skyBackdrop(this.skyTexture);
+    scene.add(this.background);
+    scene.environment = this.sky.env?.texture ?? null;
     scene.environmentIntensity = 3;
 
     // The sun's light follows the camera so a small, sharp shadow map covers whatever is nearby.
@@ -335,6 +370,7 @@ export class World {
     const skyFill = new THREE.DirectionalLight(fillColor, 0.45);
     skyFill.position.copy(this.sunDir).negate().add(new THREE.Vector3(0, 0.6, 0)).normalize();
     scene.add(light, light.target, skyFill, new THREE.AmbientLight(def.ambient, 0.5));
+    if (!scene.environment) scene.add(new THREE.HemisphereLight('#b0daff', '#82769e', .8));
 
     const sun = buildStar(sunPos, def.sun.radius, def.sun.color, look.corona);
     this.suns.push(sun);
@@ -355,21 +391,24 @@ export class World {
 
     this.stars = buildStars(hash(def.id), look, this.sky.bandNormal);
     // Get the skies behind this system's gates ready while the player flies around.
-    for (const gate of def.gates) {
+    for (const gate of backdrop ? [] : def.gates) {
       const next = SYSTEMS[gate.to];
       if (next) prewarmSky(resolveLook(next), v3(next.sun.pos).normalize(), hash(next.id));
     }
     scene.add(this.stars);
 
-    for (const p of def.planets) {
-      // Bake the planets that look biggest from the first station first.
-      const near = def.stations[0] ? v3(def.stations[0].pos) : new THREE.Vector3();
-      const parts = buildPlanet(renderer, p, this.sunDir, quality().planets, p.radius / Math.max(1, v3(p.pos).distanceTo(near) - p.radius));
-      parts.group.traverse((o) => (o.userData.noShadow = true));
-      this.planets.push(parts);
-      scene.add(parts.group);
-      this.solids.push({ pos: v3(p.pos), r: p.radius });
+    this.addPlanets();
+    for (const p of def.planets) this.solids.push({ pos: v3(p.pos), r: p.radius });
+    this.dust = driftParticles(look.dust);
+    if (backdrop) {
+      // A gentle reflected glow from the planet across the painted panels.
+      const rim = new THREE.PointLight('#e3edff', 1.65, 180, 0);
+      rim.position.set(.65, 1, .25);
+      this.scene.userData.rim = rim;
+      scene.add(rim);
+      return;
     }
+    scene.add(this.dust);
     for (const s of def.stations) {
       this.animate(buildStation(s));
       this.solids.push({ pos: v3(s.pos), r: 95 });
@@ -382,15 +421,6 @@ export class World {
     for (const g of def.gates) this.animate(buildGate(g, v3(def.stations[0].pos), this.gateSeep));
     for (const l of def.lanes) this.buildLane(l);
     for (const f of def.fields) this.buildField(v3(f.pos), f.radius, f.count, hash(f.name), (f as { color?: string }).color ?? '#75695c');
-
-    const geo = new THREE.BufferGeometry();
-    geo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(DUST * 3), 3));
-    this.dust = new THREE.Points(
-      geo,
-      new THREE.PointsMaterial({ color: look.dust, size: 1.6, sizeAttenuation: false, transparent: true, opacity: 0.55, depthWrite: false }),
-    );
-    this.dust.frustumCulled = false;
-    scene.add(this.dust);
   }
 
   private animate(o: THREE.Object3D) {
@@ -404,25 +434,9 @@ export class World {
     const dir = to.clone().sub(from);
     const length = dir.length();
     dir.normalize();
-    const material = hullMaterial({ color: '#6a747e', seed: 3, bare: true, emissive: '#3fa8ff', emissiveIntensity: 0.35 });
-    const rings = new THREE.InstancedMesh(fitUV(new THREE.TorusGeometry(60, 4.5, 12, 48), 12), material, def.rings);
-    rings.castShadow = rings.receiveShadow = true;
-    const q = new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 0, 1), dir);
-    const one = new THREE.Vector3(1, 1, 1);
-    // Instances are relative to the mesh, which keeps the numbers small on the GPU.
-    rings.position.copy(from);
-    for (let i = 0; i < def.rings; i++) {
-      const at = dir.clone().multiplyScalar((length * i) / (def.rings - 1));
-      rings.setMatrixAt(i, new THREE.Matrix4().compose(at, q, one));
-      for (const [x, c] of [[-60, '#5effa0'], [60, '#ff6a5a']] as [number, string][]) {
-        const s = glow(c, 38, 1.8);
-        s.position.copy(from).add(at).add(new THREE.Vector3(x, 0, 0).applyQuaternion(q));
-        this.scene.add(s);
-      }
-    }
-    rings.computeBoundingSphere();
-    this.scene.add(rings);
-    this.lanes.push({ def, from, to, dir, length });
+    const lane = { def, from, to, dir, length };
+    this.animate(laneRings(lane));
+    this.lanes.push(lane);
   }
 
   private buildField(center: THREE.Vector3, radius: number, count: number, seed: number, color: string) {
@@ -439,7 +453,7 @@ export class World {
         return l.from.clone().addScaledVector(l.dir, t).distanceTo(p) < 180 + size;
       });
     for (let k = 0; k < kinds; k++) {
-      const geo = new THREE.IcosahedronGeometry(1, 3);
+      const geo = new THREE.IcosahedronGeometry(1, quality().tier === 'low' ? 1 : quality().tier === 'medium' ? 2 : 3);
       const p = geo.attributes.position;
       const n = noise3(seed + k);
       const v = new THREE.Vector3();
@@ -481,18 +495,51 @@ export class World {
     }
   }
 
-  update(t: number, cam: THREE.Vector3) {
+  private addPlanets() {
+    const { def, renderer } = this;
+    const near = def.stations[0] ? v3(def.stations[0].pos) : new THREE.Vector3();
+    for (const p of this.backdrop ? def.planets.slice(0, 1) : def.planets) {
+      // Bake the planets that look biggest from the first station first.
+      const parts = buildPlanet(renderer, p, this.sunDir, quality().planets, p.radius / Math.max(1, v3(p.pos).distanceTo(near) - p.radius));
+      parts.group.traverse((o) => (o.userData.noShadow = true));
+      this.planets.push(parts);
+      this.scene.add(parts.group);
+    }
+  }
+
+  /** Release the renderer's dispose listeners while the old context is still
+   * lost. Calling them after restoration deletes handles from the wrong GL. */
+  releaseGraphics() {
+    this.dispose();
+    this.planets.length = 0;
+    forgetPlanetMaps();
+    forgetSkies();
+    this.light.shadow.map = null;
+  }
+
+  /** Three re-uploads CPU data. Recreate the textures drawn by the GPU
+   * without respawning ships, missions or effects in the active system. */
+  restoreGraphics() {
+    this.sky = bakeSky(this.renderer, this.look, this.sunDir, hash(this.def.id));
+    this.background.material.uniforms.skyMap.value = this.skyTexture;
+    this.scene.environment = this.sky.env?.texture ?? null;
+    this.addPlanets();
+    this.shadowSweep = 0;
+  }
+
+  update(t: number, cam: THREE.Vector3, velocity?: THREE.Vector3) {
     // Camera speed, smoothed, for the post stack's speed blur.
     const dt = t - this.lastT;
-    if (dt > 0 && dt < 0.5) {
+    if (dt > 0 && dt < 0.5 && this.lastT > 0 && cam.distanceToSquared(this.lastCam) < (dt * 3200) ** 2) {
       const v = cam.distanceTo(this.lastCam) / dt;
       this.camSpeed += (Math.min(v, 6000) - this.camSpeed) * Math.min(1, dt * 4);
     }
+    else this.camSpeed = 0;
     this.lastT = t;
     this.lastCam.copy(cam);
     this.scene.userData.camSpeed = this.camSpeed;
     if (!pumpBakes(this.renderer)) pumpSkies(this.renderer);
-    for (const o of this.animated) o.userData.update?.(t);
+    for (const o of this.animated) o.userData.update?.(t, cam);
     for (const s of this.suns) s.update(t, cam);
     for (const p of this.planets) p.update(t);
     // Snap the shadow camera to whole shadow-map texels, so shadows don't crawl as the camera moves.
@@ -514,23 +561,21 @@ export class World {
       });
     }
     this.stars.position.copy(cam);
-    this.dust.position.copy(cam);
-    // Dust wraps around the camera, so there is always some nearby to show speed.
-    const p = this.dust.geometry.attributes.position as THREE.BufferAttribute;
-    const c = [cam.x, cam.y, cam.z];
-    for (let i = 0; i < p.array.length; i++) {
-      const d = this.dustSeed[i] - c[i % 3];
-      p.array[i] = d - Math.floor(d / DUST_BOX) * DUST_BOX - DUST_BOX / 2;
+    if (this.backdrop) {
+      this.scene.userData.rim.position.copy(cam).add(new THREE.Vector3(30, 55, 20));
+      return;
     }
-    p.needsUpdate = true;
+    this.dust.position.copy(cam);
+    this.dust.visible = !!velocity && !this.scene.userData.calm;
+    if (velocity) this.dust.material.uniforms.velocity.value.copy(velocity);
   }
 
   dispose() {
     // Planets and sky go first: their baked textures are cached, so the scene sweep must not free them.
     for (const p of this.planets) p.dispose();
-    this.scene.background = null;
     this.scene.environment = null;
     releaseSky(this.sky);
+    this.light.shadow.dispose();
     dispose(this.scene);
   }
 }

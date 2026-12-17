@@ -14,6 +14,6 @@ export function ringSag(t: number, still = reduceFlicker): number {
 }
 
 /** 0..1, a brief look at the shape in the tunnel. Fades in and out over about a second. */
-export function tunnelGlimpse(t: number): number {
-  return Math.pow(Math.max(0, Math.sin(t * 0.9)), 12);
+export function tunnelGlimpse(t: number, still = reduceFlicker): number {
+  return still ? 0 : Math.pow(Math.max(0, Math.sin(t * 0.9)), 12);
 }

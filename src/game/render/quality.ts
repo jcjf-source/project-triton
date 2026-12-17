@@ -28,8 +28,8 @@ export interface Quality {
 
 export const TIERS: Record<Tier, Quality> = {
   high: { tier: 'high', pixelRatio: 1.5, msaa: 4, shadowMap: 2048, atmoSteps: 16, atmoLight: 6, planets: 1, skySize: 1024, minScale: 0.6 },
-  medium: { tier: 'medium', pixelRatio: 1.25, msaa: 4, shadowMap: 2048, atmoSteps: 12, atmoLight: 5, planets: 1, skySize: 1024, minScale: 0.6 },
-  low: { tier: 'low', pixelRatio: 1, msaa: 2, shadowMap: 1024, atmoSteps: 8, atmoLight: 4, planets: 0, skySize: 512, minScale: 0.5 },
+  medium: { tier: 'medium', pixelRatio: 1.25, msaa: 2, shadowMap: 1024, atmoSteps: 10, atmoLight: 4, planets: 0, skySize: 768, minScale: 0.6 },
+  low: { tier: 'low', pixelRatio: 1, msaa: 0, shadowMap: 512, atmoSteps: 8, atmoLight: 4, planets: 0, skySize: 512, minScale: 0.5 },
 };
 
 const KEY = 'triton.quality';
@@ -47,14 +47,16 @@ export function guessTier(gpu: string, mobile = false): Tier {
 export function pickTier(search: string, store: Pick<Storage, 'getItem' | 'setItem' | 'removeItem'> | null, gpu: () => string, mobile = false): Tier {
   const asked = new URLSearchParams(search).get('quality');
   if (isTier(asked)) {
-    store?.setItem(KEY, asked);
+    try { store?.setItem(KEY, asked); } catch { /* storage blocked */ }
     return asked;
   }
-  if (asked === 'auto') store?.removeItem(KEY);
-  else {
-    const saved = store?.getItem(KEY);
-    if (isTier(saved)) return saved;
-  }
+  try {
+    if (asked === 'auto') store?.removeItem(KEY);
+    else {
+      const saved = store?.getItem(KEY);
+      if (isTier(saved)) return saved;
+    }
+  } catch { /* storage blocked */ }
   return guessTier(gpu(), mobile);
 }
 
@@ -78,9 +80,14 @@ export function quality(): Quality {
   if (!current) {
     let store: Storage | null = null;
     try { store = localStorage; } catch { /* private mode */ }
-    const mobile = typeof navigator !== 'undefined' && /Android|iPhone|iPad|Mobile/.test(navigator.userAgent);
+    const mobile = typeof navigator !== 'undefined' && (/Android|iPhone|iPad|Mobile/.test(navigator.userAgent) || (navigator.maxTouchPoints > 1 && /Macintosh/.test(navigator.userAgent)));
     const tier = typeof location === 'undefined' ? 'high' : pickTier(location.search, store, gpuName, mobile);
     current = TIERS[tier];
   }
   return current;
+}
+
+/** WebGL 2 guarantees sampling half floats but rendering into them is optional. */
+export function supportsHDR(renderer: import('three').WebGLRenderer): boolean {
+  return renderer.extensions.has('EXT_color_buffer_float') || renderer.extensions.has('EXT_color_buffer_half_float');
 }

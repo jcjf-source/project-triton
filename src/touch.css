@@ -1,0 +1,78 @@
+/* Thumb controls stay inside the visual viewport, including landscape notches. */
+.deck { position: absolute; inset: var(--top) var(--right) var(--bottom) var(--left); pointer-events: none;
+  --edge: clamp(8px, 2vmin, 22px); --key: clamp(46px, 7vmin, 60px); --gap: 6px;
+  --diameter: clamp(102px, 26vmin, 156px); --lift: var(--edge); color: #e1f5ff;
+}
+.deck[hidden], #ui:not(.touch) .deck, #ui:not([data-mode=flying],[data-mode=lane]) .deck, #ui.paused .deck,
+#ui[data-mode=lane] :is(.weapons,.helm,.auxiliary,[data-key=KeyG],[data-key=Pulse],[data-key=KeyT],[data-key=More]) { display: none; }
+.deck button, .deck .stick, .deck .throttle { pointer-events: auto; touch-action: none; -webkit-touch-callout: none; }
+.deck button { display: flex; flex-direction: column; justify-content: center; align-items: center; gap: 2px;
+  min-width: var(--key); height: var(--key); min-height: 0; border-radius: 8px; padding: 3px;
+  background: #04101ed1; border: 1px solid #9adbf77a; box-shadow: inset 0 0 12px #5496c922, 0 2px 10px #0003; }
+.deck .icon { width: 22px; height: 22px; }
+.deck .cap { font: 500 10px/1 var(--mono); }
+.deck button:not(.main):hover:not(:disabled) { background: #0b2439dc; }
+.deck button:is(.on,.pressed,:active,[aria-expanded=true]):not(.main):not(:disabled) { background: #9de8ff; color: #041623; }
+.routing, .touch-tools, .shortcuts, .contexts, .helm, .weapons, .auxiliary { position: absolute; display: flex; gap: var(--gap); }
+.routing { left: var(--edge); top: var(--edge); width: min(38%, 328px); }
+.deck [data-key=KeyL] { flex: 1; flex-direction: row; justify-content: start; gap: 8px; padding: 0 9px; color: var(--amber); text-align: left; }
+.nav-text { min-width: 0; }
+.destination { font-size: 13px; font-weight: 600; line-height: 1.25; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.distance { font: 11px/1.4 var(--mono); text-transform: uppercase; color: #cbdeed; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.touch-tools { right: var(--edge); top: var(--edge); }
+.shortcuts { right: calc(var(--edge) + (var(--key) + var(--gap))*2); top: var(--edge); }
+.contexts { top: max(calc(var(--key) + 16px), 24%); left: 50%; transform: translateX(-50%); max-width: 60%; width: max-content; flex-direction: column; }
+.contexts button { min-height: 44px; height: auto; padding: 6px 12px; flex-direction: row; gap: 6px; line-height: 1.2; font-size: 13px; font-weight: 600; }
+.contexts [data-key=KeyF] { color: var(--amber); background: #1d160bf0; border-color: #ffc262cc; }
+.contexts [data-key=KeyV] { color: #a3ffde; border-color: #77edc8; }
+.helm { bottom: var(--lift); left: var(--edge); gap: 6px; align-items: center; }
+.stick { display: grid; place-items: center; width: var(--diameter); aspect-ratio: 1; border-radius: 50%; border: 1px solid #b2def691; background: radial-gradient(circle, #031220aa 50%,#6496b459 51%,#061d33a8 53%),linear-gradient(#9fe5ff88,#9fe5ff88) center/1px 100% no-repeat, linear-gradient(#9fe5ff88,#9fe5ff88) center/100% 1px no-repeat; }
+.knob { width: 36%; aspect-ratio: 1; border-radius: 50%; border: 1px solid #96ddff; background: #86caf58c; box-shadow: inset 0 0 8px #bff6ff55; }
+.stick:not(.pressed) .knob { transition: transform .12s; }
+.stick.pressed .knob { background: #9fe8ffcc; }
+.throttle { display: grid; place-items: center; width: 44px; height: calc(var(--diameter) + 10px); background: #061627c4; border: 1px solid #89cceb69; border-radius: 9px; }
+.throttle::before { content: attr(data-value) '%'; font: 11px var(--mono); color: var(--amber); position: absolute; top: 4px; }
+.rail { position: relative; width: 6px; height: calc(100% - 39px); margin-top: 12px; background: linear-gradient(to top, var(--amber) var(--thrust), #a1c9ee47 var(--thrust)); }
+.lever { width: 32px; height: 19px; border-radius: 4px; border: 1px solid #ffdc8b; position: absolute; bottom: var(--thrust); left: 50%; transform: translate(-50%,50%); background: linear-gradient(#cc8230 41%,#452609 42% 56%,#cc8230 57%); }
+.weapons { bottom: var(--lift); right: var(--edge); display: grid; grid-template-columns: var(--key) calc(var(--key)*1.55); gap: 7px; align-items: center; justify-items: center; }
+.deck .weapons button { border-radius: 50%; }
+.deck [data-key=Fire] { grid-area: 2/2; width: calc(var(--key)*1.55); height: calc(var(--key)*1.55); border-color: #ffac84; background: #702719bd; box-shadow: inset 0 0 10px #ff714577; }
+.deck [data-key=Fire].pressed { background: #ff955c !important; }
+.deck [data-key=Fire] .icon { width: 28px; height: 28px; }
+.deck [data-key=ShiftLeft] { grid-area: 1/2; color: var(--ice); }
+.deck [data-key=KeyX] { grid-area: 2/1; }
+.deck [data-key=KeyR] { grid-area: 1/1; }
+.deck [data-key=KeyR].locked, .deck [data-key=KeyX].urgent { color: #fff; border-color: #ff8f68; background: #9f391f; }
+.auxiliary { right: var(--edge); top: calc(var(--key) + var(--edge) + 6px); background: #061423f2; padding: 6px; border-radius: 10px; display: grid; grid-template-columns: repeat(4,1fr); }
+.auxiliary button[data-key=KeyE] .icon { transform: scaleX(-1); }
+.deck:has(.auxiliary:not([hidden])) .contexts { visibility: hidden; }
+@media (orientation: portrait) {
+  .deck { --lift: calc(var(--edge) + var(--key) + 12px); }
+  .routing { width: calc(100% - (var(--edge) + var(--gap) + var(--key))*2); }
+  .shortcuts { top: auto; right: auto; bottom: var(--edge); left: 50%; transform: translateX(-50%); }
+  .shortcuts button { flex-direction: row; gap: 6px; min-width: min(26vw, 122px); }
+  .shortcuts .cap { font-size: 12px; }
+  .contexts { top: 27%; max-width: 88%; }
+  .auxiliary { bottom: calc(var(--lift) + var(--key)*2.55 + 16px); top: auto; right: 50%; transform: translateX(50%); padding: 10px; }
+  .auxiliary button { width: min(18vw, 74px); }
+}
+@media (max-width: 364px) {
+  .deck { --key: 44px; --gap: 4px; --edge: 6px; --diameter: 92px; }
+  .deck [data-key=KeyL] { gap: 4px; padding-inline: 5px; }
+  .deck [data-key=KeyL] .icon { display: none; }
+}
+@media (orientation: landscape) and (max-height: 420px) {
+  .deck { --edge: 6px; --key: 44px; --diameter: 98px; --gap: 4px; }
+  .contexts { top: 22%; }
+}
+@media (orientation: landscape) and (max-width: 620px) {
+  .deck { --edge: 6px; --key: 44px; --gap: 4px; --diameter: clamp(78px,21vw,98px); }
+  .routing { width: calc(100% - 252px); }
+  .deck [data-key=KeyL] { padding-inline: 6px; gap: 4px; }
+  .deck [data-key=KeyL] .icon { display: none; }
+  .contexts { top: 57px; }
+}
+@media (orientation: landscape) and (max-width: 405px) {
+  .deck .distance { font-size: 10px; }
+  .deck .destination { font-size: 11px; }
+}

@@ -1,4 +1,4 @@
-import { quality } from './quality';
+import { quality, supportsHDR } from './quality';
 import * as THREE from 'three';
 import { FullScreenQuad } from 'three/addons/postprocessing/Pass.js';
 import type { SystemLook } from '../../sim/look';
@@ -6,7 +6,7 @@ import type { SystemLook } from '../../sim/look';
 /*
  * The HDR post stack, in order:
  *
- *   1. The scene renders into a 4x MSAA half-float target, with a depth texture.
+ *   1. The scene renders into a colour target with depth. Prefer half floats and hardware MSAA when supported.
  *   2. Light shafts: a radial blur of the bright, unblocked sky around the sun (half size).
  *   3. Bloom: a 6-level mip chain, 13-tap downsample with a firefly guard, tent upsample.
  *   4. Composite: in-scattering haze from depth, shafts, bloom, lens flare,
@@ -27,7 +27,7 @@ uniform float logFar;
 float viewW(float d){ return exp2(d*logFar) - 1.; }
 `;
 
-function rt(w: number, h: number, type: THREE.TextureDataType = THREE.HalfFloatType) {
+function rt(w: number, h: number, type: THREE.TextureDataType) {
   return new THREE.WebGLRenderTarget(Math.max(1, w), Math.max(1, h), {
     type,
     depthBuffer: false,
@@ -59,7 +59,7 @@ const shaftsMat = new THREE.ShaderMaterial({
       return min(c, vec3(8.))*exp(-dot(o, o)*14.);
     }
     void main(){
-      const int N = 48;
+      const int N = SHAFT_SAMPLES;
       vec2 step = (vUv - sunUv)/float(N)*.95;
       vec2 uv = vUv;
       float decay = 1.;
@@ -68,7 +68,7 @@ const shaftsMat = new THREE.ShaderMaterial({
       uv -= step*jitter;
       for (int i = 0; i < N; i++) {
         sum += source(uv)*decay;
-        decay *= .965;
+        decay *= exp(-1.71 / float(N));
         uv -= step;
       }
       gl_FragColor = vec4(sum/float(N)*strength, 1.);
@@ -121,7 +121,7 @@ const compositeMat = new THREE.ShaderMaterial({
     tDirt: { value: null }, rush: { value: 0 },
     logFar: { value: 1 }, projInv: { value: new THREE.Matrix4() },
     hasLook: { value: 0 }, sunView: { value: new THREE.Vector3() }, sunUv: { value: new THREE.Vector2() },
-    sunOn: { value: 0 }, sunW: { value: 0 }, sunColor: { value: new THREE.Color() }, sunSize: { value: 0.01 },
+    sunOn: { value: 0 }, sunColor: { value: new THREE.Color() },
     hazeColor: { value: new THREE.Color() }, hazeDensity: { value: 0 }, hazeGlow: { value: 0 },
     bloom: { value: 0.05 }, flare: { value: 1 }, aspect: { value: 1 },
     exposure: { value: 1 }, tint: { value: new THREE.Color(1, 1, 1) }, shadows: { value: new THREE.Color(0, 0, 0) },
@@ -133,7 +133,7 @@ const compositeMat = new THREE.ShaderMaterial({
     uniform float adaptOn, adaptKey, rush;
     uniform sampler2D tDirt;
     uniform mat4 projInv;
-    uniform float hasLook, sunOn, sunW, sunSize, hazeDensity, hazeGlow, bloom, flare, aspect, exposure, saturation, contrast;
+    uniform float hasLook, sunOn, hazeDensity, hazeGlow, bloom, flare, aspect, exposure, saturation, contrast;
     uniform vec3 sunView, sunColor, hazeColor, tint, shadows;
     uniform vec2 sunUv;
     ${LOG_DEPTH}
@@ -162,7 +162,7 @@ const compositeMat = new THREE.ShaderMaterial({
         vec2 d = (uv - p)*vec2(aspect, 1.);
         float disc = smoothstep(r, r*.7, length(d))*.25 + smoothstep(r, r*.92, length(d))*smoothstep(r*.85, r, length(d))*.4;
         vec3 tintG = mix(vec3(.5, .8, 1.), vec3(1., .6, .35), fract(f*.37));
-        col += disc*tintG*.12;
+        col += disc*tintG*.045;
       }
       vec2 hd = (uv - (c + axis*.45))*vec2(aspect, 1.);
       float halo = smoothstep(.06, 0., abs(length(hd) - .32));
@@ -188,9 +188,9 @@ const compositeMat = new THREE.ShaderMaterial({
         vec3 ray = normalize(vp.xyz/vp.w);
         float dist = min(w/max(-ray.z, 1e-3), 60000.);
         // Haze between the camera and whatever is there: dims it, and scatters sunlight toward us.
-        float T = exp(-hazeDensity*dist/1000.);
+        float T = exp(-min(hazeDensity*dist/1000., 1.42));
         float mu = dot(ray, normalize(sunView));
-        vec3 inscatter = hazeColor*(.06 + hazeGlow*(hg(mu, .75)*2.5 + hg(mu, .2)*.6))*sunColor;
+        vec3 inscatter = hazeColor*(.042 + hazeGlow*(hg(mu, .73)*1.7 + hg(mu, .2)*.4))*mix(sunColor, vec3(1.), .22);
         col = col*T + inscatter*(1. - T);
         col += texture2D(tShafts, vUv).rgb*sunColor;
       }
@@ -198,25 +198,19 @@ const compositeMat = new THREE.ShaderMaterial({
       col = mix(col, glow, bloom);
       // Lens dirt: smudges that only show where bright light blooms across them.
       col += glow*texture2D(tDirt, vUv).r*bloom*2.5;
-      if (hasLook > .5 && sunOn > 0.) {
-        // How much of the sun is visible, from a few depth taps around its centre.
-        float vis = 0.;
-        for (int x = -2; x <= 2; x++) for (int y = -2; y <= 2; y++) {
-          vec2 q = sunUv + vec2(float(x), float(y))*sunSize*.35/vec2(aspect, 1.);
-          bool inside = q.x > 0. && q.y > 0. && q.x < 1. && q.y < 1.;
-          vis += inside && viewW(texture2D(tDepth, q).r) > sunW*.97 ? 1. : 0.;
-        }
-        col += lensFlare(vUv)*flare*sunOn*vis/25.;
-      }
+      vec2 meter = texture2D(tAdapt, vec2(.5)).rg;
+      if (hasLook > .5 && sunOn > 0.) col += lensFlare(vUv)*flare*sunOn*meter.g;
       // Eye adaptation, held to a modest range so space still looks dark and suns still dazzle.
-      float avg = texture2D(tAdapt, vec2(.5)).r;
+      float avg = meter.r;
       float eye = adaptOn > .5 ? clamp(adaptKey/max(avg, 1e-4), .8, 2.6) : 1.;
       col *= exposure*eye*tint;
       col += shadows*(1. - smoothstep(0., .25, dot(col, vec3(.3333))))*.5;
       col = aces(col);
       float l = dot(col, vec3(.2126, .7152, .0722));
       col = max(mix(vec3(l), col, saturation), 0.);
-      col = clamp((col - .5)*contrast + .5, 0., 1.);
+      // Ease contrast into shadow instead of crushing faint gas and starlight.
+      vec3 slope = (contrast-1.) * col / (col+.09);
+      col = clamp(col + (col-.18)*slope, 0., 1.) + vec3(.001, .0017, .0045);
       gl_FragColor = vec4(toSrgb(col), 1.);
     }`,
 });
@@ -224,9 +218,15 @@ const compositeMat = new THREE.ShaderMaterial({
 // Eye adaptation: the log-average brightness of the smallest bloom level, eased over time.
 const adaptMat = new THREE.ShaderMaterial({
   vertexShader: VERT,
-  uniforms: { tSrc: { value: null }, tPrev: { value: null }, blend: { value: 1 } },
+  uniforms: {
+    tSrc: { value: null }, tPrev: { value: null }, blend: { value: 1 }, tDepth: { value: null },
+    sunUv: { value: new THREE.Vector2() }, logFar: { value: 1 }, sunSize: { value: 0 }, sunW: { value: 0 }, aspect: { value: 1 },
+  },
   fragmentShader: /* glsl */ `
-    varying vec2 vUv; uniform sampler2D tSrc, tPrev; uniform float blend;
+    varying vec2 vUv; uniform sampler2D tSrc, tPrev, tDepth;
+    uniform float blend, sunSize, sunW, aspect;
+    uniform vec2 sunUv;
+    ${LOG_DEPTH}
     void main(){
       float s = 0.;
       for (int x = 0; x < 8; x++) for (int y = 0; y < 8; y++) {
@@ -237,7 +237,17 @@ const adaptMat = new THREE.ShaderMaterial({
       }
       float cur = exp(s/64.);
       float prev = texture2D(tPrev, vec2(.5)).r;
-      gl_FragColor = vec4(mix(prev, cur, blend), 0., 0., 1.);
+      // Sun visibility is identical across the frame. Compute the 25 depth
+      // taps here once, instead of for every pixel in the lens pass.
+      float vis = 0.;
+      if (sunW > 0.) {
+        for (int x = -2; x <= 2; x++) for (int y = -2; y <= 2; y++) {
+          vec2 q = sunUv + vec2(float(x), float(y))*sunSize*.35/vec2(aspect, 1.);
+          bool inside = q.x > 0. && q.y > 0. && q.x < 1. && q.y < 1.;
+          vis += inside && viewW(texture2D(tDepth, q).r) > sunW*.97 ? 1. : 0.;
+        }
+      }
+      gl_FragColor = vec4(mix(prev, cur, blend), vis/25., 0., 1.);
     }`,
 });
 
@@ -279,7 +289,9 @@ export class Pipeline {
   private hdr!: THREE.WebGLRenderTarget;
   private shafts!: THREE.WebGLRenderTarget;
   private mips: THREE.WebGLRenderTarget[] = [];
-  private adapt = [rt(1, 1), rt(1, 1)];
+  private adapt: THREE.WebGLRenderTarget[];
+  private readonly type: THREE.TextureDataType;
+  readonly samples: number;
   private adaptFresh = true;
   private dirt = lensDirt();
   private lastLook: unknown = null;
@@ -296,22 +308,45 @@ export class Pipeline {
 
   constructor(renderer: THREE.WebGLRenderer) {
     this.renderer = renderer;
+    const gl = renderer.getContext() as WebGL2RenderingContext;
+    const floats = supportsHDR(renderer);
+    this.type = floats ? THREE.HalfFloatType : THREE.UnsignedByteType;
+    // Some mobile drivers advertise 4x for RGBA8 but none for RGBA16F.
+    const samples = (format: number): number[] => Array.from(gl.getInternalformatParameter(gl.RENDERBUFFER, format, gl.SAMPLES) ?? []);
+    const depth = samples(gl.DEPTH_COMPONENT24);
+    const supported = samples(floats ? gl.RGBA16F : gl.RGBA8).filter(n => depth.includes(n) && n <= quality().msaa);
+    this.samples = Math.max(0, ...supported);
+    this.adapt = [rt(1, 1, this.type), rt(1, 1, this.type)];
+    shaftsMat.defines.SHAFT_SAMPLES = quality().tier === 'high' ? 48 : quality().tier === 'medium' ? 28 : 16;
     renderer.shadowMap.enabled = true;
     renderer.shadowMap.type = THREE.PCFShadowMap;
     this.output = rt(1, 1, THREE.UnsignedByteType);
     this.resize();
   }
 
+  releaseGraphics() {
+    for (const target of [this.hdr, this.shafts, this.output, ...this.adapt, ...this.mips]) target.dispose();
+    for (const pass of [downMat, upMat, shaftsMat, compositeMat, adaptMat]) pass.dispose();
+    this.dirt.dispose();
+    this.quad.dispose();
+    this.adaptFresh = true;
+    this.last = 0;
+    this.frames = 0;
+    this.frameMs = 16;
+  }
+
   resize() {
     const s = this.renderer.getDrawingBufferSize(this.size);
-    const w = Math.floor(s.x * this.scale), h = Math.floor(s.y * this.scale);
+    const w = Math.max(1,Math.floor(s.x * this.scale)), h = Math.max(1,Math.floor(s.y * this.scale));
+    if (this.hdr?.width === w && this.hdr.height === h) return;
     this.hdr?.dispose();
     this.shafts?.dispose();
     for (const m of this.mips) m.dispose();
-    const depth = new THREE.DepthTexture(w, h, THREE.FloatType);
-    this.hdr = new THREE.WebGLRenderTarget(w, h, { type: THREE.HalfFloatType, samples: quality().msaa, depthTexture: depth, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter });
-    this.shafts = rt(w >> 1, h >> 1);
-    this.mips = Array.from({ length: LEVELS }, (_, i) => rt(w >> (i + 1), h >> (i + 1)));
+    const depth = new THREE.DepthTexture(w, h, THREE.UnsignedIntType);
+    this.hdr = new THREE.WebGLRenderTarget(w, h, { type: this.type, samples: this.samples, depthTexture: depth, colorSpace: this.type === THREE.UnsignedByteType ? THREE.SRGBColorSpace : THREE.NoColorSpace, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter });
+    const divisor = quality().tier === 'high' ? 2 : 3;
+    this.shafts = rt(Math.floor(w/divisor), Math.floor(h/divisor), this.type);
+    this.mips = Array.from({ length: LEVELS }, (_, i) => rt(w >> (i + 1), h >> (i + 1), this.type));
     this.output.setSize(w, h);
   }
 
@@ -321,24 +356,24 @@ export class Pipeline {
     this.quad.render(this.renderer);
   }
 
-  /** Dynamic resolution: watch frame times and step the render scale with some hysteresis. */
   /** The eye's current brightness reading. For tuning in the console. */
   meter(): number {
-    const b = new Uint16Array(4);
+    const b = this.type === THREE.HalfFloatType ? new Uint16Array(4) : new Uint8Array(4);
     this.renderer.readRenderTargetPixels(this.adapt[0], 0, 0, 1, 1, b);
-    return THREE.DataUtils.fromHalfFloat(b[0]);
+    return b instanceof Uint16Array ? THREE.DataUtils.fromHalfFloat(b[0]) : b[0] / 255;
   }
 
+  /** Watch frame times and step the render scale with some hysteresis. */
   private adaptScale() {
     const now = performance.now();
     const dt = now - this.last;
     this.last = now;
-    if (dt <= 0 || dt > 100) return;
+    if (dt <= 0 || dt > 500) return;
     this.frameMs += (dt - this.frameMs) * 0.05;
-    if (++this.frames < 90) return;
+    if (++this.frames < (this.frameMs > 40 ? 24 : 90)) return;
     this.frames = 0;
     let next = this.scale;
-    if (this.frameMs > 21 && this.scale > quality().minScale + 1e-3) {
+    if (this.frameMs > (quality().tier === 'high' ? 21 : 29) && this.scale > quality().minScale + 1e-3) {
       this.failedAt = this.scale;
       this.failedTime = now;
       next = Math.max(quality().minScale, this.scale - 0.1);
@@ -354,7 +389,8 @@ export class Pipeline {
   }
 
   render(scene: THREE.Scene, camera: THREE.PerspectiveCamera) {
-    this.adaptScale();
+    if (scene.userData.menu) this.last = 0;
+    else this.adaptScale();
     const r = this.renderer;
     const look = scene.userData.look as SystemLook | undefined;
     const sun = scene.userData.sun as SunInfo | undefined;
@@ -382,7 +418,7 @@ export class Pipeline {
       su.tDepth.value = this.hdr.depthTexture;
       su.sunUv.value.copy(sunUv);
       su.aspect.value = camera.aspect;
-      su.strength.value = look.rays * sunOn * 0.6;
+      su.strength.value = look.rays * sunOn * 0.32;
       su.logFar.value = logFar;
       su.sunW.value = sunW;
       if (sunOn > 0.001) this.pass(shaftsMat, this.shafts);
@@ -404,6 +440,12 @@ export class Pipeline {
     const [prevA, nextA] = this.adapt;
     adaptMat.uniforms.tSrc.value = this.mips[LEVELS - 1].texture;
     adaptMat.uniforms.tPrev.value = prevA.texture;
+    adaptMat.uniforms.tDepth.value = this.hdr.depthTexture;
+    adaptMat.uniforms.logFar.value = logFar;
+    adaptMat.uniforms.sunW.value = sunW;
+    adaptMat.uniforms.sunSize.value = sunSize;
+    adaptMat.uniforms.sunUv.value.copy(sunUv);
+    adaptMat.uniforms.aspect.value = camera.aspect;
     adaptMat.uniforms.blend.value = this.adaptFresh ? 1 : 0.04;
     this.adaptFresh = false;
     this.pass(adaptMat, nextA);
@@ -426,7 +468,7 @@ export class Pipeline {
     u.tAdapt.value = this.adapt[0].texture;
     u.tDirt.value = this.dirt;
     const speed = (scene.userData.camSpeed as number | undefined) ?? 0;
-    u.rush.value = THREE.MathUtils.smoothstep(speed, 350, 2600);
+    u.rush.value = scene.userData.calm ? 0 : THREE.MathUtils.smoothstep(speed, 500, 2600) * .6;
     u.adaptOn.value = look ? 1 : 0;
     u.logFar.value = logFar;
     u.projInv.value.copy(camera.projectionMatrixInverse);
@@ -436,8 +478,6 @@ export class Pipeline {
       u.sunView.value.copy(sunView);
       u.sunUv.value.copy(sunUv);
       u.sunOn.value = sunOn;
-      u.sunW.value = sunW;
-      u.sunSize.value = sunSize;
       u.sunColor.value.copy(sun.color);
       u.hazeColor.value.set(look.haze.color);
       u.hazeDensity.value = look.haze.density;

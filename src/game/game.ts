@@ -1,4 +1,5 @@
 import { quality } from './render/quality';
+import { distantContact } from './render/assembly';
 import * as THREE from 'three';
 import { FACTIONS } from '../sim/factions';
 import { hullOf, shotDamage, type HullDef } from '../sim/hulls';
@@ -11,20 +12,28 @@ import { routeGate, visitedSystems } from '../sim/route';
 import { HAZARD_HULL_FLOOR, HAZARD_INFO, HAZARD_RATES, hazardAt } from '../sim/hazards';
 import { trafficCount, trafficRoutes } from '../sim/traffic';
 import { rumorsAt, type Rumor } from '../sim/rumors';
-import { loadPilot, savePilot } from '../sim/save';
+import { Checkpoints } from '../sim/save';
 import { afterJump, closeCopy, crowdLine, crowdSize, dockLog, dread, gatePrompt, echoGap, echoLine, hailLine, returnLine, pastSelf, seepOf, skewLine, strayCargo, takeArmed, wrongClearance, wrongRumor, type Wrong } from '../sim/seepage';
 import { findStation, START_STATION, SYSTEMS } from '../sim/systems';
 import { notePrices } from '../sim/trade';
 import type { GateDef, StationDef } from '../sim/types';
 import { Sound, type GunKind } from './audio';
 import { CareerControl } from './career';
+import { h } from './elements';
 import { BOLTS, MISSILE_DAMAGE, Missiles, Follower, Hauler, Passerby, Pirate, Ship, Shots, SHOT_SPEED, Sparks, Witness, type Npc } from './combat';
 import { CRUISE_CHARGE, IDLE, lead, type Controls } from './flight';
-import { Hud, type Marker } from './hud';
+import { fastestLane, followCourse, LANE_SPEED, plotCourse, remaining, type Course } from './navigation';
+import { TouchDeck } from './touch';
+import { Hud, distanceText, type Marker } from './hud';
+import { Cockpit } from './cockpit';
 import { Trail } from './trails';
-import { Input } from './input';
-import { tunnelGlimpse } from './comfort';
+import { Input, steeringCurve } from './input';
+import { reduceFlicker, tunnelGlimpse } from './comfort';
 import { Post, Tunnel } from './post';
+import { Photo } from './photo';
+import { loadOptions, storeOptions } from './preferences';
+import { buildShip } from './ships';
+import { flyby } from './showcase';
 import { dispose } from './ships';
 import { starChart, type ChartOptions } from './starchart-ui';
 import { SystemCard } from './system-card';
@@ -32,20 +41,8 @@ import { Ui } from './ui';
 import { v3, World, type Lane } from './world';
 
 type Mode = 'title' | 'docked' | 'flying' | 'lane' | 'transit' | 'dead';
-interface Nav { name: string; pos: THREE.Vector3 }
+interface Nav { name: string; pos: THREE.Vector3; radius?: number; job?: string }
 interface Use { label: string; go: () => void }
-
-const LANE_SPEED = 2600;
-/** Cockpit frame: dark struts and a dash, drawn over the view. Pointer events pass through. */
-const CANOPY_SVG = `<svg viewBox="0 0 1600 900" preserveAspectRatio="none" aria-hidden="true">
-  <defs><linearGradient id="strut" x1="0" x2="1"><stop offset="0" stop-color="#05080b"/><stop offset="1" stop-color="#151c23"/></linearGradient></defs>
-  <path d="M0 0 H1600 V36 Q800 -20 0 36 Z" fill="url(#strut)"/>
-  <path d="M0 0 L90 0 L220 900 L0 900 Z" fill="url(#strut)" opacity="0.96"/>
-  <path d="M1600 0 L1510 0 L1380 900 L1600 900 Z" fill="url(#strut)" opacity="0.96"/>
-  <path d="M0 760 Q800 690 1600 760 V900 H0 Z" fill="#0a0f14"/>
-  <path d="M260 800 Q800 735 1340 800" stroke="#ffc072" stroke-opacity="0.35" stroke-width="2" fill="none"/>
-  <circle cx="520" cy="836" r="5" fill="#30ff60" opacity="0.6"/><circle cx="1080" cy="836" r="5" fill="#ff8a40" opacity="0.6"/>
-</svg>`;
 
 /** Flares per sortie; the station restocks them free when you dock. */
 const FLARES = 6;
@@ -64,18 +61,22 @@ export class Game {
   private tunnel = new Tunnel();
   private input: Input;
   private hud: Hud;
+  private deck: TouchDeck;
   private cockpit = false;
-  private canopy = document.createElement('div');
+  private canopy: Cockpit | null = null;
   private trails = new Map<Ship, Trail>();
   private ui: Ui;
+  private options = loadOptions();
   private card: SystemCard;
   private sound = new Sound();
   private canvas: HTMLCanvasElement;
 
   private mode: Mode = 'title';
   private paused = false;
+  private photo: Photo | null = null;
   private time = 0;
   private last = 0;
+  private redraw = true;
 
   private pilot!: Pilot;
   private world!: World;
@@ -99,7 +100,8 @@ export class Game {
   private nav = 0;
   private target: Npc | null = null;
   private use: Use | null = null;
-  private autopilot = false;
+  private course: Course | null = null;
+  private get autopilot() { return this.course !== null; }
   private mouseFlight = true;
   private energy = 1;
   private missiles = new Missiles();
@@ -135,48 +137,114 @@ export class Game {
   /** Story radio lines waiting their turn, so a conversation plays out instead of arriving all at once. */
   private radio: Line[] = [];
   private radioWait = 0;
-  /** The last story lines played, for the pause screen. */
-  private radioLog: Line[] = [];
+  /** Fallback checkpoint for browsers with storage disabled. */
+  private checkpoints = new Checkpoints();
+  private arrivalStart = 0;
   /** A brief shiver on the lens when the open channel speaks. */
   private storyFx = 0;
   /** When we last came out of a gate, so an act card waits for the system card to clear. */
   private arrivedAt = -99;
+  private restoring: HTMLDialogElement | null = null;
 
-  constructor(canvas: HTMLCanvasElement, uiRoot: HTMLElement) {
+  constructor(canvas: HTMLCanvasElement, private uiRoot: HTMLElement) {
     this.canvas = canvas;
     this.renderer = new THREE.WebGLRenderer({ canvas, logarithmicDepthBuffer: true, powerPreference: 'high-performance' });
-    this.renderer.setPixelRatio(Math.min(devicePixelRatio, quality().pixelRatio));
-    this.renderer.setSize(innerWidth, innerHeight);
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
     this.post = new Post(this.renderer, this.camera);
     this.input = new Input(canvas);
     this.input.onKey = (k) => this.key(k);
     this.hud = new Hud(uiRoot);
-    this.canopy.className = 'canopy';
-    this.canopy.hidden = true;
-    this.canopy.innerHTML = CANOPY_SVG;
-    uiRoot.prepend(this.canopy);
-    this.ui = new Ui(uiRoot);
+    this.deck = new TouchDeck(uiRoot, this.input);
+    const apply = () => {
+      const o = this.options;
+      const touch = o.controls === 'touch' || (o.controls === 'auto' && (matchMedia('(pointer: coarse)').matches || navigator.maxTouchPoints > 0));
+      uiRoot.classList.toggle('touch', touch);
+      this.input.touch = touch;
+      if (this.world) this.world.scene.userData.calm = this.calm;
+      this.sound.mix(o.volume, o.muted);
+    };
+    apply();
+    this.ui = new Ui(uiRoot, this.options, () => { apply(); storeOptions(this.options); });
     this.card = new SystemCard(uiRoot);
     this.career = new CareerControl({ hud: this.hud, sound: this.sound, pilot: () => this.pilot, addNpc: (n) => this.addNpc(n) });
     addEventListener('resize', () => this.resize());
+    document.addEventListener('visibilitychange', () => {
+      if (document.hidden) {
+        this.input.release();
+        if (this.mode === 'flying' || this.mode === 'lane') this.pause();
+        this.sound.suspend();
+      } else {
+        this.last = performance.now();
+        if (!this.paused) this.sound.wake();
+      }
+    });
     addEventListener('blur', () => { if (this.mode === 'flying' || this.mode === 'lane') this.pause(); });
+    canvas.addEventListener('webglcontextlost', e => {
+      e.preventDefault();
+      if (this.restoring) return;
+      this.input.release();
+      if (this.mode === 'flying' || this.mode === 'lane') this.pause();
+      this.sound.suspend();
+      const notice = this.restoring = h('dialog', { className: 'sheet restoring', ariaLabel: 'Restoring graphics' },
+        h('div', { className: 'sheet-body' },
+          h('h2', {}, 'Restoring graphics…'),
+          h('p', {}, 'Flight is suspended while your browser recovers the display.'),
+          this.checkpoints.persisted ? h('button', { onclick: () => location.reload() }, 'Restart from last save') : null));
+      notice.oncancel = e => e.preventDefault();
+      document.body.append(notice);
+      notice.showModal();
+      this.world.releaseGraphics();
+      this.post.releaseGraphics();
+      dispose(this.tunnel.scene);
+    });
+    canvas.addEventListener('webglcontextrestored', () => this.restoreGraphics());
     this.resize();
+  }
+
+  private restoreGraphics() {
+    if (!this.restoring) return;
+    // Three has reinstated the context. Draw fresh procedural maps before
+    // exposing the frame, including the destination sky if paused in a jump.
+    this.renderer.resetState();
+    this.world.restoreGraphics();
+    if (this.transit) this.tunnel.mat.uniforms.sky.value = this.world.skyTexture;
+    this.restoring.close();
+    this.restoring.remove();
+    this.restoring = null;
+    this.resize();
+    this.world.update(this.time, this.camera.position);
+    this.last = performance.now();
+    if (!this.paused && !document.hidden) this.sound.wake();
   }
 
   start(): void {
     this.toTitle();
     this.renderer.setAnimationLoop((ms) => {
-      const dt = Math.min(0.05, (ms - this.last) / 1000);
+      if (this.restoring || document.hidden || (this.paused && !this.redraw)) return;
+      const elapsed = ms - this.last;
+      // A held frame behind menus costs no battery. Cap animated hangars
+      // and the title flyby at 30 Hz, keeping full refresh in flight.
+      if (!this.redraw && (this.mode === 'title' || this.mode === 'docked') && elapsed < 32) return;
       this.last = ms;
-      if (dt > 0) this.frame(dt);
+      this.redraw = false;
+      if (elapsed > 0) this.frame(Math.min(.1, elapsed / 1000));
     });
   }
 
+  private get calm() { return reduceFlicker || this.options.calm; }
+
   private resize(): void {
-    this.camera.aspect = innerWidth / innerHeight;
+    this.input.release();
+    this.redraw = true;
+    if (this.restoring) return;
+    const w = Math.max(1,innerWidth), h = Math.max(1,innerHeight);
+    const pixels = { low: 1_600_000, medium: 2_600_000, high: 6_400_000 }[quality().tier];
+    const ratio = Math.min(devicePixelRatio, quality().pixelRatio, Math.sqrt(pixels / (w*h)));
+    this.camera.aspect = w / h;
     this.camera.updateProjectionMatrix();
-    this.renderer.setSize(innerWidth, innerHeight);
+    this.renderer.setDrawingBufferSize(w, h, ratio);
+    this.canvas.style.width = w + 'px';
+    this.canvas.style.height = h + 'px';
     this.post.resize(innerWidth, innerHeight);
     this.hud.resize();
     this.tunnel.mat.uniforms.aspect.value = this.camera.aspect;
@@ -184,7 +252,14 @@ export class Game {
 
   private setMode(m: Mode): void {
     this.mode = m;
-    if (m !== 'flying' && m !== 'lane') this.canopy.hidden = true;
+    this.redraw = true;
+    this.world.scene.userData.menu = m === 'title' || m === 'docked';
+    this.uiRoot.dataset.mode = m;
+    this.uiRoot.classList.toggle('paused', this.paused);
+    this.input.active = !this.paused && (m === 'flying' || m === 'lane');
+    this.input.release();
+    this.use = null;
+    if (m !== 'flying' && m !== 'lane' && this.canopy) this.canopy.frame.visible = false;
     this.canvas.classList.toggle('flying', !['title', 'docked'].includes(m));
   }
 
@@ -192,14 +267,20 @@ export class Game {
 
   private toTitle(): void {
     this.paused = false;
-    const saved = loadPilot(localStorage);
+    const saved = this.checkpoints.load();
     this.pilot = saved ?? newPilot('', '#e0762f', 1);
-    const at = findStation(this.pilot.lastStation)!;
-    this.enterSystem(at.system.id);
-    this.orbit.copy(v3(at.station.pos));
+    this.enterSystem('halden', true);
     this.player.mesh.visible = false;
     this.setMode('title');
-    this.hud.clear();
+    this.plotted = null;
+    this.radio.length = this.hud.heard.length = 0;
+    this.storyFx = this.radioWait = this.counterSlip = 0;
+    this.flash = this.hurt = 0;
+    this.sighted.clear();
+    this.card.hide();
+    this.sound.gate(0, 0);
+    this.sound.ambience(0, 0, 0);
+    this.hud.reset();
     const begin = (p: Pilot) => {
       this.sound.start();
       this.pilot = p;
@@ -207,40 +288,115 @@ export class Game {
       this.enterSystem(home.system.id);
       this.dock(home.station, true);
     };
-    this.ui.title(saved, () => begin(saved!), (name, paint) => begin(newPilot(name, paint, crypto.getRandomValues(new Int32Array(1))[0])));
+    this.ui.title(saved, () => begin(saved!),
+      (name, paint) => begin(newPilot(name, paint, crypto.getRandomValues(new Int32Array(1))[0])),
+      begin,
+      (paint) => {
+        const hull = hullOf(paint ? 'wren' : saved?.ship);
+        if (this.hullDef !== hull) {
+          dispose(this.player.mesh);
+          this.hullDef = hull;
+          this.player.mesh = buildShip(hull.model, paint ?? saved!.paint);
+          this.player.radius = hull.radius;
+          this.world.scene.add(this.player.mesh);
+        }
+        this.player.mesh.userData.paint.set(paint ?? saved!.paint);
+      });
   }
 
   private save(): void {
-    savePilot(localStorage, this.pilot);
+    this.checkpoints.save(this.pilot);
   }
 
   private pause(): void {
     if (this.paused) return;
-    this.paused = true;
-    this.input.release();
-    this.canvas.classList.remove('flying');
-    this.sound.ambience(0, 0, 0);
-    this.sound.gate(0, 0);
-    this.ui.pause(() => this.resume(), () => this.toTitle(), { objective: objectiveText(this.pilot, this.world.def.id), heard: this.radioLog.slice().reverse() });
+    this.freeze();
+    this.ui.pause(() => this.resume(), () => this.toTitle(), () => this.openPhoto(), { objective: objectiveText(this.pilot, this.world.def.id), heard: this.hud.recent.slice().reverse(), jobs: this.career.objectives() });
   }
 
   private resume(): void {
     this.paused = false;
+    this.last = performance.now();
+    this.sound.wake();
     this.ui.close();
     this.setMode(this.mode);
   }
 
+  private openPhoto() {
+    if (this.photo) return;
+    const docked = this.mode === 'docked';
+    const original = this.camera.clone(), ship = this.player.mesh;
+    const trail = this.trails.get(this.player)?.mesh;
+    const visible = trail?.visible;
+    const lens = this.post.lens.uniforms;
+    const effects = [lens.flash.value, lens.hurt.value, lens.wrong.value];
+    lens.flash.value = lens.hurt.value = lens.wrong.value = 0;
+    this.camera.layers.enable(1);
+    if (this.canopy) this.canopy.frame.visible = false;
+    this.world.scene.userData.menu = true;
+    this.uiRoot.classList.add('framing');
+    this.paused = true;
+    this.redraw = true;
+    this.photo = new Photo({
+      system: this.world.def.name,
+      subject: docked ? findStation(this.pilot.lastStation)!.station.name : this.hullDef.name,
+      center: docked ? this.orbit : this.player.body.pos,
+      distance: docked ? 800 : this.hullDef.camera * 1.48,
+      orientation: docked ? new THREE.Quaternion() : this.player.body.quat,
+      ship: !docked,
+      redraw: () => { this.redraw = true; },
+      showShip: enabled => {
+        ship.visible = enabled;
+        if (trail) trail.visible = enabled && !!visible;
+      },
+      capture: done => {
+        // Read the WebGL buffer in the same tick as the draw. No need to
+        // preserve every frame, and DOM controls never appear in the PNG.
+        this.drawPhoto();
+        this.canvas.toBlob(done, 'image/png');
+      },
+      close: () => {
+        this.photo = null;
+        this.uiRoot.classList.remove('framing');
+        this.paused = !docked;
+        this.world.scene.userData.menu = docked;
+        this.camera.copy(original);
+        if (this.canopy) this.canopy.frame.visible = !docked && this.cockpit;
+        ship.visible = !docked;
+        if (trail) trail.visible = !!visible;
+        [lens.flash.value, lens.hurt.value, lens.wrong.value] = effects;
+        this.resize();
+        this.last = performance.now();
+        this.world.update(this.time, this.camera.position, docked ? undefined : this.player.body.vel);
+      },
+    });
+  }
+
+  private drawPhoto() {
+    this.photo!.compose(this.camera);
+    this.world.update(this.time, this.camera.position);
+    this.post.draw(this.world.scene);
+  }
+
   private key(k: string): void {
-    if (k === 'KeyM') this.hud.say(this.sound.toggleMute() ? 'Sound off' : 'Sound on');
+    if (k === 'KeyM') {
+      this.ui.mute();
+      if (!this.ui.open) this.hud.say(this.options.muted ? 'Sound off' : 'Sound on');
+    }
     if (this.paused) {
-      if (k === 'KeyP' || k === 'Escape' || k === 'KeyH' || k === 'KeyJ') this.resume();
+      if (k === 'KeyP' || k === 'Escape' || k === 'KeyH' || k === 'KeyJ' || k === 'KeyL') this.resume();
       return;
     }
     if (this.mode !== 'flying' && this.mode !== 'lane') return;
     if (k === 'KeyP' || k === 'Escape' || k === 'KeyH') return this.pause();
     if (k === 'KeyJ') return this.openChart();
+    if (k === 'KeyL') return this.openNav();
     if (k === 'KeyN') {
-      this.nav = (this.nav + 1) % this.navs.length;
+      this.disengage();
+      // Jobs, routes and the campaign may share a station or gate.
+      const stops = this.stops();
+      const here = stops.findIndex(n => n.pos.equals(this.navs[this.nav].pos));
+      this.nav = this.navs.indexOf(stops[(here + 1) % stops.length]);
       this.sound.click();
     }
     if (k === 'KeyT') this.nextTarget();
@@ -249,28 +405,34 @@ export class Game {
       this.sound.interior(this.cockpit);
       this.hud.say(this.cockpit ? 'Cockpit view' : 'Chase view');
     }
-    if (this.mode === 'flying' && (k === 'MouseRight' || k === 'KeyR')) this.fireMissile();
+    if (this.mode === 'flying' && (k === 'MouseRight' || k === 'KeyR')) {
+      this.disengage();
+      this.fireMissile();
+    }
     if (this.mode === 'flying' && k === 'KeyX') this.dropFlares();
     if (this.mode === 'lane') {
       if (k === 'KeyF') this.leaveLane();
       return;
     }
     const b = this.player.body;
-    if (k === 'KeyF') this.use?.go();
+    if (k === 'KeyF') return this.findUse()?.go();
     if (this.career.key(k, b.pos)) return;
     if (k === 'KeyC') {
-      b.toggleCruise();
-      this.autopilot = false;
+      const manual = b.cruise === 'off';
+      this.disengage();
+      if (manual || b.cruise !== 'off') b.toggleCruise();
       if (b.cruise === 'charging') this.sound.surge();
     }
     if (k === 'KeyZ') {
+      this.disengage();
       b.drift = !b.drift;
       if (b.drift) b.dropCruise();
     }
     if (k === 'KeyG') {
-      this.autopilot = !this.autopilot;
-      b.drift = false;
-      this.hud.say(this.autopilot ? `Autopilot to ${this.navs[this.nav].name}` : 'Autopilot off');
+      if (this.autopilot) {
+        this.disengage();
+        this.hud.say('Autopilot off');
+      } else this.engage();
     }
     if (k === 'Space') {
       this.mouseFlight = !this.mouseFlight;
@@ -280,8 +442,11 @@ export class Game {
 
   // ---------------------------------------------------------------- systems, docking, gates
 
-  private enterSystem(id: string): void {
+  private enterSystem(id: string, backdrop = false): void {
+    this.disengage();
+    this.laneRide = null;
     this.world?.dispose();
+    this.canopy = null;
     this.npcs = [];
     for (const t of this.trails.values()) t.dispose();
     this.trails.clear();
@@ -290,7 +455,11 @@ export class Game {
     this.shots.clear();
     this.missiles.clear();
     const def = SYSTEMS[id];
-    this.world = new World(this.renderer, def);
+    this.world = new World(this.renderer, def, backdrop);
+    this.world.scene.userData.calm = this.calm;
+    this.lockOn = null;
+    this.lockT = this.cool = this.missileCool = 0;
+    this.inHazard = null;
 
     this.makePlayer();
     const s = this.player;
@@ -302,6 +471,7 @@ export class Game {
     this.missiles = new Missiles();
     this.world.scene.add(s.mesh, this.shots.mesh, this.sparks.group, this.missiles.group);
 
+    if (backdrop) return;
     this.zones = def.pirates.map((z) => ({ pos: v3(z.pos), count: z.count, wait: 0 }));
     for (const z of this.zones) this.fillZone(z);
     for (const l of this.world.lanes) {
@@ -319,6 +489,7 @@ export class Game {
     this.baseNavs = [
       ...def.stations.map((o) => ({ name: o.name, pos: v3(o.pos) })),
       ...this.gateNavs.keys(),
+      ...def.planets.map(p => ({ name: p.name, pos: v3(p.pos), radius: p.radius })),
       ...(def.landmarks ?? []).map((l) => ({ name: l.name, pos: v3(l.pos) })),
       ...this.world.lanes.flatMap((l) => [
         { name: `${l.def.name}, near end`, pos: l.from },
@@ -348,6 +519,25 @@ export class Game {
       if (g === next) flagged = nav;
     }
     return flagged;
+  }
+
+  private preferredNav(arrival?: GateDef): Nav | null {
+    const pinned = this.navs.find(n => n.job && n.job === this.pilot.career?.tracked);
+    // Keep the story accessible on detours without directing pilots straight
+    // back through the gate they just chose to cross.
+    const back = arrival && this.storyNav?.pos.equals(v3(arrival.pos));
+    return this.markRoute() ?? pinned ?? (back ? null : this.storyNav);
+  }
+
+  private stops(): Nav[] {
+    const stops = new Map<string, Nav>();
+    for (const n of this.navs) {
+      const key = n.pos.toArray().join(',');
+      const current = stops.get(key);
+      if (current?.name.startsWith('▸') || (current?.job && current.job === this.pilot.career?.tracked)) continue;
+      stops.set(key, n);
+    }
+    return [...stops.values()];
   }
 
   /** Radiation, ion storms and corrosive clouds: see HAZARD_RATES. */
@@ -395,19 +585,55 @@ export class Game {
       ...this.career.chartInfo(),
       click: () => this.sound.click(),
       onPlot: (to) => {
+        this.disengage();
         this.plotted = to;
-        const nav = this.markRoute();
-        if (nav && this.mode !== 'docked') this.nav = this.navs.indexOf(nav);
+        const nav = this.preferredNav();
+        if (this.mode !== 'docked' && nav) this.nav = this.navs.indexOf(nav);
       },
     };
   }
 
-  private openChart(): void {
+  private openNav(): void {
     if (this.paused) return;
+    this.freeze();
+    const from = this.player.body.pos;
+    const points = new Set<string>();
+    const options = this.navs.map((n, index) => {
+      const type = n === this.storyNav ? 'Story' : n.job ? 'Job' : this.gateNavs.has(n) ? 'Gate' :
+        !this.baseNavs.includes(n) ? 'Signal' :
+        this.world.def.stations.some(st => n.pos.equals(v3(st.pos))) ? 'Station' :
+        this.world.def.planets.some(p => n.pos.equals(v3(p.pos))) ? 'Planet' :
+        this.world.lanes.some(l => l.from === n.pos || l.to === n.pos) ? 'Lane' : 'Landmark';
+      const selected = index === this.nav;
+      const rank = selected ? 0 : type === 'Story' || n.job || n.name.startsWith('▸') ? 1 : type === 'Signal' ? 2 : type === 'Lane' ? 4 : 3;
+      return { index, name: n.name, type, selected, rank, point: n.pos.toArray().join(','), distance: remaining(from, n) };
+    }).sort((a,b) => a.rank - b.rank || a.distance - b.distance).filter(n => {
+      if (points.has(n.point)) return false;
+      points.add(n.point);
+      return true;
+    });
+    this.ui.navigation(this.world.def.name, options, this.mode === 'flying', (i, fly) => {
+      this.nav = i;
+      this.disengage();
+      this.sound.click();
+      this.resume();
+      if (fly) this.key('KeyG');
+    }, () => this.resume());
+  }
+
+  private freeze(): void {
     this.paused = true;
+    this.input.active = false;
     this.input.release();
+    this.uiRoot.classList.add('paused');
     this.canvas.classList.remove('flying');
     this.sound.ambience(0, 0, 0);
+    this.sound.gate(0, 0);
+  }
+
+  private openChart(): void {
+    if (this.paused) return;
+    this.freeze();
     this.ui.starchart(starChart(this.chartOptions()), () => this.resume());
   }
 
@@ -415,11 +641,14 @@ export class Game {
   private refreshNavs(): void {
     const was = this.navs[this.nav];
     this.navs = [...this.baseNavs, ...this.career.navs(), ...(this.storyNav ? [this.storyNav] : [])];
-    const i = was ? this.navs.findIndex((n) => n.pos === was.pos || n.name === was.name) : -1;
-    if (i >= 0) this.nav = i;
-    else {
-      this.nav = Math.min(this.nav, this.navs.length - 1);
-      this.autopilot = false;
+    const i = was ? this.navs.findIndex(n => was.job ? n.job === was.job : n.pos.equals(was.pos) && n.name === was.name) : -1;
+    if (i >= 0) {
+      this.nav = i;
+      if (!was.pos.equals(this.navs[i].pos)) this.disengage();
+    } else {
+      const next = this.preferredNav();
+      this.nav = next ? this.navs.indexOf(next) : 0;
+      this.disengage();
     }
   }
 
@@ -449,6 +678,8 @@ export class Game {
   }
 
   private addNpc(n: Npc): void {
+    distantContact(n.mesh, n.radius, n.team === 'pirate');
+    n.syncMesh(0);
     this.npcs.push(n);
     this.world.scene.add(n.mesh);
   }
@@ -459,7 +690,10 @@ export class Game {
     }
   }
 
-  private dock(st: StationDef, quiet = false): void {
+  private dock(st: StationDef, quiet = false, notice?: string): void {
+    this.arrivalStart = this.hud.sequence;
+    if (notice) this.hud.say(notice, 'warn');
+    if (this.world.backdrop) this.enterSystem(this.world.def.id);
     const p = this.pilot;
     if (!quiet) {
       const line = takeArmed(p, 'dock') ? wrongClearance(p, st.name) : `${st.name}: ${p.callsign}, cleared for bay ${1 + Math.floor(Math.random() * 12)}.`;
@@ -472,16 +706,18 @@ export class Game {
     if (log) rumors.push(log);
     p.lastStation = st.id;
     p.hull = this.player.hull;
-    if (!quiet) this.career.docked(st);
     notePrices(p, st);
     const story = [...storyEvent(p, { type: 'dock', station: st.id }), ...(quiet ? [] : storyBeat(p, 'dock', st.id))];
+    if (!quiet) this.career.docked(st);
     rumors.unshift(...storyTalk(p, st.id));
     this.save();
     if (!quiet) this.sound.clamp();
     this.setMode('docked');
-    this.autopilot = false;
+    this.disengage();
     this.orbit.copy(v3(st.pos));
     this.player.mesh.visible = false;
+    for (const trail of this.trails.values()) trail.dispose();
+    this.trails.clear();
     this.hud.clear();
     this.openStation(st, rumors, this.tellDocked(story));
   }
@@ -492,7 +728,11 @@ export class Game {
     const choice = choiceHere(p, st.id);
     const choices = choice?.options ?? [];
     if (choice?.lines.length) scenes = [...scenes, { title: choice.title, lines: choice.lines }];
-    this.ui.station(st, p, rumors, { changed: () => this.save(), click: () => this.sound.click(), launch: () => this.launch(st), chart: () => starChart(this.chartOptions()) }, {
+    this.ui.station(st, p, rumors, {
+      changed: () => this.save(), click: () => this.sound.click(), launch: () => this.launch(st),
+      chart: () => starChart(this.chartOptions()), quit: () => this.toTitle(), saved: () => this.checkpoints.persisted,
+      photo: () => this.openPhoto(),
+    }, {
       scenes,
       choices,
       choose: (id) => {
@@ -502,7 +742,12 @@ export class Game {
         this.openStation(st, rumors, [...scenes, ...this.tellDocked(notes)]);
       },
       mission: m ? `Act ${m.act}, ${ACTS[m.act]}: ${m.title}` : '',
-      objective: objectiveText(p, this.world.def.id),
+      notices: this.hud.recent.filter(l => l.id > this.arrivalStart && !l.text.startsWith('Objective:') && !l.text.startsWith('New story mission:')).map(l => l.text),
+      deliver: () => {
+        const notes = storyEvent(p, { type: 'dock', station: st.id });
+        this.save();
+        this.openStation(st, rumors, [...scenes, ...this.tellDocked(notes)]);
+      },
       journal: journal(p),
       history: storySoFar(p),
       shown: shown(p),
@@ -525,10 +770,18 @@ export class Game {
     s.shield = s.shieldMax;
     this.energy = 1;
     this.flares = FLARES;
-    // Leave facing the way most traffic goes: the lane mouth nearest this station.
+    this.hud.clearComms();
+    this.career.launched(st);
+    // Explicit routes and tracked work take priority over the campaign.
     const here = v3(st.pos);
     const mouth = this.world.lanes.flatMap((l) => [l.from, l.to]).sort((a, c) => a.distanceTo(here) - c.distanceTo(here))[0];
-    const dir = mouth.clone().sub(here).setY(0).normalize();
+    this.refreshNavs();
+    this.syncStory();
+    const selected = this.preferredNav();
+    this.nav = selected ? this.navs.indexOf(selected) : Math.max(0, this.navs.findIndex(n => n.pos === mouth));
+    const goal = this.navs[this.nav];
+    const first = fastestLane(here, goal, this.world.lanes, b.stats.cruise)?.entry ?? goal.pos;
+    const dir = (first.equals(here) ? mouth ?? here.clone().add(new THREE.Vector3(0,0,-1)) : first).clone().sub(here).normalize();
     b.pos.copy(here).addScaledVector(dir, 330);
     b.face(dir);
     b.vel.copy(dir).multiplyScalar(40);
@@ -537,16 +790,12 @@ export class Game {
     b.dropCruise();
     s.mesh.visible = true;
     this.camQuat.copy(b.quat);
-    this.nav = this.navs.findIndex((n) => n.pos === mouth);
-    this.syncStory();
-    if (this.storyNav) this.nav = this.navs.indexOf(this.storyNav);
     this.setMode('flying');
     this.sound.release();
     this.sound.clamp(true);
     this.hud.say(`${st.name}: Clear skies, ${this.pilot.callsign}.`);
     const beat = storyBeat(this.pilot, 'launch', this.world.def.id);
     if (beat.length) this.tell(beat);
-    this.career.launched(st);
   }
 
   private enterGate(gate: GateDef): void {
@@ -558,19 +807,25 @@ export class Game {
     this.storyAfterJump = storyEvent(p, { type: 'jump', to: gate.to, wrong });
     this.save();
     this.setMode('transit');
-    this.autopilot = false;
+    this.disengage();
     this.hud.clear();
     this.sound.surge();
     this.flash = 1;
     const seep = Math.max(seepOf(p, rec.from), seepOf(p, rec.to));
     this.transit = { gate, t: 0, length: wrong === 'long-transit' ? 17 : 4.5, wrong, knocks: 0, seep };
     // Building the next system takes a moment, so do it behind the flash.
+    this.card.enter(this.world.def.name, SYSTEMS[gate.to].name);
+    const { uniforms } = this.tunnel.mat;
+    uniforms.startLight.value.set(this.world.look.nebula.colors[0]);
     this.enterSystem(gate.to);
+    uniforms.endLight.value.set(this.world.look.nebula.colors[1]);
+    uniforms.sky.value = this.world.skyTexture;
   }
 
   private arrive(): void {
     const { gate, wrong } = this.transit!;
     this.transit = null;
+    this.tunnel.mat.uniforms.sky.value = null;
     const def = this.world.def.gates.find((g) => g.id === gate.toGate)!;
     const at = v3(def.pos);
     const inward = v3(this.world.def.stations[0].pos).sub(at).normalize();
@@ -586,8 +841,7 @@ export class Game {
     this.setMode('flying');
     this.hud.say(`${this.world.def.name} system, ${FACTIONS[this.world.def.faction]?.name ?? 'unclaimed'} space. Jump ${this.pilot.jumps.length} logged.`);
     this.career.arrived();
-    const mouth = this.world.lanes.flatMap((l) => [l.from, l.to]).sort((m, n) => m.distanceTo(at) - n.distanceTo(at))[0];
-    this.nav = this.navs.findIndex((n) => n.pos === mouth);
+    this.refreshNavs(); // Customs may have seized a delivery.
     const next = this.plotted ? routeGate(this.world.def.id, this.plotted) : null;
     if (next) this.hud.say(`Route to ${SYSTEMS[this.plotted!].name}: take the ${next.name}.`);
     this.card.show(this.world.def, this.visits(this.world.def.id) <= 1 ? 'First visit.' : '');
@@ -596,6 +850,8 @@ export class Game {
     this.arrivedAt = this.time;
     this.tell([...this.storyAfterJump, ...storyBeat(this.pilot, 'jump', this.world.def.id)]);
     this.storyAfterJump = [];
+    const selected = this.preferredNav(def);
+    this.nav = selected ? this.navs.indexOf(selected) : 0;
 
     const right = new THREE.Vector3(1, 0, 0).applyQuaternion(b.quat);
     // Spawn it where it wants to be, behind you. At the gate it would start inside its own vanishing range.
@@ -738,8 +994,6 @@ export class Game {
       return;
     }
     this.hud.transmission(l.who, l.text, !!l.fx);
-    this.radioLog.push(l);
-    if (this.radioLog.length > 12) this.radioLog.shift();
     if (l.fx) this.sting(l.fx);
     else this.sound.comm();
     this.radioWait = 1.6 + l.text.length * 0.035;
@@ -757,7 +1011,11 @@ export class Game {
     if (spot && spot.system === def.id) this.storyNav = { name: `\u25C6 ${spot.label}`, pos: v3(spot.pos) };
     else if (st) this.storyNav = { name: `\u25C6 ${st.name}`, pos: v3(st.pos) };
     // Somewhere else: point at the next gate on the way.
-    else if (gate) this.storyNav = { name: `\u25C6 ${gate.name}, toward ${SYSTEMS[objectiveSystem(p)!]?.name}`, pos: v3(gate.pos) };
+    else if (gate) {
+      const goal = objectiveSystem(p);
+      const via = goal && gate.to !== goal ? ' → ' + SYSTEMS[goal].name : '';
+      this.storyNav = { name: '◆ ' + gate.name + via, pos: v3(gate.pos) };
+    }
     if (this.storyNav) this.navs.push(this.storyNav);
     if (wasSelected || this.nav >= this.navs.length) this.nav = this.storyNav ? this.navs.length - 1 : 0;
 
@@ -790,25 +1048,27 @@ export class Game {
 
   // ---------------------------------------------------------------- lanes
 
-  private enterLane(lane: Lane, s: number): void {
+  private enterLane(lane: Lane, s: number, automatic = false): void {
     const b = this.player.body;
     const part = s / lane.length;
     const sign = part < 0.15 ? 1 : part > 0.85 ? -1 : b.forward().dot(lane.dir) >= 0 ? 1 : -1;
     const ambush = this.pilot.jumps.length > 0 && Math.random() < 0.22 ? lane.length * (0.35 + Math.random() * 0.3) : -1;
     this.laneRide = { lane, s: THREE.MathUtils.clamp(s, 0, lane.length), sign, speed: b.vel.length(), ambush };
-    this.autopilot = false;
+    if (!automatic) this.disengage();
     b.drift = false;
     b.dropCruise();
     this.setMode('lane');
     this.sound.surge();
   }
 
-  private leaveLane(): void {
+  private leaveLane(completed = false): void {
     const b = this.player.body;
     b.vel.copy(b.forward()).multiplyScalar(140);
     b.throttle = 1;
     this.laneRide = null;
     this.setMode('flying');
+    if (completed && this.course) this.engage();
+    else this.disengage();
     this.sound.release();
   }
 
@@ -839,38 +1099,76 @@ export class Game {
       this.sound.alarm();
     } else if (left < 25) {
       b.face(dir);
-      this.leaveLane();
+      this.leaveLane(true);
     }
   }
 
   // ---------------------------------------------------------------- flight
 
+  /** The selected destination remains marked while the helm takes intermediate
+   * rings. Pilots still choose when to dock, jump and scan. */
+  private engage(): void {
+    const b = this.player.body, target = this.navs[this.nav];
+    this.course = plotCourse(b.pos, target, this.world.lanes, [...this.world.solids, ...this.world.rocks], b.stats.cruise);
+    b.drift = false;
+    this.input.x = this.input.y = 0;
+    const via = this.course.passage?.lane.def.name;
+    this.hud.say('Autopilot to ' + target.name + (via ? ' via ' + via : ''));
+  }
+
+  private disengage(): void {
+    if (this.course && this.player) this.player.body.dropCruise();
+    this.course = null;
+  }
+
+  private autoControls(): Controls {
+    const b = this.player.body, course = this.course!, target = this.navs[this.nav];
+    if (!course.destination.equals(target.pos)) {
+      this.disengage();
+      b.throttle = 0;
+      return IDLE;
+    }
+    const action = followCourse(b, course);
+    if (action === 'board') {
+      const { lane, sign } = course.passage!;
+      this.enterLane(lane, sign > 0 ? 0 : lane.length, true);
+      return IDLE;
+    }
+    if (action === 'arrived') {
+      this.disengage();
+      this.hud.say(`Arrived at ${target.name}`, 'good');
+      this.sound.click();
+      return IDLE;
+    }
+    return action;
+  }
+
   private controls(dt: number): Controls {
     const { input } = this, b = this.player.body;
     const thrust = input.axis('KeyS', 'KeyW'), strafe = input.axis('KeyA', 'KeyD');
-    if (thrust || strafe) this.autopilot = false;
+    const lever = input.throttle;
+    const manual = thrust || strafe || input.axis('KeyE', 'KeyQ') || lever !== null || input.firing ||
+      input.down('ShiftLeft') || input.down('ShiftRight') ||
+      (input.touch ? Math.hypot(input.stickX, input.stickY) > .12 : this.mouseFlight && Math.hypot(input.x, input.y) > .2);
+    if (manual) this.disengage();
+    if (lever !== null) {
+      b.throttle = lever;
+      input.throttle = null;
+      b.drift = false;
+      b.dropCruise();
+    }
     if (thrust < 0 && b.cruise !== 'off') b.dropCruise();
     b.throttle = THREE.MathUtils.clamp(b.throttle + thrust * dt * 0.9, 0, 1);
     const boost = (input.down('ShiftLeft') || input.down('ShiftRight')) && this.energy > 0.02 && b.cruise === 'off' && !b.drift;
 
-    if (this.autopilot) {
-      const to = this.navs[this.nav].pos, d = b.pos.distanceTo(to), s = b.steer(to);
-      if (d > 2600 && b.cruise === 'off' && s.off < 0.3) b.toggleCruise();
-      if (d < 1500 && b.cruise !== 'off') b.dropCruise();
-      b.throttle = d < 420 ? 0 : 1;
-      if (d < 420) {
-        this.autopilot = false;
-        this.hud.say(`Arrived at ${this.navs[this.nav].name}`);
-      }
-      return { ...IDLE, yaw: s.yaw, pitch: s.pitch, boost };
-    }
-    const curve = (v: number) => {
-      const a = Math.max(0, Math.abs(v) - 0.05) / 0.75;
-      return Math.sign(v) * Math.min(1, Math.pow(a, 1.25));
-    };
+    if (this.autopilot) return this.autoControls();
+    const curve = (v: number) => steeringCurve(v, this.options.sensitivity);
+    const steering = input.touch || this.mouseFlight;
+    const x = input.touch ? input.stickX : input.x * Math.min(1.5, this.camera.aspect);
+    const y = input.touch ? input.stickY : input.y;
     return {
-      yaw: this.mouseFlight ? -curve(input.x * Math.min(1.5, this.camera.aspect)) : 0,
-      pitch: this.mouseFlight ? curve(input.y) : 0,
+      yaw: steering ? -curve(x) : 0,
+      pitch: steering ? curve(this.options.invert ? -y : y) : 0,
       roll: input.axis('KeyE', 'KeyQ'),
       strafe,
       boost,
@@ -889,7 +1187,7 @@ export class Game {
         if (into <= 0) continue;
         b.vel.addScaledVector(n, into * 1.5);
         b.dropCruise();
-        this.autopilot = false;
+        this.disengage();
         if (into > 12) this.sound.bump(into / 120);
         if (into > 45) this.damagePlayer(into * 0.12);
       }
@@ -908,7 +1206,7 @@ export class Game {
     if (s.hull > 0 || this.mode === 'dead') return;
     this.setMode('dead');
     this.deadT = 3.5;
-    this.autopilot = false;
+    this.disengage();
     s.mesh.visible = false;
     this.sparks.explode(s.body.pos, s.radius / 9);
     this.sound.boom();
@@ -924,8 +1222,7 @@ export class Game {
     p.hull = HULL_MAX;
     const home = findStation(p.lastStation) ?? findStation(START_STATION)!;
     this.enterSystem(home.system.id);
-    this.dock(home.station, true);
-    this.hud.say(`Rescue tug recovered you. Cargo lost, ${fee} cr salvage fee.`, 'warn');
+    this.dock(home.station, true, `Rescue tug recovered you. Cargo lost, ${fee} cr salvage fee.`);
   }
 
   private shoot(dt: number): THREE.Vector3 | null {
@@ -940,7 +1237,7 @@ export class Game {
         leadPoint = lead(b.pos, b.vel, to.pos, to.vel, SHOT_SPEED);
         // Aim help: close to the lead marker counts as on it.
         const angle = leadPoint.clone().sub(this.camera.position).angleTo(ray);
-        aim = angle < 0.045 ? leadPoint.clone() : this.camera.position.clone().addScaledVector(ray, leadPoint.distanceTo(this.camera.position));
+        aim = this.options.assist && angle < (this.input.touch ? .16 : .045) ? leadPoint.clone() : this.camera.position.clone().addScaledVector(ray, leadPoint.distanceTo(this.camera.position));
       }
     }
     const h = this.hullDef;
@@ -1033,7 +1330,9 @@ export class Game {
   private findUse(): Use | null {
     const at = this.player.body.pos, def = this.world.def;
     for (const st of def.stations) if (v3(st.pos).distanceTo(at) < 650) return { label: `F  Dock at ${st.name}`, go: () => this.dock(st) };
-    for (const g of def.gates) if (v3(g.pos).distanceTo(at) < 750) return { label: gatePrompt(this.pilot, g.id, SYSTEMS[g.to].name), go: () => this.enterGate(g) };
+    if (this.time - this.arrivedAt >= 2) {
+      for (const g of def.gates) if (v3(g.pos).distanceTo(at) < 750) return { label: gatePrompt(this.pilot, g.id, SYSTEMS[g.to].name), go: () => this.enterGate(g) };
+    }
     for (const l of this.world.lanes) {
       const s = at.clone().sub(l.from).dot(l.dir);
       if (s < -450 || s > l.length + 450) continue;
@@ -1071,7 +1370,7 @@ export class Game {
       if (shielded) ship.flashShield(shot.pos);
       if (ship === this.player) return this.damagePlayer(shot.damage);
       ship.hit(shot.damage);
-      if (shot.from === this.player) this.sound.impact(shielded, shot.pos);
+      if (shot.from === this.player) { this.hud.hit(); this.sound.impact(shielded, shot.pos); }
       if (ship.hull <= 0) this.killed(ship as Npc);
     });
     this.missiles.update(dt, reachable ? [this.player, ...this.npcs] : this.npcs, this.sparks, (ship, m) => {
@@ -1130,37 +1429,52 @@ export class Game {
   // ---------------------------------------------------------------- frame
 
   private frame(dt: number): void {
+    if (this.photo) return this.drawPhoto();
     if (this.paused) return this.post.draw(this.mode === 'transit' ? this.tunnel.scene : this.world.scene);
     this.time += dt;
     const lens = this.post.lens.uniforms, seep = seepOf(this.pilot, this.world.def.id);
     this.flash = Math.max(0, this.flash - dt * 1.6);
     this.hurt = Math.max(0, this.hurt - dt * 1.8);
     lens.t.value = this.time % 100;
-    lens.flash.value = this.flash;
+    lens.flash.value = this.flash * (this.calm ? .16 : 1);
     lens.hurt.value = this.hurt;
     this.storyFx = Math.max(0, this.storyFx - dt * 0.7);
-    lens.wrong.value = Math.max(seep * 0.6, this.storyFx * 0.8);
+    lens.wrong.value = Math.max(seep * 0.6, this.storyFx * 0.8) * (this.calm ? .24 : 1);
     if (this.mode !== 'title') this.playRadio(dt);
     this.world.gateSeep.value = seep;
 
     if (this.mode === 'transit') return this.frameTransit(dt);
     if (this.mode === 'title' || this.mode === 'docked') this.frameOrbit();
-    else this.frameFlight(dt);
+    else {
+      const steps = Math.ceil(dt / .05);
+      for (let i = 0; i < steps; i++) {
+        this.frameFlight(dt/steps);
+        if (this.world.scene.userData.menu) break;
+      }
+    }
 
     this.sparks.update(dt);
-    this.world.update(this.time, this.camera.position);
+    this.world.update(this.time, this.camera.position, this.mode === 'lane' || this.mode === 'flying' ? this.player.body.vel : undefined);
     this.post.draw(this.world.scene);
   }
 
   private frameOrbit(): void {
-    const a = this.time * 0.03 + 0.6;
+    if (this.mode === 'title') {
+      flyby(this.camera, this.player, this.world.def.planets[0], this.calm ? 0 : this.time);
+      return;
+    }
+    const a = (this.calm ? 0 : this.time * .022) - .3;
     // Look to one side of the station so it is not hidden behind the menu.
-    const side = this.mode === 'title' ? -1 : 1;
-    this.camera.position.set(Math.sin(a) * 780, 170, Math.cos(a) * 780).add(this.orbit);
-    const right = new THREE.Vector3(Math.cos(a), 0, -Math.sin(a));
+    const framed = innerWidth >= 1060 && innerHeight > 510;
+    const d = framed ? Math.max(814, 1610 / this.camera.aspect) : 795;
+    this.camera.position.set(Math.sin(a) * d, d * .39, Math.cos(a) * d).add(this.orbit);
     this.camera.up.set(0, 1, 0);
-    this.camera.lookAt(this.orbit.clone().addScaledVector(right, side * 240));
-    this.camera.fov = 62;
+    this.camera.lookAt(this.orbit);
+    this.camera.fov = 58;
+    if (framed) {
+      const panel = THREE.MathUtils.clamp(innerWidth * .60, 672, 990);
+      this.camera.rotateY(-Math.atan((panel / innerWidth + .03) * this.camera.aspect * Math.tan(29 * Math.PI / 180)));
+    }
     this.camera.updateProjectionMatrix();
     this.sound.ambience(0.12, 0, seepOf(this.pilot, this.world.def.id) * 0.6);
     this.sound.gate(0, 0);
@@ -1171,12 +1485,15 @@ export class Game {
     x.t += dt;
     const calm = x.wrong === 'long-transit' ? THREE.MathUtils.smoothstep(x.t, 3.5, 6) * (1 - THREE.MathUtils.smoothstep(x.t, x.length - 1, x.length)) : 0;
     u.calm.value = calm;
-    u.t.value += dt;
+    u.still.value = this.calm ? 1 : 0;
+    u.progress.value = x.t/x.length;
+    this.card.advance(u.progress.value);
+    u.t.value += dt * (1 - .94*calm);
     u.seep.value = x.seep;
     // Someone is in the tunnel ahead of you: always when a copy is about to get out, sometimes once it is bad.
     const copy = x.wrong === 'twin' || x.wrong === 'return' || x.wrong === 'phantom' || x.wrong === 'long-transit';
     // Fades in and out over a second or so rather than popping.
-    const glimpse = copy ? THREE.MathUtils.smoothstep(x.t, 1.2, 2.2) : x.seep > 0.35 ? tunnelGlimpse(u.t.value) : 0;
+    const glimpse = copy ? THREE.MathUtils.smoothstep(x.t, 1.2, 2.2) : x.seep > 0.35 ? tunnelGlimpse(u.t.value, this.calm) : 0;
     u.ghost.value = glimpse * (1 - THREE.MathUtils.smoothstep(x.t, x.length - 0.6, x.length));
     this.sound.ambience(0.5 * (1 - calm), 0.8 * (1 - calm), 0);
     // Inside, you hear the gate itself; louder in the long quiet transits.
@@ -1202,9 +1519,10 @@ export class Game {
     else if (this.mode === 'flying') {
       const c = this.controls(dt);
       boost = c.boost;
-      b.step(dt, c);
+      if (this.laneRide) this.rideLane(dt);
+      else b.step(dt, c);
       this.energy = THREE.MathUtils.clamp(this.energy + dt * (boost ? -this.hullDef.boostDrain : this.hullDef.recharge), 0, 1);
-      this.collide();
+      if (!this.laneRide) this.collide();
     } else if ((this.deadT -= dt) <= 0) return this.respawn();
 
     const hadShield = s.shield > 0;
@@ -1237,7 +1555,7 @@ export class Game {
     this.use = this.mode === 'flying' ? this.findUse() : null;
     this.sightLandmarks();
     if (this.mode === 'flying') this.applyHazard(dt);
-    this.hud.objective(objectiveText(this.pilot, this.world.def.id));
+    this.hud.objective(this.career.pinned() ?? objectiveText(this.pilot, this.world.def.id));
     // Landmarks have something to say once, when you come close.
     for (const lm of this.world.def.landmarks ?? []) {
       if (this.mode !== 'flying' || b.pos.distanceTo(v3(lm.pos)) > 1800) continue;
@@ -1249,7 +1567,17 @@ export class Game {
       this.tell(storyEvent(this.pilot, { type: 'reach', system: spot.system, pos: [b.pos.x, b.pos.y, b.pos.z] }));
     }
     const scanPrompt = this.mode === 'flying' ? this.career.prompt(b.pos) : '';
-    this.hud.prompt(this.mode === 'lane' ? 'F  Leave the lane' : [this.use?.label, scanPrompt].filter(Boolean).join('     '));
+    const action = this.mode === 'lane' ? 'F  Leave the lane' : this.use?.label ?? '';
+    if (this.input.touch) {
+      const dest = this.navs[this.nav];
+      this.deck.update({
+        destination: dest.name, range: distanceText(remaining(b.pos, dest)), auto: this.autopilot, throttle: b.throttle,
+        cruise: b.cruise !== 'off', drift: b.drift, cockpit: this.cockpit, use: action, scan: scanPrompt,
+        missiles: missilesOf(this.pilot), flares: this.flares, locked: this.lockT >= LOCK_TIME,
+        incoming: this.missiles.incoming(s).length > 0,
+      });
+    }
+    this.hud.prompt(this.input.touch ? '' : [action, scanPrompt].filter(Boolean).join('     '));
     this.counterSlip = Math.max(0, this.counterSlip - dt);
     if (this.mode === 'flying') this.echo(dt);
     // Klaxon while the hull is critical, faster as it gets worse.
@@ -1259,7 +1587,12 @@ export class Game {
     }
     const slip = this.counterSlip > 0 && this.counterSlip < 6 ? Math.floor((6 - this.counterSlip) * 3) : 0;
 
-    const markers: Marker[] = this.navs.map((n, i) => ({ name: n.name, pos: n.pos, kind: 'nav' as const, selected: i === this.nav }));
+    const markers: Marker[] = [];
+    const selected = this.navs[this.nav];
+    for (const n of this.navs) {
+      if (n !== selected && (n.pos.equals(selected.pos) || markers.some(m => m.pos.equals(n.pos)))) continue;
+      markers.push({ name: n.name, pos: n.pos, kind: 'nav', selected: n === selected });
+    }
     // Mission and signal markers replace the plain nav marker at the same spot.
     for (const m of this.career.markers()) {
       const i = markers.findIndex((o) => o.pos.equals(m.pos));
@@ -1273,22 +1606,29 @@ export class Game {
     const t = this.target;
     this.hud.draw({
       system: this.world.def.name,
+      cockpit: this.cockpit,
+      touch: this.input.touch,
+      calm: this.calm,
+      nav: this.navs[this.nav].name,
+      range: distanceText(remaining(b.pos, this.navs[this.nav])),
       callsign: this.pilot.callsign,
       jumps: this.pilot.jumps.length + slip,
       credits: this.pilot.credits,
       speed,
-      mode: this.mode === 'lane' ? 'Lane' : b.cruise === 'on' ? 'Cruise' : b.cruise === 'charging' ? 'Cruise charging' : b.drift ? 'Drift' : this.autopilot ? 'Autopilot' : boost ? 'Afterburner' : '',
+      mode: this.mode === 'lane' ? (this.autopilot ? 'Auto · Lane' : 'Lane')
+        : this.autopilot ? (b.cruise === 'on' ? 'Auto · Cruise' : 'Autopilot')
+        : b.cruise === 'on' ? 'Cruise' : b.cruise === 'charging' ? 'Charging' : b.drift ? 'Drift' : boost ? 'Afterburner' : '',
       throttle: b.throttle,
       hull: s.hull / HULL_MAX,
       shield: s.shield / s.shieldMax,
       energy: this.energy,
       markers,
-      target: t ? { hull: t.hull / t.hullMax, shield: t.shieldMax ? t.shield / t.shieldMax : 0 } : null,
+      target: t ? { name: t.name, hull: t.hull / t.hullMax, shield: t.shieldMax ? t.shield / t.shieldMax : 0 } : null,
       leadPoint,
       mouseFlight: this.mouseFlight && !this.autopilot,
       aiming: !!leadPoint,
       missiles: { count: missilesOf(this.pilot), lock: this.lockOn ? Math.min(1, this.lockT / LOCK_TIME) : 0, flares: this.flares, incoming: this.missiles.incoming(s).length > 0 },
-      objectives: this.career.objectives(),
+      objectives: this.career.objectives(true),
     }, this.camera, b.pos, this.input.x, this.input.y);
   }
 
@@ -1323,29 +1663,18 @@ export class Game {
   /** Ribbons behind every ship close enough to see them, brighter on the burner. */
   private updateTrails(dt: number): void {
     const cam = this.camera.position, seen = new Set<Ship>();
-    const ships: Ship[] = this.mode === 'dead' ? [...this.npcs] : [this.player, ...this.npcs];
+    const ships: Ship[] = this.mode === 'dead' || this.cockpit ? this.npcs : [this.player, ...this.npcs];
     for (const s of ships) {
-      if (!s.mesh.visible && s !== this.player) continue;
-      if (s.body.pos.distanceToSquared(cam) > 4000 * 4000) continue;
+      if (!s.mesh.visible || s.body.pos.distanceToSquared(cam) > 4000 ** 2) continue;
       seen.add(s);
-      let t = this.trails.get(s);
-      if (!t) {
-        const engines = (s.mesh.userData.engines ?? []) as THREE.Sprite[];
-        const color = engines[0]?.material.color.clone().multiplyScalar(0.5) ?? new THREE.Color('#9fd0ff');
-        t = new Trail(color, s.radius * 0.16 * (engines.length > 1 ? 1.4 : 1));
-        t.mesh.userData.stern = engines.length
-          ? engines.reduce((a, e) => a.add(e.position), new THREE.Vector3()).multiplyScalar(1 / engines.length)
-          : new THREE.Vector3(0, 0, s.radius * 0.6);
-        this.trails.set(s, t);
-        this.world.scene.add(t.mesh);
+      let trail = this.trails.get(s);
+      if (!trail) {
+        trail = new Trail(s.mesh, s.radius, s === this.player);
+        this.trails.set(s, trail);
+        this.world.scene.add(trail.mesh);
       }
       const k = s.body.vel.length() / s.body.stats.speed;
-      // Faint at cruising speed, bright on the burner; nothing when idling or in your own cockpit.
-      const power = s === this.player && this.cockpit ? 0 : THREE.MathUtils.clamp((k - 0.55) * 0.55, 0, 0.8);
-      const head = s.mesh.localToWorld((t.mesh.userData.stern as THREE.Vector3).clone());
-      if (head.distanceTo(t.mesh.userData.last ?? head) > 400) t.reset();
-      t.mesh.userData.last = head.clone();
-      t.update(dt, head, cam, power);
+      trail.update(dt, cam, THREE.MathUtils.clamp((k - .52) * .57, 0, .82));
     }
     for (const [s, t] of this.trails) {
       if (seen.has(s)) continue;
@@ -1357,33 +1686,40 @@ export class Game {
   private updateCamera(dt: number): void {
     const b = this.player.body, cam = this.camera;
     const inside = this.cockpit && this.mode !== 'dead';
-    this.canopy.hidden = !inside;
-    this.player.mesh.traverse((o) => o.layers.set(inside ? 1 : 0));
+    if (inside && !this.canopy) {
+      this.canopy = new Cockpit();
+      this.world.scene.add(this.canopy.frame);
+    }
+    if (this.canopy) this.canopy.frame.visible = inside;
+    if (this.player.mesh.layers.isEnabled(1) !== inside) {
+      this.player.mesh.traverse(o => o.layers.set(inside ? 1 : 0));
+    }
     if (inside) {
       // Eyes in the pilot's seat: the view follows the ship tightly, with a little head sway under g.
       this.camQuat.slerp(b.quat, 1 - Math.exp(-16 * dt));
       const sway = new THREE.Vector3(-b.ang.y * 0.12, -b.ang.x * 0.08, 0);
       cam.position.set(...this.hullDef.cockpit).add(sway).applyQuaternion(this.camQuat).add(b.pos);
       cam.quaternion.copy(this.camQuat);
-      if (this.hurt > 0.05) cam.position.add(new THREE.Vector3().randomDirection().multiplyScalar(this.hurt * 0.12));
+      if (!this.calm && this.hurt > 0.05) cam.position.add(new THREE.Vector3().randomDirection().multiplyScalar(this.hurt * 0.12));
       this.kick = Math.max(0, this.kick - dt * 6);
-      if (this.kick > 0) cam.position.add(new THREE.Vector3(0, 0, this.kick * 0.15).applyQuaternion(this.camQuat));
+      if (!this.calm && this.kick > 0) cam.position.add(new THREE.Vector3(0, 0, this.kick * 0.15).applyQuaternion(this.camQuat));
       const rush = THREE.MathUtils.clamp(b.vel.length() / 420, 0, 1);
-      const fov = 72 + rush * 6 + (this.mode === 'lane' ? 14 : 0);
+      const fov = this.calm ? 72 : 72 + rush * 6 + (this.mode === 'lane' ? 14 : 0);
       cam.fov += (fov - cam.fov) * (1 - Math.exp(-3 * dt));
       cam.updateProjectionMatrix();
       cam.updateMatrixWorld();
+      this.canopy!.align(cam, b.ang, this.player.hull < 35, this.autopilot, this.calm);
       return;
     }
     const rush = THREE.MathUtils.clamp(b.vel.length() / 420, 0, 1), lane = this.mode === 'lane' ? 1 : 0;
     this.camQuat.slerp(b.quat, 1 - Math.exp(-5.5 * dt));
-    const back = this.hullDef.camera;
-    cam.position.set(0, back * 0.24, back + rush * 5).applyQuaternion(this.camQuat).add(b.pos);
+    const back = this.hullDef.camera * Math.max(1.16, 1.08 / cam.aspect);
+    cam.position.set(0, back * (cam.aspect < 1 ? .166 : .215), back + rush * 5).applyQuaternion(this.camQuat).add(b.pos);
     cam.quaternion.copy(this.camQuat);
-    if (this.hurt > 0.05) cam.position.add(new THREE.Vector3().randomDirection().multiplyScalar(this.hurt * 0.35));
+    if (!this.calm && this.hurt > 0.05) cam.position.add(new THREE.Vector3().randomDirection().multiplyScalar(this.hurt * 0.35));
     this.kick = Math.max(0, this.kick - dt * 6);
-    if (this.kick > 0) cam.position.add(new THREE.Vector3(0, 0, this.kick * 0.6).applyQuaternion(this.camQuat));
-    const fov = 62 + rush * 8 + lane * 16;
+    if (!this.calm && this.kick > 0) cam.position.add(new THREE.Vector3(0, 0, this.kick * 0.6).applyQuaternion(this.camQuat));
+    const fov = this.calm ? 65 : 62 + rush * 8 + lane * 16;
     cam.fov += (fov - cam.fov) * (1 - Math.exp(-3 * dt));
     cam.updateProjectionMatrix();
     cam.updateMatrixWorld();

@@ -193,6 +193,13 @@ export class Sound {
   private gateHum: { gain: GainNode; sour: OscillatorNode; whisper: GainNode; breath: GainNode } | null = null;
   private engineVoice: EngineVoice = 'turbine';
   muted = false;
+  private volume = .7;
+
+  mix(volume: number, muted: boolean) {
+    this.volume = volume;
+    this.muted = muted;
+    if (this.ctx) this.master.gain.setTargetAtTime(muted ? 0 : volume * .7, this.ctx.currentTime, .04);
+  }
 
   /**
    * Browsers only allow audio after a click or key press, so call this from one.
@@ -201,7 +208,7 @@ export class Sound {
   start(offline?: BaseAudioContext): void {
     if (this.ctx) return void (this.ctx instanceof AudioContext && this.ctx.resume());
     const ctx = (this.ctx = offline ?? new AudioContext());
-    this.master = new GainNode(ctx, { gain: this.muted ? 0 : 0.5 });
+    this.master = new GainNode(ctx, { gain: this.muted ? 0 : this.volume * .7 });
     const comp = new DynamicsCompressorNode(ctx, { threshold: -14, knee: 12, ratio: 4, attack: 0.004, release: 0.2 });
     this.master.connect(comp).connect(ctx.destination);
 
@@ -376,9 +383,17 @@ export class Sound {
 
   private muffle = false;
 
+  suspend(): void {
+    if (this.ctx && this.ctx instanceof AudioContext) void this.ctx.suspend().catch(() => {});
+  }
+
+  wake(): void {
+    if (this.ctx && this.ctx instanceof AudioContext) void this.ctx.resume().catch(() => {});
+  }
+
   toggleMute(): boolean {
     this.muted = !this.muted;
-    if (this.ctx) this.master.gain.setTargetAtTime(this.muted ? 0 : 0.5, this.ctx.currentTime, 0.05);
+    if (this.ctx) this.master.gain.setTargetAtTime(this.muted ? 0 : this.volume * .7, this.ctx.currentTime, 0.05);
     return this.muted;
   }
 

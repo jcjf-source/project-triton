@@ -133,14 +133,13 @@ export function pressure(p: Pilot | null, st: StationDef, good: GoodId, playSeco
   return v ? v * Math.exp(-Math.max(0, playSeconds - m!.t) / RECOVERY) : 0;
 }
 
-function push(p: Pilot, st: StationDef, good: GoodId, units: number): void {
+function setPressure(p: Pilot, st: StationDef, good: GoodId, v: number): void {
   const c = career(p);
   const now = p.playSeconds;
   const m = (c.market[st.id] ??= { t: now, p: {} });
   // Bring every good up to date before moving the clock.
   for (const g of Object.keys(m.p) as GoodId[]) m.p[g] = pressure(p, st, g, now);
   m.t = now;
-  const v = Math.max(-1, Math.min(1, (m.p[good] ?? 0) + units / GOODS[good].depth));
   if (Math.abs(v) < 1e-4) delete m.p[good];
   else m.p[good] = v;
 }
@@ -150,39 +149,57 @@ function push(p: Pilot, st: StationDef, good: GoodId, units: number): void {
  * events, and climbs while you buy a station out. Pass the pilot to include
  * their own effect on the market.
  */
-function rawPrice(st: StationDef, good: GoodId, playSeconds: number, p: Pilot | null): number {
+function basePrice(st: StationDef, good: GoodId, playSeconds: number): number {
   const drift = makeRng(hash(`${st.id}:${good}:${Math.floor(playSeconds / MARKET_PERIOD)}`))();
-  const pushed = 1 + PRESSURE_SWING * pressure(p, st, good, playSeconds);
-  return GOODS[good].base * baseMult(st, good) * (0.94 + drift * 0.12) * eventMult(st, good, playSeconds) * pushed;
+  return GOODS[good].base * baseMult(st, good) * (0.94 + drift * 0.12) * eventMult(st, good, playSeconds);
+}
+
+function atPressure(base: number, v: number, buying: boolean): number {
+  const unit = base * (1 + PRESSURE_SWING * v);
+  return buying ? Math.max(1, Math.ceil(unit)) : Math.floor(unit * SPREAD);
 }
 
 export function buyPrice(st: StationDef, good: GoodId, playSeconds: number, p: Pilot | null = null): number {
-  return Math.max(1, Math.ceil(rawPrice(st, good, playSeconds, p)));
+  return atPressure(basePrice(st, good, playSeconds), pressure(p, st, good, playSeconds), true);
 }
 
 /** Always below what the station would charge before you bought, so buying and selling straight back never pays. */
 export function sellPrice(st: StationDef, good: GoodId, playSeconds: number, p: Pilot | null = null): number {
-  return Math.floor(rawPrice(st, good, playSeconds, p) * SPREAD);
+  return atPressure(basePrice(st, good, playSeconds), pressure(p, st, good, playSeconds), false);
 }
 
-/** Buys up to `qty`, limited by money and space. Each unit nudges the price up. Returns how many were bought. */
+/** The market moves with each crate. The preview and settlement use the same
+ * simulation, with a single write to market memory when the trade is made. */
+export function quoteTrade(p: Pilot, st: StationDef, good: GoodId, qty: number, side: 'buy' | 'sell') {
+  const buying = side === 'buy';
+  const capacity = buying ? holdSize(p) - cargoUsed(p) : p.cargo[good] ?? 0;
+  const limit = Math.min(Math.floor(qty), capacity);
+  let next = pressure(p, st, good, p.playSeconds);
+  const base = basePrice(st, good, p.playSeconds);
+  const delta = (buying ? 1 : -1) / GOODS[good].depth;
+  let units = 0, total = 0;
+  while (units < limit) {
+    const price = atPressure(base, next, buying);
+    if (buying && total + price > p.credits) break;
+    total += price;
+    next = Math.max(-1, Math.min(1, next + delta));
+    if (Math.abs(next) < 1e-4) next = 0;
+    units++;
+  }
+  return { units, total, next };
+}
+
+/** Buys up to qty, limited by money and space. Returns how many were bought. */
 export function buy(p: Pilot, st: StationDef, good: GoodId, qty: number): number {
-  let n = 0, spent = 0;
-  const room = holdSize(p) - cargoUsed(p);
-  while (n < qty && n < room) {
-    const price = buyPrice(st, good, p.playSeconds, p);
-    if (p.credits < price) break;
-    p.credits -= price;
-    spent += price;
-    career(p).earned.trade -= price;
-    push(p, st, good, 1);
-    n++;
+  const { units, total, next } = quoteTrade(p, st, good, qty, 'buy');
+  if (units) {
+    p.credits -= total;
+    career(p).earned.trade -= total;
+    setPressure(p, st, good, next);
+    addBasis(p, good, units, total);
+    p.cargo[good] = (p.cargo[good] ?? 0) + units;
   }
-  if (n) {
-    addBasis(p, good, n, spent);
-    p.cargo[good] = (p.cargo[good] ?? 0) + n;
-  }
-  return n;
+  return units;
 }
 
 /** Fold `n` units that cost `spent` in total into the average paid for a good. Call before adding them to the hold. */
@@ -200,16 +217,15 @@ export function paidFor(p: Pilot, good: GoodId): number | null {
 
 /** Sells up to `qty`. Each unit nudges the price down. Returns how many were sold. */
 export function sell(p: Pilot, st: StationDef, good: GoodId, qty: number): number {
-  const n = Math.max(0, Math.min(qty, p.cargo[good] ?? 0));
-  for (let i = 0; i < n; i++) {
-    const price = sellPrice(st, good, p.playSeconds, p);
-    p.credits += price;
-    career(p).earned.trade += price;
-    push(p, st, good, -1);
+  const { units, total, next } = quoteTrade(p, st, good, qty, 'sell');
+  if (units) {
+    p.credits += total;
+    career(p).earned.trade += total;
+    setPressure(p, st, good, next);
+    p.cargo[good] = p.cargo[good]! - units;
+    if (!p.cargo[good]) delete p.cargo[good];
   }
-  p.cargo[good] = (p.cargo[good] ?? 0) - n;
-  if (!p.cargo[good]) delete p.cargo[good];
-  return n;
+  return units;
 }
 
 /** Remember what this station was paying, so the market can show the best known place to sell. */

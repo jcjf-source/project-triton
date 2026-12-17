@@ -8,7 +8,7 @@
 const { chromium } = require('playwright');
 const URL = process.env.TRITON_URL ?? 'http://localhost:5199/';
 (async () => {
-  const b = await chromium.launch({ args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'] });
+  const b = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH, args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'] });
   const pg = await b.newPage({ viewport: { width: 400, height: 240 } });
   const errs = [];
   pg.on('pageerror', e => errs.push(e.message));
@@ -47,6 +47,6 @@ const URL = process.env.TRITON_URL ?? 'http://localhost:5199/';
   });
   console.log(JSON.stringify(r, null, 1));
   console.log('ERRORS', JSON.stringify(errs.slice(0, 10)));
-  process.exitCode = errs.length || Object.values(r).some((v) => v && typeof v === 'object' && v.err) ? 1 : 0;
+  process.exitCode = errs.length || typeof r.dockArmed === 'string' || !!r.echo || Object.values(r).some((v) => v && typeof v === 'object' && v.err) ? 1 : 0;
   await b.close();
 })();

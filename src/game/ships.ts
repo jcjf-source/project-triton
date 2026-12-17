@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import type { HullModel } from '../sim/hulls';
+import { joinPlates, plateShape } from './render/assembly';
 import { fitUV, hullMaterial } from './render/materials';
 
 let glowTex: THREE.Texture | null = null;
@@ -46,6 +47,8 @@ function plumeMaterial(color: string): THREE.ShaderMaterial {
   return new THREE.ShaderMaterial({
     uniforms: { color: { value: new THREE.Color(color) }, level: { value: 0.5 }, time: { value: 0 } },
     vertexShader: /* glsl */ `
+      #include <common>
+      #include <logdepthbuf_pars_vertex>
       varying float vT;
       varying vec3 vN;
       varying vec3 vV;
@@ -55,17 +58,21 @@ function plumeMaterial(color: string): THREE.ShaderMaterial {
         vN = normalize(normalMatrix * normal);
         vV = normalize(-mv.xyz);
         gl_Position = projectionMatrix * mv;
+        #include <logdepthbuf_vertex>
       }`,
     fragmentShader: /* glsl */ `
+      #include <common>
+      #include <logdepthbuf_pars_fragment>
       uniform vec3 color;
       uniform float level, time;
       varying float vT;
       varying vec3 vN;
       varying vec3 vV;
       void main() {
+        #include <logdepthbuf_fragment>
         float edge = pow(abs(dot(normalize(vN), normalize(vV))), 1.6);
         float fall = pow(1.0 - vT, 2.2);
-        float flick = 0.85 + 0.15 * sin(time * 61.0 + vT * 24.0) * sin(time * 37.0 - vT * 11.0);
+        float flick = 0.96 + 0.04 * sin(time * 9.0 + vT * 24.0) * sin(time * 7.0 - vT * 11.0);
         // Shock diamonds when the burner is lit.
         float diamonds = 1.0 + smoothstep(1.0, 1.6, level) * 0.6 * pow(abs(sin(vT * 22.0 - time * 3.0)), 6.0) * (1.0 - vT);
         vec3 c = mix(vec3(1.0, 0.97, 0.9) * 2.4, color * 1.6, smoothstep(0.0, 0.45, vT));
@@ -111,10 +118,16 @@ export function buildShip(kind: HullKind, paint: string): THREE.Group {
   const engine = (x: number, y: number, z: number, size: number, color: string) => {
     add(new THREE.CylinderGeometry(size * 0.5, size * 0.62, size * 1.6, 10), dark, [x, y, z], [Math.PI / 2, 0, 0]);
     // Glowing nozzle throat, so the engine reads as hot even from the side.
-    const throat = new THREE.Mesh(new THREE.CircleGeometry(size * 0.48, 16), new THREE.MeshBasicMaterial({ color: new THREE.Color(color).multiplyScalar(3) }));
+    // Ribbed nozzle, cooling collar and an annular light around the core.
+    for (const offset of [.28, .47, .68]) {
+      add(new THREE.TorusGeometry(size * (.62 - offset*.11), size * .047, 5, 18), hull, [x,y,z + offset*size]);
+    }
+    const hot = new THREE.MeshBasicMaterial({ color: new THREE.Color(color).multiplyScalar(4) });
+    add(new THREE.TorusGeometry(size*.477, size*.043, 6, 24), hot, [x,y,z+size*.84]);
+    const throat = new THREE.Mesh(new THREE.CircleGeometry(size * 0.35, 20), hot);
     throat.position.set(x, y, z + size * 0.81);
     g.add(throat);
-    const e = glow(color, size * 2.1, 1.5);
+    const e = glow(color, size * 2.6, 1.45);
     e.position.set(x, y, z + size * 1.1);
     g.add(e);
     engines.push(e);
@@ -122,7 +135,7 @@ export function buildShip(kind: HullKind, paint: string): THREE.Group {
     const p = new THREE.Mesh(plumeGeo, plumeMat);
     p.position.set(x, y, z + size * 0.8);
     p.userData.size = size;
-    p.frustumCulled = false;
+
     g.add(p);
     plumes.push(p);
   };
@@ -130,7 +143,7 @@ export function buildShip(kind: HullKind, paint: string): THREE.Group {
   const nav: { s: THREE.Sprite; phase: number; strobe: boolean }[] = [];
   const lights = (port: Triple, star: Triple, tail: Triple, size = 1) => {
     for (const [p, c, strobe] of [[port, '#ff3030', false], [star, '#30ff60', false], [tail, '#ffffff', true]] as const) {
-      const l = glow(c, size * (strobe ? 3 : 2.2), 3);
+      const l = glow(c, size * (strobe ? 1.4 : 1.15), 3.4);
       l.position.set(...p);
       g.add(l);
       nav.push({ s: l, phase: strobe ? 0.3 : 0, strobe });
@@ -139,16 +152,51 @@ export function buildShip(kind: HullKind, paint: string): THREE.Group {
   const nose = -Math.PI / 2;
 
   if (kind === 'scout') {
-    add(new THREE.ConeGeometry(1.5, 7, 6), hull, [0, 0, -3.2], [nose, 0, 0], [1, 1, 0.7]);
-    add(new THREE.CylinderGeometry(1.5, 1.25, 5, 6), hull, [0, 0, 2.8], [nose, 0, 0], [1, 1, 0.8]);
-    add(new THREE.SphereGeometry(0.95, 12, 8), glass, [0, 0.75, -1.6], [0, 0, 0], [0.8, 0.7, 1.9]);
-    for (const s of [-1, 1]) {
-      add(new THREE.BoxGeometry(5, 0.22, 2.6), hull, [s * 3.3, -0.1, 2.2], [0, s * -0.35, s * -0.12]);
-      add(new THREE.BoxGeometry(1.5, 0.3, 2.7), trim, [s * 4.6, -0.26, 2.7], [0, s * -0.35, s * -0.12]);
-      add(new THREE.BoxGeometry(0.18, 1.9, 1.7), trim, [s * 1.4, 1.2, 4.3], [0.35, 0, s * -0.4]);
-      add(new THREE.CylinderGeometry(0.13, 0.16, 3.4, 6), dark, [s * 2.7, -0.4, -0.4], [Math.PI / 2, 0, 0]);
-      engine(s * 1.35, -0.1, 5.2, 0.95, '#7fd0ff');
+    // Wren: a progressively wider lifting body, split radiators and two exposed
+    // turbine pods. The painted shoulder and wingtip plates follow the cut lines.
+    const bone = plate('#dddcd1', 5);
+    const lamp = new THREE.MeshBasicMaterial({ color: new THREE.Color(1.6, 3.4, 4.8) });
+    const sheet = (pts: [number, number][], width: number, m: THREE.Material, y: number) =>
+      add(plateShape(pts, width), m, [0, y, 0]);
+    sheet([[-.28,-7.7],[.28,-7.7],[1.68,-2.3],[2.1,2.8],[.86,5.45],[-.86,5.45],[-2.1,2.8],[-1.68,-2.3]], .81, dark, -.1);
+    sheet([[-.24,-7.8],[.24,-7.8],[1.4,-2.25],[1.5,1.3],[.69,5.2],[-.69,5.2],[-1.5,1.3],[-1.4,-2.25]], .56, bone, .34);
+    sheet([[-.26,-7.8],[.26,-7.8],[.41,-6.47],[-.41,-6.47]], .16, trim, .58);
+    sheet([[-.52,-3.6],[.52,-3.6],[1.12,.4],[.58,4.91],[-.58,4.91],[-1.12,.4]], .68, hull, .67);
+    // Canopy with a brace and a faired spine behind it.
+    add(new THREE.SphereGeometry(1, 20, 12), glass, [0,.84,-2.42], [-.18,0,0], [.81,.77,2.43]);
+    add(new THREE.TorusGeometry(.8,.055,6,24), dark, [0,.85,-2.08], [-.41,0,0], [1,.97,1]);
+    sheet([[-.67,-.87],[.67,-.87],[.41,3.84],[-.41,3.84]], .41, bone, 1.02);
+    for (let i = 0; i < 7; i++) {
+      add(new THREE.BoxGeometry(.64,.09,.105), dark, [0,1.23,1.3 + .27*i], [-.18,0,0]);
     }
+    const sides = [-1, 1];
+    for (const s of sides) {
+      const wing = (pts: [number, number][], thickness: number, m: THREE.Material, y: number) =>
+        add(plateShape(pts.map(([x,z]) => [x*s,z]), thickness), m, [0,y,0], [0,0,-s*.085]);
+      wing([[1.05,-3.5],[2.12,-2.74],[6.44,3.04],[6.25,4.48],[3.95,3.72],[2,4.26],[1.15,3.6]], .27, dark, .12);
+      wing([[1.35,-2.7],[2,-2.55],[5.99,2.82],[5.91,4.14],[3.95,3.52],[2,4],[1.35,3]], .19, bone, .35);
+      wing([[3.5,-.41],[4.27,.61],[4.27,3.53],[3.5,3.53]], .14, trim, .44);
+      wing([[4.54,.97],[4.71,1.19],[4.71,3.66],[4.54,3.62]], .12, dark, .44);
+      wing([[5.47,2.19],[6.42,3.25],[6.23,4.46],[5.47,4.08]], .27, trim, .34);
+      // Forward cannons, with recoil sleeves.
+      add(new THREE.CylinderGeometry(.125,.155,3.9,10), dark, [s*2.7,-.22,-1.14], [Math.PI/2,0,0]);
+      add(new THREE.CylinderGeometry(.25,.19,1.83,10), hull, [s*2.7,-.22,-.6], [Math.PI/2,0,0]);
+      for (let i=0; i<3; i++) add(new THREE.CylinderGeometry(.17,.17,.13,10), trim, [s*2.7,-.22,-2.9+i*.21], [Math.PI/2,0,0]);
+      // Drive cowlings, inset radiator slats and an illuminated service strip.
+      const x = s*1.83;
+      add(new THREE.CylinderGeometry(.94,.73,5.4,10), hull, [x,0,1.85], [Math.PI/2,0,0]);
+      add(new THREE.CylinderGeometry(.94,.99,2,10), bone, [x,0,3.38], [Math.PI/2,0,0]);
+      add(new THREE.CylinderGeometry(.91,.78,1.7,10), trim, [x,0,.05], [Math.PI/2,0,0]);
+      add(new THREE.CylinderGeometry(.69,.63,.16,10), dark, [x,0,-.89], [Math.PI/2,0,0]);
+      for (let i = 0; i < 6; i++) add(new THREE.BoxGeometry(.63,.10,.1), dark, [x,.85,1+i*.22]);
+      add(new THREE.BoxGeometry(.44,.08,.1), lamp, [x,.93,4.17]);
+      // Canted fins sweep back over the nozzles.
+      add(plateShape([[-.86,2.1],[1.25,4.44],[1.19,5.51],[-.82,4.74]], .13), trim, [x,1,0], [0,0,Math.PI/2-s*.48]);
+      add(plateShape([[.54,3.64],[.83,4.01],[.82,5.3],[.54,5.2]], .18), dark, [x,1,0], [0,0,Math.PI/2-s*.48]);
+      add(new THREE.CylinderGeometry(.76,.94,1.23,12), dark, [x,0,4.87], [Math.PI/2,0,0]);
+      engine(x,0,5.06,1.15,'#4dc6ff');
+    }
+    add(new THREE.BoxGeometry(.84,.16,.19), lamp, [0,.24,5.45]);
   } else if (kind === 'raider') {
     add(new THREE.OctahedronGeometry(2, 0), hull, [0, 0, 0], [0, 0, 0], [1, 0.6, 2.6]);
     add(new THREE.SphereGeometry(0.8, 8, 6), glass, [0, 0.7, -1.8], [0, 0, 0], [0.8, 0.6, 1.6]);
@@ -228,7 +276,7 @@ export function buildShip(kind: HullKind, paint: string): THREE.Group {
     engine(2, 0, 13, 1.7, '#ffd08a');
   }
   const L: Record<HullKind, [Triple, Triple, Triple, number]> = {
-    scout: [[-5.6, -0.3, 3], [5.6, -0.3, 3], [0, 1.6, 5.4], 1],
+    scout: [[-6.38, -.24, 3.52], [6.38, -.24, 3.52], [0, 1.27, 3.45], 1],
     fighter: [[-6.4, -0.15, -0.6], [6.4, -0.15, -0.6], [0, 2.5, 4.4], 1],
     freighter: [[-4.4, 0, -3.4], [4.4, 0, -3.4], [0, 2.4, 10.5], 1.5],
     explorer: [[-5.5, 0, -1.4], [5.5, 0, -1.4], [0, 3.8, 5.2], 1.1],
@@ -236,6 +284,8 @@ export function buildShip(kind: HullKind, paint: string): THREE.Group {
     raider: [[-3.2, -0.5, -4.8], [3.2, -0.5, -4.8], [0, 1.4, 3.6], 1],
     hauler: [[-5, 0, -3], [5, 0, -3], [0, 2.6, 12], 1.4],
   };
+  joinPlates(g);
+  g.userData.paint = trim.color;
   lights(...L[kind]);
   g.userData.engines = engines;
   g.userData.plumes = plumes;
@@ -249,7 +299,7 @@ export function buildShip(kind: HullKind, paint: string): THREE.Group {
 export function setEngines(ship: THREE.Object3D, level: number, time = performance.now() / 1000): void {
   for (const e of (ship.userData.engines ?? []) as THREE.Sprite[]) {
     const base = (e.userData.base ??= e.scale.x) as number;
-    e.scale.setScalar(base * (0.35 + level * 0.9) * (0.94 + Math.random() * 0.12));
+    e.scale.setScalar(base * (0.48 + level * .76) * (1 + .035*Math.sin(time*11)));
   }
   const mat = ship.userData.plumeMat as THREE.ShaderMaterial | null;
   if (mat) {

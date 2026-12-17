@@ -1,12 +1,13 @@
 import { FACTIONS } from '../sim/factions';
 import { danger } from '../sim/regions';
+import { makeRng } from '../sim/rng';
 import { jumpRoute } from '../sim/route';
 import { SYSTEMS } from '../sim/systems';
 import { ECONOMIES, economyOf } from '../sim/trade';
-import { h } from './ui';
+import { h } from './elements';
 
 const SVG = 'http://www.w3.org/2000/svg';
-const W = 90, H = 56;
+const W = 82, H = 56;
 
 function svg<K extends keyof SVGElementTagNameMap>(tag: K, attrs: Record<string, string | number>, ...kids: (SVGElement | string)[]): SVGElementTagNameMap[K] {
   const el = document.createElementNS(SVG, tag);
@@ -44,8 +45,17 @@ export interface ChartOptions {
 export function starChart(o: ChartOptions): HTMLElement {
   let selected = o.plotted ?? o.here;
   let plotted = o.plotted;
-  const map = svg('svg', { viewBox: `0 0 ${W} ${H}`, class: 'chart-map', role: 'img', 'aria-label': 'Star chart' });
+  const map = svg('svg', { viewBox: `4 0 ${W} ${H}`, class: 'chart-map', role: 'group', 'aria-label': 'Star chart' });
   const side = h('div', { className: 'chart-side' });
+  const rng = makeRng(89);
+  const stars = svg('g', { 'aria-hidden': 'true' }, ...Array.from({length: 260}, () =>
+    svg('circle', { cx: rng() * W + 4, cy: rng() * H, r: .035 + rng() * .11, fill: '#bedcff', opacity: .18 + rng() * .52 })));
+  const picker = h('select', { ariaLabel: 'Select system', onchange: () => {
+    selected = picker.value;
+    o.click?.();
+    render();
+  } }, ...Object.values(SYSTEMS).map(sys => h('option', { value: sys.id },
+    (sys.id === o.marked ? '◆ ' : '') + sys.name + (sys.id === o.here ? ' · Here' : ''))));
 
   const render = () => {
     const route = plotted ? jumpRoute(o.here, plotted) ?? [] : [];
@@ -65,42 +75,52 @@ export function starChart(o: ChartOptions): HTMLElement {
       const [x, y] = sys.chart;
       const color = FACTIONS[sys.faction]?.color ?? '#8fa8b6';
       const known = o.visited.has(sys.id);
-      const g = svg('g', { class: `node${sys.id === selected ? ' on' : ''}`, tabindex: 0, role: 'button', 'aria-label': sys.name },
-        svg('circle', { cx: x, cy: y, r: 4, class: 'hit' }),
-        svg('circle', { cx: x, cy: y, r: 1.5, fill: known ? color : 'none', stroke: color, 'stroke-width': 0.45 }),
+      const g = svg('g', { 'data-system': sys.id, 'aria-pressed': String(sys.id === selected), class: `node${sys.id === selected ? ' on' : ''}`, tabindex: 0, role: 'button', 'aria-label': sys.name },
+        svg('circle', { cx: x, cy: y, r: 5.6, class: 'hit' }),
+        svg('circle', { cx: x, cy: y, r: 3.1, fill: color, opacity: sys.id === selected ? .36 : .1 }),
+        svg('circle', { cx: x, cy: y, r: 2.1, fill: color, opacity: .18 }),
+        svg('circle', { cx: x, cy: y, r: 1.42, fill: known ? color : '#04101c', stroke: color, 'stroke-width': 0.46 }),
+        ...(sys.id === selected ? [svg('circle', { cx: x, cy: y, r: 3.4, class: 'active-node' })] : []),
         ...(sys.id === o.here ? [svg('circle', { cx: x, cy: y, r: 2.7, class: 'here' })] : []),
-        ...(sys.id === o.marked ? [svg('text', { x: x + 2.2, y: y - 1.6, class: 'mark' }, '\u25C6')] : []),
-        ...(o.jobs?.[sys.id]?.length ? [svg('circle', { cx: x - 2.3, cy: y - 2.1, r: 0.75, class: 'job' })] : []),
-        svg('text', { x, y: y + 4.2, class: 'name' }, sys.name));
+        ...(sys.id === o.marked ? [svg('text', { x: x + 2.6, y: y - 1.9, class: 'mark' }, '\u25C6')] : []),
+        ...(o.jobs?.[sys.id]?.length ? [svg('circle', { cx: x - 2.3, cy: y - 2.1, r: 0.75, class: 'job-dot' })] : []),
+        svg('text', { x, y: y + 6.2, class: 'name' }, sys.name));
       const pick = () => { selected = sys.id; o.click?.(); render(); };
       g.addEventListener('click', pick);
-      g.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') pick(); });
+      g.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') {
+        e.preventDefault();
+        pick();
+        map.querySelector<SVGGElement>('.on')?.focus();
+      } });
       return g;
     });
-    map.replaceChildren(...links, ...nodes);
+    map.replaceChildren(stars, ...links, ...nodes);
+    picker.value = selected;
 
     const sys = SYSTEMS[selected];
     const faction = FACTIONS[sys.faction];
     const jumps = (jumpRoute(o.here, sys.id)?.length ?? 1) - 1;
     const plot = (to: string | null) => () => { plotted = to; o.onPlot(to); o.click?.(); render(); };
     const parts: (Node | null)[] = [
-      h('h3', {}, sys.name),
+      h('div', { className: 'destination-picker' }, picker,
+        sys.id === o.here ? null : plotted === sys.id ? h('button', { onclick: plot(null) }, 'Clear route')
+          : h('button', { className: 'main', onclick: plot(sys.id) }, 'Plot route')),
       h('p', { className: 'faction' }, faction?.name ?? 'Unclaimed'),
       h('p', { className: 'note' }, `${dangerLabel(danger(sys))} \u00B7 ${trafficLabel(sys.traffic ?? 0.5)}`),
-      h('p', {}, sys.blurb),
       h('p', { className: 'note' }, sys.id === o.here ? 'You are here.' : `${jumps} jump${jumps === 1 ? '' : 's'} away${o.visited.has(sys.id) ? '' : ', never visited'}.`),
       route.length > 1 && plotted === sys.id ? h('p', { className: 'note' }, `Route: ${route.map((id) => SYSTEMS[id].name).join(' \u203A ')}`) : null,
+      plotted && plotted !== sys.id ? h('button', { className: 'route-link', onclick: () => { selected = plotted!; render(); } }, 'Route to ' + SYSTEMS[plotted].name) : null,
+      h('p', {}, sys.blurb),
       ...(sys.hazards ?? []).map((hz) => h('p', { className: 'note hazard' }, `Hazard: ${hz.name} (${hz.kind})`)),
       h('ul', {}, ...sys.stations.map((st) => h('li', {}, h('strong', {}, st.name), ` ${ECONOMIES[economyOf(st)].name}`))),
       o.standing?.[sys.id] || o.customs?.[sys.id] ? h('p', { className: 'note' }, [o.standing?.[sys.id] && `Standing: ${o.standing[sys.id]}.`, o.customs?.[sys.id]].filter(Boolean).join(' ')) : null,
       o.charted ? h('p', { className: 'note' }, `Charted ${Math.round((o.charted[sys.id] ?? 0) * 100)}%.`) : null,
       o.jobs?.[sys.id]?.length ? h('div', { className: 'chart-jobs' }, h('strong', {}, 'Your jobs here'), h('ul', {}, ...o.jobs[sys.id].map((t) => h('li', {}, t)))) : null,
-      sys.id === o.here ? null
-        : plotted === sys.id ? h('button', { onclick: plot(null) }, 'Clear route')
-        : h('button', { className: 'main', onclick: plot(sys.id) }, 'Plot route'),
     ];
     side.replaceChildren(...parts.filter((n): n is Node => !!n));
   };
   render();
-  return h('div', { className: 'chart' }, map as unknown as HTMLElement, side);
+  return h('div', { className: 'chart' },
+    h('div', { className: 'atlas' }, map,
+      h('p', { className: 'chart-key' }, h('span', {}, '◌ Here'), h('span', {}, '● Visited'), h('span', {}, '◆ Story'), h('span', {}, '• Job'))), side);
 }
