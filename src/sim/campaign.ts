@@ -92,6 +92,8 @@ export interface StoryState {
   missionId?: string;
   /** One-off beats that have played (see BEATS). Missing in older saves. */
   beats?: string[];
+  /** How many times you've been through the story. Missing means once. */
+  times?: number;
 }
 
 export type Note =
@@ -181,7 +183,8 @@ export const CAMPAIGN: Mission[] = [
       {
         kind: 'dock', station: 'low-harbor', hint: 'Talk to Marta Quell at Low Harbor.',
         say: [
-          { who: MARTA, text: "New face. Good. The Yard is short on rations again and nobody wants the run because of the rocks. Ten crates. They'll pay you, I'll pay you a bit on top, everyone's happy." },
+          { who: MARTA, text: "New face? ...No. I know you. Don't I? Never mind, everyone looks familiar after a double shift. The Yard is short on rations again. Ten crates. You know the drill. Somehow I think you know the drill.", if: 'again' },
+          { who: MARTA, text: "New face. Good. The Yard is short on rations again and nobody wants the run because of the rocks. Ten crates. They'll pay you, I'll pay you a bit on top, everyone's happy.", unless: 'again' },
           { who: MARTA, text: "Yard Spur lane gets you most of the way. If the lane spits you out early, that's pirates. Don't stop to ask them why." },
         ],
       },
@@ -206,6 +209,7 @@ export const CAMPAIGN: Mission[] = [
         say: [
           { who: INES, text: "Alloy for the Company? Bay three. They'll collect it when the gate's quiet." },
           { who: INES, text: "Odd thing. We logged your hail coming in. Then we logged it again, about forty seconds later. Same callsign, same ship." },
+          { who: INES, text: "And this is going to sound mad, but I've had this exact conversation before. With you. Word for word.", if: 'again' },
           { who: INES, text: "Probably an echo off the ring. Probably. Do me a favour and don't mention it to the Company buyer." },
         ],
       },
@@ -271,6 +275,7 @@ export const CAMPAIGN: Mission[] = [
         kind: 'deliver', station: 'saint-brannoc', good: 'coolant', qty: 10, hint: 'Bring 10 coolant to Dr. Moraine at Saint Brannoc.',
         say: [
           { who: MORAINE, text: "Ines sent you. Of course she did. Sit down. How many jumps?" },
+          { who: MORAINE, text: "Your chart's already in my desk. I don't remember writing it. It's my handwriting.", if: 'again' },
           { who: MORAINE, text: "{jumps}. That's enough. The coolant is for ward six. It has to stay cold in there, or they get confused about which of them is which." },
           { who: MORAINE, text: "Sometimes a ship comes out of a gate and the pilot is already here. Already docked, already drinking, already asleep in quarters. Same face, same scars, same memories, right up to the jump." },
           { who: MORAINE, text: "The Company pays us to keep the second one comfortable. And quiet. That's ward six." },
@@ -360,6 +365,7 @@ export const CAMPAIGN: Mission[] = [
           { who: ADA, text: "A gate doesn't carry you anywhere. It takes a very good look at you, writes it all down, and then you stop. Over there, it builds a fresh one from the notes. That one thinks it's you. Why wouldn't it?" },
           { who: ADA, text: "The notes are never thrown away. That's what wears the inner ring. Not ships. Notes. Every pilot who ever went through, still in there, all of them sure they're the real one." },
           { who: ADA, text: "Concourse runs the gates for the Isolde Combine, and the Combine owns everything else. Somebody will come and see you about this conversation. Be polite. Then shoot them." },
+          { who: ADA, text: "And get a proper screen fitted before you do. That civilian thing won't stop a harsh word.", if: 'weak-shield' },
         ],
       },
     ],
@@ -512,6 +518,7 @@ export const CAMPAIGN: Mission[] = [
           { who: HASK, text: "The Directorate knows. That's why the gates sit out past Neptune. They told everyone it was gravity." },
           { who: HASK, text: "Every jump in the network passes through the first gate. That one, out the window. A ship goes in, a ship comes out, and the old one stays in the gap, awake. That's the seep. The gap is full. It's leaking." },
           { who: HASK, text: "You've jumped {jumps} times. That's {jumps} of you in there. Some of them want out. Some of them are coming for you right now. Go and look at the Triton Gate. Take your guns.", fx: 'knock' },
+          { who: HASK, text: "Better guns than those, if you can. They come in waves, and they'll be flying whatever you flew when they were made.", if: 'weak-guns' },
         ],
       },
     ],
@@ -552,6 +559,7 @@ export const CAMPAIGN: Mission[] = [
       {
         kind: 'dock', station: 'the-lantern', hint: 'Dock at the Lantern.',
         say: [
+          { who: 'Pilot, first day', fx: 'ghost', text: "There are two of us here now. Me, and the one from last time round. He says you'll come again. He says you always do.", if: 'again' },
           { who: 'Pilot, first day', fx: 'ghost', text: "Oh. Hi. You're me, aren't you? From later. I'm the one who took Marta's ration run. My first jump. I've been here ever since. It isn't so bad. It's quiet." },
           { who: 'Pilot, first day', text: "Did we ever upgrade the guns? I always wanted to." },
           { who: NADIA, text: "Don't mind him, he's new. Well. He's old. You know what I mean. What year is it? No, don't tell me." },
@@ -570,6 +578,7 @@ export const CAMPAIGN: Mission[] = [
       {
         kind: 'choose', station: 'the-lantern', hint: 'Decide what to do with the First Gate.',
         say: [
+          { who: HASK, text: "You again. You've stood exactly there before. You chose then too. It didn't take, or it did and you came back anyway. Choose again.", if: 'again' },
           { who: HASK, text: "Three ways this ends. I've thought about it for a long time. Longer than you'd believe." },
           { who: HASK, text: "The Combine paid you once, I hear. They'll offer again, whatever you choose. They always do. It changes nothing in here.", if: 'took-bribe' },
           { who: HASK, text: "Close the first gate, and the gap goes quiet. Every copy in here finally stops. The Company will relight the network within a day, but it'll be clean for a while, and the counting will stop." },
@@ -717,7 +726,8 @@ export function storyDone(p: Pilot): boolean {
 export function storyPlace(p: Pilot): string {
   const m = currentMission(p);
   if (!m) return 'The story is over. The gates are still there.';
-  return `${m.act > 5 ? 'Epilogue' : `Act ${m.act}`}, ${ACTS[m.act]}: ${m.title}`;
+  const again = (storyOf(p).times ?? 1) > 1 ? ` (time ${storyOf(p).times})` : '';
+  return `${m.act > 5 ? 'Epilogue' : `Act ${m.act}`}, ${ACTS[m.act]}: ${m.title}${again}`;
 }
 
 /** Fills in {callsign} and {jumps}. */
@@ -812,7 +822,8 @@ function lines(p: Pilot, title: string, say: Line[] | undefined): Note[] {
 
 /** Whether a line applies, given the choices you've made. */
 function heard(p: Pilot, l: Line): boolean {
-  const flags = storyOf(p).flags;
+  // Some lines depend on how you're fitted out, not on a choice.
+  const flags = [...storyOf(p).flags, ...(p.loadout.gun < 2 ? ['weak-guns'] : []), ...(p.loadout.shield < 2 ? ['weak-shield'] : [])];
   return (!l.if || flags.includes(l.if)) && (!l.unless || !flags.includes(l.unless));
 }
 
@@ -850,8 +861,8 @@ export function cheapestNear(good: GoodId, here: string): { station: StationDef;
     for (const st of sys.stations) {
       const mult = baseMult(st, good);
       if (mult > 0.85 || jumps === Infinity) continue;
-      // A cheap good one jump further is worth about a tenth off the price.
-      const score = mult + jumps * 0.1;
+      // Every jump further has to save about a fifth of the price to be worth it.
+      const score = mult + jumps * 0.2;
       if (!best || score < best.score) best = { station: st, jumps, score };
     }
   }
@@ -964,7 +975,7 @@ export function storyChoose(p: Pilot, station: string, option: string): Note[] {
   advance(p, notes);
   if (c.ending) {
     notes.push({ kind: 'secret', text: ENDINGS[c.id] });
-    s.journal.push(`ending:${c.id}`);
+    if (!s.journal.includes(`ending:${c.id}`)) s.journal.push(`ending:${c.id}`);
   }
   return notes;
 }
@@ -1133,4 +1144,27 @@ export function storyBeat(p: Pilot, on: Beat['on'], at: string): Note[] {
   // Landmarks speak in the same broken voice as the open channel.
   const said = on === 'landmark' ? b.lines.map((l) => ({ fx: 'ghost' as const, ...l })) : b.lines;
   return lines(p, on === 'dock' ? 'Overheard' : '', said);
+}
+
+// ---------------------------------------------------------------- again
+
+/**
+ * After an ending: go through it all again. Your journal and what the gates have
+ * shown you are kept, because you remember, and people half remember you.
+ */
+export function storyAgain(p: Pilot): boolean {
+  if (!storyDone(p)) return false;
+  const old = storyOf(p);
+  const ending = old.flags.find((f) => f.startsWith('ending-'));
+  p.story = {
+    mission: 0,
+    step: 0,
+    stepJumps: p.jumps.length,
+    kills: 0,
+    flags: ['again', ...(ending ? [`was-${ending}`] : [])],
+    journal: old.journal,
+    seen: old.seen,
+    times: (old.times ?? 1) + 1,
+  };
+  return true;
 }

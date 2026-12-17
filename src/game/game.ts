@@ -3,7 +3,7 @@ import { FACTIONS } from '../sim/factions';
 import { hullOf, shotDamage, type HullDef } from '../sim/hulls';
 import { GUN_DAMAGE, HULL_MAX, newPilot, recordJump, SHIELD_MAX, shieldMax, type Pilot, missilesOf } from '../sim/pilot';
 import {
-  ACTS, arrivalWhisper, choiceHere, shown, storyBeat, currentMission, currentObjective, fill, journal, objectiveGate, objectiveSpot, objectiveStation, objectiveSystem,
+  ACTS, arrivalWhisper, choiceHere, shown, storyBeat, storyAgain, storyDone, currentMission, currentObjective, fill, journal, objectiveGate, objectiveSpot, objectiveStation, objectiveSystem,
   objectiveText, storyChoose, storyEvent, storyOf, storySoFar, storyTalk, waveSize, type Line, type Note,
 } from '../sim/campaign';
 import { routeGate, visitedSystems } from '../sim/route';
@@ -133,6 +133,8 @@ export class Game {
   /** Story radio lines waiting their turn, so a conversation plays out instead of arriving all at once. */
   private radio: Line[] = [];
   private radioWait = 0;
+  /** The last story lines played, for the pause screen. */
+  private radioLog: Line[] = [];
   /** A brief shiver on the lens when the open channel speaks. */
   private storyFx = 0;
   /** When we last came out of a gate, so an act card waits for the system card to clear. */
@@ -217,7 +219,7 @@ export class Game {
     this.canvas.classList.remove('flying');
     this.sound.ambience(0, 0, 0);
     this.sound.gate(0, 0);
-    this.ui.pause(() => this.resume(), () => this.toTitle());
+    this.ui.pause(() => this.resume(), () => this.toTitle(), { objective: objectiveText(this.pilot, this.world.def.id), heard: this.radioLog.slice().reverse() });
   }
 
   private resume(): void {
@@ -502,6 +504,12 @@ export class Game {
       journal: journal(p),
       history: storySoFar(p),
       shown: shown(p),
+      again: storyDone(p) ? () => {
+        storyAgain(p);
+        this.save();
+        this.sound.knock();
+        this.openStation(st, rumors, this.tellDocked(storyEvent(p, { type: 'dock', station: st.id })));
+      } : undefined,
     });
   }
 
@@ -728,6 +736,8 @@ export class Game {
       return;
     }
     this.hud.transmission(l.who, l.text, !!l.fx);
+    this.radioLog.push(l);
+    if (this.radioLog.length > 12) this.radioLog.shift();
     if (l.fx) this.sting(l.fx);
     else this.sound.comm();
     this.radioWait = 1.6 + l.text.length * 0.035;
