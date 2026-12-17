@@ -7,6 +7,7 @@ import {
   objectiveText, storyChoose, storyEvent, storyOf, storySoFar, storyTalk, waveSize, type Line, type Note,
 } from '../sim/campaign';
 import { routeGate, visitedSystems } from '../sim/route';
+import { trafficCount, trafficRoutes } from '../sim/traffic';
 import { rumorsAt, type Rumor } from '../sim/rumors';
 import { loadPilot, savePilot } from '../sim/save';
 import { afterJump, closeCopy, crowdLine, crowdSize, dread, echoGap, echoLine, hailLine, returnLine, pastSelf, seepOf, skewLine, strayCargo, takeArmed, wrongClearance, wrongRumor, type Wrong } from '../sim/seepage';
@@ -254,6 +255,13 @@ export class Game {
     for (const l of this.world.lanes) {
       const side = new THREE.Vector3(0, -220, 0);
       this.addNpc(new Hauler(l.from.clone().add(side), l.to.clone().add(side), Math.random() * 0.3));
+    }
+    // Station traffic: owner-coloured ships on straight runs between stations and gates, offset so they do not ram the docks.
+    const routes = trafficRoutes(def), paint = FACTIONS[def.faction]?.color ?? '#3f6f8f';
+    for (let i = 0; i < trafficCount(def) && routes.length; i++) {
+      const r = routes[i % routes.length], lift = new THREE.Vector3(0, 160 + (i % 3) * 90, 0);
+      const a = v3(r.from).add(lift), b = v3(r.to).add(lift), pad = b.clone().sub(a).setLength(500);
+      this.addNpc(new Hauler(a.add(pad), b.sub(pad), Math.random(), paint, 1.3));
     }
     this.gateNavs = new Map(def.gates.map((g) => [{ name: g.name, pos: v3(g.pos) }, g]));
     this.baseNavs = [

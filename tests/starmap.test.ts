@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { FACTIONS } from '../src/sim/factions';
 import { newPilot, recordJump } from '../src/sim/pilot';
 import { jumpRoute, routeGate, visitedSystems } from '../src/sim/route';
+import { segmentDistance, trafficCount, trafficRoutes } from '../src/sim/traffic';
 import { rumorsAt } from '../src/sim/rumors';
 import { SYSTEMS } from '../src/sim/systems';
 import type { Vec3 } from '../src/sim/types';
@@ -153,5 +154,19 @@ describe('landmarks', () => {
     }
     const ids = systems.flatMap((s) => (s.landmarks ?? []).map((l) => l.id));
     expect(new Set(ids).size).toBe(ids.length);
+  });
+});
+
+describe('station traffic', () => {
+  it('finds clear runs for traffic in every busy system', () => {
+    for (const sys of systems) {
+      const routes = trafficRoutes(sys);
+      if (trafficCount(sys) > 0) expect(routes.length, sys.id).toBeGreaterThanOrEqual(2);
+      for (const r of routes) for (const pl of sys.planets) expect(segmentDistance(pl.pos, r.from, r.to), `${sys.id}: ${r.label} / ${pl.name}`).toBeGreaterThan(pl.radius);
+    }
+  });
+
+  it('leaves Hush empty', () => {
+    expect(trafficCount(SYSTEMS.hush)).toBe(0);
   });
 });

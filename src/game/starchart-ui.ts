@@ -1,4 +1,5 @@
 import { FACTIONS } from '../sim/factions';
+import { danger } from '../sim/regions';
 import { jumpRoute } from '../sim/route';
 import { SYSTEMS } from '../sim/systems';
 import { ECONOMIES, economyOf } from '../sim/trade';
@@ -13,6 +14,9 @@ function svg<K extends keyof SVGElementTagNameMap>(tag: K, attrs: Record<string,
   el.append(...kids);
   return el;
 }
+
+const dangerLabel = (d: number) => (d === 0 ? 'Patrolled' : d < 0.35 ? 'Mostly safe' : d < 0.7 ? 'Rough' : 'Lawless');
+const trafficLabel = (t: number) => (t === 0 ? 'no traffic' : t < 0.45 ? 'quiet' : t < 0.8 ? 'busy' : 'crowded');
 
 export interface ChartOptions {
   /** The system the pilot is in. */
@@ -82,6 +86,7 @@ export function starChart(o: ChartOptions): HTMLElement {
     const parts: (Node | null)[] = [
       h('h3', {}, sys.name),
       h('p', { className: 'faction' }, faction?.name ?? 'Unclaimed'),
+      h('p', { className: 'note' }, `${dangerLabel(danger(sys))} \u00B7 ${trafficLabel(sys.traffic ?? 0.5)}`),
       h('p', {}, sys.blurb),
       h('p', { className: 'note' }, sys.id === o.here ? 'You are here.' : `${jumps} jump${jumps === 1 ? '' : 's'} away${o.visited.has(sys.id) ? '' : ', never visited'}.`),
       route.length > 1 && plotted === sys.id ? h('p', { className: 'note' }, `Route: ${route.map((id) => SYSTEMS[id].name).join(' \u203A ')}`) : null,
