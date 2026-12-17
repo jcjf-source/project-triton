@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { FACTIONS } from '../sim/factions';
 import { hullOf, shotDamage, type HullDef } from '../sim/hulls';
-import { GUN_DAMAGE, HULL_MAX, newPilot, recordJump, SHIELD_MAX, shieldMax, type Pilot } from '../sim/pilot';
+import { GUN_DAMAGE, HULL_MAX, newPilot, recordJump, SHIELD_MAX, shieldMax, type Pilot, missilesOf } from '../sim/pilot';
 import {
   ACTS, arrivalWhisper, choiceHere, shown, currentMission, currentObjective, fill, journal, objectiveGate, objectiveSpot, objectiveStation, objectiveSystem,
   objectiveText, storyChoose, storyEvent, storyOf, storySoFar, storyTalk, waveSize, type Line, type Note,
@@ -16,7 +16,7 @@ import { notePrices } from '../sim/trade';
 import type { GateDef, StationDef } from '../sim/types';
 import { Sound, type GunKind } from './audio';
 import { CareerControl } from './career';
-import { BOLTS, Follower, Hauler, Passerby, Pirate, Ship, Shots, SHOT_SPEED, Sparks, Witness, type Npc } from './combat';
+import { BOLTS, MISSILE_DAMAGE, Missiles, Follower, Hauler, Passerby, Pirate, Ship, Shots, SHOT_SPEED, Sparks, Witness, type Npc } from './combat';
 import { CRUISE_CHARGE, IDLE, lead, type Controls } from './flight';
 import { Hud, type Marker } from './hud';
 import { Input } from './input';
@@ -32,6 +32,11 @@ interface Nav { name: string; pos: THREE.Vector3 }
 interface Use { label: string; go: () => void }
 
 const LANE_SPEED = 2600;
+/** Flares per sortie; the station restocks them free when you dock. */
+const FLARES = 6;
+const LOCK_TIME = 1.1;
+const LOCK_RANGE = 2200;
+const LOCK_CONE = 0.42;
 const GUN_SOUND: Record<number, GunKind> = { 1: 'tack', 2: 'longnail', 3: 'sawtooth' };
 const GIMBAL = 0.55;
 const RESPAWN = 100;
@@ -77,6 +82,13 @@ export class Game {
   private autopilot = false;
   private mouseFlight = true;
   private energy = 1;
+  private missiles = new Missiles();
+  private lockT = 0;
+  private lockOn: Npc | null = null;
+  private lockPip = 0;
+  private missileCool = 0;
+  private flares = FLARES;
+  private warnT = 0;
   private cool = 0;
   private gun = 0;
   private hullDef!: HullDef;
@@ -203,6 +215,8 @@ export class Game {
       this.sound.click();
     }
     if (k === 'KeyT') this.nextTarget();
+    if (this.mode === 'flying' && (k === 'MouseRight' || k === 'KeyR')) this.fireMissile();
+    if (this.mode === 'flying' && k === 'KeyX') this.dropFlares();
     if (this.mode === 'lane') {
       if (k === 'KeyF') this.leaveLane();
       return;
@@ -238,6 +252,7 @@ export class Game {
     this.copies.clear();
     this.target = null;
     this.shots.clear();
+    this.missiles.clear();
     const def = SYSTEMS[id];
     this.world = new World(this.renderer, def);
 
@@ -248,7 +263,8 @@ export class Game {
     // World.dispose empties the old scene, so shared effects must be re-created with the new one.
     this.shots = new Shots();
     this.sparks = new Sparks();
-    this.world.scene.add(s.mesh, this.shots.mesh, this.sparks.group);
+    this.missiles = new Missiles();
+    this.world.scene.add(s.mesh, this.shots.mesh, this.sparks.group, this.missiles.group);
 
     this.zones = def.pirates.map((z) => ({ pos: v3(z.pos), count: z.count, wait: 0 }));
     for (const z of this.zones) this.fillZone(z);
@@ -444,6 +460,7 @@ export class Game {
     this.fitShip();
     s.shield = s.shieldMax;
     this.energy = 1;
+    this.flares = FLARES;
     // Leave facing the way most traffic goes: the lane mouth nearest this station.
     const here = v3(st.pos);
     const mouth = this.world.lanes.flatMap((l) => [l.from, l.to]).sort((a, c) => a.distanceTo(here) - c.distanceTo(here))[0];
@@ -877,6 +894,60 @@ export class Game {
     return leadPoint;
   }
 
+  /** Missile seeker: builds a lock on a hostile target held near the nose, and warns of missiles chasing you. */
+  private seek(dt: number): void {
+    const b = this.player.body, t = this.target;
+    this.missileCool -= dt;
+    const ok = t && t.team === 'pirate' && !t.gone && missilesOf(this.pilot) > 0 && t.body.pos.distanceTo(b.pos) < LOCK_RANGE &&
+      t.body.pos.clone().sub(b.pos).angleTo(b.forward()) < LOCK_CONE;
+    if (!ok || this.lockOn !== t) {
+      this.lockT = 0;
+      this.lockOn = ok ? t : null;
+    }
+    if (this.lockOn) {
+      const was = this.lockT;
+      this.lockT += dt;
+      if (was < LOCK_TIME && this.lockT >= LOCK_TIME) this.sound.lockSolid();
+      else if (this.lockT < LOCK_TIME && (this.lockPip -= dt) <= 0) {
+        this.lockPip = 0.28 - 0.2 * (this.lockT / LOCK_TIME);
+        this.sound.lockTick();
+      }
+    }
+    if (this.missiles.incoming(this.player).length && (this.warnT -= dt) <= 0) {
+      this.warnT = 0.5;
+      this.sound.missileWarn();
+    }
+  }
+
+  private fireMissile(): void {
+    const p = this.pilot, b = this.player.body;
+    if (this.missileCool > 0) return;
+    if (missilesOf(p) <= 0) {
+      this.sound.dry();
+      this.hud.say('Missile rack empty. Restock at a shipyard.', 'warn');
+      return;
+    }
+    p.missiles = missilesOf(p) - 1;
+    this.missileCool = 0.6;
+    const locked = this.lockOn && this.lockT >= LOCK_TIME ? this.lockOn : null;
+    const at = new THREE.Vector3(0, -1.2, -2).applyQuaternion(b.quat).add(b.pos);
+    this.missiles.launch(this.player, at, b.forward(), locked);
+    this.sound.missileLaunch();
+    if (!locked) this.hud.say('Missile away, no lock.');
+    this.lockT = 0;
+  }
+
+  private dropFlares(): void {
+    if (this.flares <= 0) return void this.sound.dry();
+    this.flares--;
+    const b = this.player.body;
+    this.sound.flare();
+    for (let i = 0; i < 4; i++) this.sparks.burst(b.pos.clone().addScaledVector(b.forward(), -10), '#ffe6b0', 1, 10, 60, 1.6);
+    const decoy = b.pos.clone().addScaledVector(b.vel, -0.4).add(new THREE.Vector3().randomDirection().multiplyScalar(60));
+    const fooled = this.missiles.flare(this.player, decoy);
+    if (fooled) this.hud.say(fooled > 1 ? `${fooled} missiles decoyed.` : 'Missile decoyed.', 'good');
+  }
+
   private nextTarget(): void {
     const at = this.player.body.pos;
     const list = this.npcs
@@ -912,6 +983,10 @@ export class Game {
           this.sparks.burst(muzzle, BOLTS.pirate.color, 1, BOLTS.pirate.flash, 0, 0.07);
           this.sound.fire('pirate', { at: muzzle, vol: 1.3, pitch: from.gunPitch });
         },
+        launch: (from, at, dir) => {
+          this.missiles.launch(from, at, dir, this.player);
+          this.sound.missileLaunch(at);
+        },
       });
       if (n.gone) continue;
       n.regen(dt);
@@ -925,6 +1000,15 @@ export class Game {
       if (ship === this.player) return this.damagePlayer(shot.damage);
       ship.hit(shot.damage);
       if (shot.from === this.player) this.sound.impact(shielded, shot.pos);
+      if (ship.hull <= 0) this.killed(ship as Npc);
+    });
+    this.missiles.update(dt, reachable ? [this.player, ...this.npcs] : this.npcs, this.sparks, (ship, m) => {
+      this.sparks.explode(m.pos, 0.35);
+      this.sound.boom(0.5, m.pos);
+      if (!ship) return;
+      if (ship.shield > 0) ship.flashShield(m.pos);
+      if (ship === this.player) return this.damagePlayer(MISSILE_DAMAGE);
+      ship.hit(MISSILE_DAMAGE);
       if (ship.hull <= 0) this.killed(ship as Npc);
     });
     this.npcs = this.npcs.filter((n) => !n.gone);
@@ -1058,7 +1142,10 @@ export class Game {
     // Bank into turns. Looks only, the flight model does not know about it.
     s.mesh.rotateZ(THREE.MathUtils.clamp(b.ang.y * 0.38, -0.7, 0.7));
     this.updateCamera(dt);
-    if (this.mode === 'flying') leadPoint = this.shoot(dt);
+    if (this.mode === 'flying') {
+      leadPoint = this.shoot(dt);
+      this.seek(dt);
+    }
     this.updateNpcs(dt);
     this.career.update(dt, s, this.npcs, this.mode === 'flying');
     if (this.career.navsChanged()) this.refreshNavs();
@@ -1119,6 +1206,7 @@ export class Game {
       leadPoint,
       mouseFlight: this.mouseFlight && !this.autopilot,
       aiming: !!leadPoint,
+      missiles: { count: missilesOf(this.pilot), lock: this.lockOn ? Math.min(1, this.lockT / LOCK_TIME) : 0, flares: this.flares, incoming: this.missiles.incoming(s).length > 0 },
       objectives: this.career.objectives(),
     }, this.camera, b.pos, this.input.x, this.input.y);
   }

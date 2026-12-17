@@ -2,9 +2,9 @@ import { describe, expect, it } from 'vitest';
 import { engineMix, VOICES, type EngineState } from '../src/game/engine-voice';
 import { FlightBody, IDLE } from '../src/game/flight';
 import { dps, HULLS, SHIP_IDS, swapCost } from '../src/sim/hulls';
-import { cargoUsed, GUN_DAMAGE, holdSize, newPilot, recordJump, shieldMax } from '../src/sim/pilot';
+import { cargoUsed, GUN_DAMAGE, holdSize, missilesOf, newPilot, recordJump, shieldMax } from '../src/sim/pilot';
 import { loadPilot, savePilot } from '../src/sim/save';
-import { buyShip, REPAINT_COST, repaint, shipRefusal } from '../src/sim/trade';
+import { buyMissiles, buyShip, MISSILE_PRICE, REPAINT_COST, repaint, shipRefusal } from '../src/sim/trade';
 
 const memory = () => {
   const m = new Map<string, string>();
@@ -106,6 +106,20 @@ describe('shipyard', () => {
     expect(b.armor).toBeLessThan(HULLS.drayhorse.armor);
     expect(b.guns.length).toBe(3);
     expect(b.price).toBe(Math.max(...Object.values(HULLS).map((h) => h.price)));
+  });
+
+  it('starts with a full missile rack and restocks what it can pay for', () => {
+    const p = newPilot('T', '#fff', 1);
+    expect(missilesOf(p)).toBe(HULLS.wren.missiles);
+    p.missiles = 0;
+    p.credits = MISSILE_PRICE * 2 + 5;
+    expect(buyMissiles(p)).toBe(2);
+    expect(missilesOf(p)).toBe(2);
+    expect(p.credits).toBe(5);
+    p.credits = 99999;
+    buyShip(p, 'drayhorse');
+    expect(missilesOf(p)).toBeLessThanOrEqual(HULLS.drayhorse.missiles);
+    expect(HULLS.bastion.missiles).toBe(Math.max(...Object.values(HULLS).map((h) => h.missiles)));
   });
 
   it('repairs the new hull', () => {

@@ -1,8 +1,8 @@
 import { career } from './career';
 import { jumpsBetween } from './regions';
 import { hash, makeRng } from './rng';
-import { HULLS, swapCost, type ShipId } from './hulls';
-import { cargoUsed, holdSize, HULL_MAX, type Pilot } from './pilot';
+import { hullOf, HULLS, swapCost, type ShipId } from './hulls';
+import { cargoUsed, holdSize, HULL_MAX, missilesOf, type Pilot } from './pilot';
 import { SYSTEMS } from './systems';
 import type { Economy, GoodId, Loadout, StationDef, Tier } from './types';
 
@@ -309,4 +309,15 @@ export function repaint(p: Pilot, color: string): boolean {
   p.credits -= REPAINT_COST;
   p.paint = color;
   return true;
+}
+
+export const MISSILE_PRICE = 120;
+
+/** Fills the missile rack as far as the pilot can pay. Returns how many were bought. */
+export function buyMissiles(p: Pilot): number {
+  const room = hullOf(p.ship).missiles - missilesOf(p);
+  const n = Math.max(0, Math.min(room, Math.floor(p.credits / MISSILE_PRICE)));
+  p.credits -= n * MISSILE_PRICE;
+  p.missiles = missilesOf(p) + n;
+  return n;
 }

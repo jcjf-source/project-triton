@@ -11,6 +11,8 @@ export interface Pilot {
   paint: string;
   /** Saves from before the shipyard have no ship. Read it with hullOf(p.ship). */
   ship?: ShipId;
+  /** Missiles in the rack. Missing from older saves, which start with a full rack. */
+  missiles?: number;
   credits: number;
   hull: number;
   loadout: Loadout;
@@ -96,6 +98,10 @@ export function shieldMax(p: Pilot): number {
 }
 
 /** Hold space in use, including sealed mission freight. */
+export function missilesOf(p: Pilot): number {
+  return Math.min(p.missiles ?? hullOf(p.ship).missiles, hullOf(p.ship).missiles);
+}
+
 export function cargoUsed(p: Pilot): number {
   return Object.values(p.cargo).reduce((a, b) => a + (b ?? 0), 0) + reservedCargo(p);
 }
