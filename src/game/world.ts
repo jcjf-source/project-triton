@@ -1,5 +1,6 @@
 import { quality } from './render/quality';
 import * as THREE from 'three';
+import { ringSag } from './comfort';
 import { resolveLook, type SystemLook } from '../sim/look';
 import { hash, makeRng } from '../sim/rng';
 import type { GateDef, LaneDef, StationDef, SystemDef, Vec3 } from '../sim/types';
@@ -263,9 +264,9 @@ function buildGate(def: GateDef, inward: THREE.Vector3, seep: { value: number })
     swirl.uniforms.t.value = t;
     const s = seep.value;
     hot.emissive.copy(calm).lerp(sore, THREE.MathUtils.smoothstep(s, 0.15, 0.8));
-    // The inner ring browns out now and then, more often the worse it gets.
-    const stutter = Math.sin(t * 7.3) * Math.sin(t * 2.9 + 1) > 1 - s * 0.9 ? 0.15 : 1;
-    hot.emissiveIntensity = 4 * stutter;
+    // The inner ring sags now and then, deeper the worse it gets. A slow smooth dip, never a flash.
+    const sag = ringSag(t);
+    hot.emissiveIntensity = 4 * (1 - sag * Math.min(1, s * 1.1) * 0.8);
   };
   return g;
 }

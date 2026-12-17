@@ -46,6 +46,7 @@ src/game/           Everything you see and hear
   hud.ts            Canvas HUD, markers, comms log (say())
   ui.ts             Title, station and pause menus
   input.ts          Keyboard and mouse
+  comfort.ts        Reduced-motion flag and flash-safe gate effect curves
   audio.ts          Sound: synthesised engine, wind, drone and one-shot effects
 tests/              sim.test.ts (world data, trade, jumps, gates, saves), flight.test.ts
 ```

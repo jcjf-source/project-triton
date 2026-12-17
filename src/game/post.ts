@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { reduceFlicker } from './comfort';
 import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
 import { Pipeline } from './render/pipeline';
 
@@ -50,9 +51,9 @@ export class Tunnel {
     depthTest: false,
     depthWrite: false,
     // seep: how sick the gates on either side are. ghost: 0..1, someone else is in the tunnel with you.
-    uniforms: { t: { value: 0 }, calm: { value: 0 }, aspect: { value: 1 }, seep: { value: 0 }, ghost: { value: 0 } },
+    uniforms: { t: { value: 0 }, calm: { value: 0 }, aspect: { value: 1 }, seep: { value: 0 }, ghost: { value: 0 }, still: { value: reduceFlicker ? 1 : 0 } },
     vertexShader: 'varying vec2 p; void main(){ p = position.xy; gl_Position = vec4(position.xy,0.,1.); }',
-    fragmentShader: `varying vec2 p; uniform float t,calm,aspect,seep,ghost;
+    fragmentShader: `varying vec2 p; uniform float t,calm,aspect,seep,ghost,still;
       float h(vec2 q){ return fract(sin(dot(q,vec2(41.3,289.1)))*43758.5); }
       float n(vec2 q){ vec2 i=floor(q),f=fract(q); f=f*f*(3.-2.*f);
         return mix(mix(h(i),h(i+vec2(1,0)),f.x),mix(h(i+vec2(0,1)),h(i+1.),f.x),f.y); }
@@ -66,10 +67,10 @@ export class Tunnel {
         c = mix(c, vec3(dot(c,vec3(.33)))*vec3(.5,.42,.4), calm);
         c *= smoothstep(0.,.35,r);
         c += vec3(.6,.85,1.)*(.03/(r+.02))*(1.-calm);
-        // Sicker gates bruise the light and make it stutter.
+        // Sicker gates bruise the light, and it sags now and then: slow and smooth, never a flash.
         float sick = smoothstep(.1,.8,seep);
         c = mix(c, vec3(dot(c,vec3(.5,.35,.15)))*vec3(1.3,.55,.45), sick*.75);
-        c *= 1. - sick*.35*step(.93, h(vec2(floor(t*14.),3.)));
+        c *= 1. - sick*.3*smoothstep(.6,1.,n(vec2(t*.8,7.)))*(1.-still);
         // A ship-shaped hole in the light ahead: nose toward you, wings out. It does not get closer.
         vec2 g = q*vec2(1.,1.6) - vec2(.015*sin(t*1.3),.02);
         float body = step(abs(g.x), .055 - abs(g.y)*.9) * step(abs(g.y), .05);

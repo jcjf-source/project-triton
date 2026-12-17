@@ -23,6 +23,7 @@ import { CRUISE_CHARGE, IDLE, lead, type Controls } from './flight';
 import { Hud, type Marker } from './hud';
 import { Trail } from './trails';
 import { Input } from './input';
+import { tunnelGlimpse } from './comfort';
 import { Post, Tunnel } from './post';
 import { dispose } from './ships';
 import { starChart, type ChartOptions } from './starchart-ui';
@@ -1174,7 +1175,8 @@ export class Game {
     u.seep.value = x.seep;
     // Someone is in the tunnel ahead of you: always when a copy is about to get out, sometimes once it is bad.
     const copy = x.wrong === 'twin' || x.wrong === 'return' || x.wrong === 'phantom' || x.wrong === 'long-transit';
-    const glimpse = copy ? THREE.MathUtils.smoothstep(x.t, 1.2, 2.2) : x.seep > 0.35 ? Number(Math.sin(u.t.value * 2.1) > 0.97) : 0;
+    // Fades in and out over a second or so rather than popping.
+    const glimpse = copy ? THREE.MathUtils.smoothstep(x.t, 1.2, 2.2) : x.seep > 0.35 ? tunnelGlimpse(u.t.value) : 0;
     u.ghost.value = glimpse * (1 - THREE.MathUtils.smoothstep(x.t, x.length - 0.6, x.length));
     this.sound.ambience(0.5 * (1 - calm), 0.8 * (1 - calm), 0);
     // Inside, you hear the gate itself; louder in the long quiet transits.
