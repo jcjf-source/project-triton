@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
-  ACTS, CAMPAIGN, currentMission, currentObjective, fill, journal, objectiveGate, objectiveText, resolveSpot, resolveStation, resolveSystem,
+  ACTS, BEATS, storyBeat, CAMPAIGN, currentMission, currentObjective, fill, journal, objectiveGate, objectiveText, resolveSpot, resolveStation, resolveSystem,
   route, storyChoose, TALK, storyPlace, choiceHere, shown, SHOWN, waveSize, storySoFar, cheapestNear, VOICE, storyDone, storyEvent, storyOf, storyTalk, type Note,
 } from '../src/sim/campaign';
 import { newPilot, recordJump, type Pilot } from '../src/sim/pilot';
@@ -374,5 +374,46 @@ describe('saves across versions', () => {
     expect(storyPlace(p)).toBe('Act 1, Freight: Rations for the Yard');
     playThrough(p, 'stay');
     expect(storyPlace(p)).toContain('story is over');
+  });
+});
+
+describe('beats between missions', () => {
+  it('only names real stations, systems, landmarks and missions', () => {
+    const stations = new Set(Object.values(SYSTEMS).flatMap((s) => s.stations.map((x) => x.id)));
+    const landmarks = new Set(Object.values(SYSTEMS).flatMap((s) => (s.landmarks ?? []).map((l) => l.id)));
+    const missions = new Set(CAMPAIGN.map((m) => m.id));
+    expect(new Set(BEATS.map((b) => b.id)).size).toBe(BEATS.length);
+    for (const b of BEATS) {
+      if (b.on === 'dock') expect(stations.has(b.at!), b.id).toBe(true);
+      if (b.on === 'landmark') expect(landmarks.has(b.at!), b.id).toBe(true);
+      if ((b.on === 'jump' || b.on === 'launch') && b.at) expect(SYSTEMS[b.at], b.id).toBeTruthy();
+      if (b.before) expect(missions.has(b.before), b.id).toBe(true);
+    }
+  });
+
+  it('gives every landmark on the map something to say', () => {
+    for (const sys of Object.values(SYSTEMS)) {
+      for (const lm of sys.landmarks ?? []) expect(BEATS.some((b) => b.on === 'landmark' && b.at === lm.id), lm.id).toBe(true);
+    }
+  });
+
+  it('plays each beat once, and only when it is due', () => {
+    const p = newPilot('Kestrel', '#fff', 1);
+    expect(storyBeat(p, 'jump', 'verge')).toEqual([]);
+    recordJump(p, 'halden', 'verge');
+    const first = storyBeat(p, 'jump', 'verge');
+    expect(first[0]).toMatchObject({ kind: 'lines' });
+    expect(storyBeat(p, 'jump', 'halden')).toEqual([]);
+    // Landmark lines wait until you've started to understand.
+    expect(storyBeat(p, 'landmark', 'verge-beacon-field')).toEqual([]);
+    storyOf(p).mission = CAMPAIGN.findIndex((m) => m.act === 2);
+    const beacon = storyBeat(p, 'landmark', 'verge-beacon-field');
+    expect(beacon[0].kind === 'lines' && beacon[0].lines[0].text).toContain('Kestrel');
+  });
+
+  it('drops teasers once the story has caught up', () => {
+    const p = newPilot('T', '#fff', 1);
+    storyOf(p).mission = CAMPAIGN.findIndex((m) => m.id === 'memorial') + 1;
+    expect(storyBeat(p, 'dock', 'halvorsen-memorial')).toEqual([]);
   });
 });
