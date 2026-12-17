@@ -66,7 +66,9 @@ To add a star system, write it as a file in `src/sim/starmap/` (copy one of the 
 | Glasswing | Glasswing Institute | Verge, Hush | White dwarf and ice fields |
 | Hush | Unclaimed | Glasswing, Sol | A dim red star and an almost black sky |
 
-All models, textures and sounds are generated in code, so there are no asset files. To hear every engine and weapon without flying, run `npm run dev` and open `/sounds.html`. Ship stats live in `src/sim/hulls.ts`, engine voices in `src/game/engine-voice.ts`.
+All models, textures and sounds are generated in code, so there are no asset files. To hear every engine and weapon without flying, run `npm run dev` and open `/sounds.html` (or `sounds.html` on the hosted site).
+
+Every push to `main` builds and deploys to GitHub Pages at https://jcjf-source.github.io/project-triton/ (see `.github/workflows/pages.yml`). Production builds use the `/project-triton/` base path set in `vite.config.ts`. Add `?quality=low|medium|high` to the URL to pick a graphics tier. Ship stats live in `src/sim/hulls.ts`, engine voices in `src/game/engine-voice.ts`.
 
 ## Node version
 
