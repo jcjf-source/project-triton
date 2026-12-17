@@ -396,14 +396,15 @@ export class Pirate extends Npc {
 export class Hauler extends Npc {
   private ends: [THREE.Vector3, THREE.Vector3];
 
-  constructor(a: THREE.Vector3, b: THREE.Vector3, start: number) {
-    super(HAULER_NAMES[Math.floor(Math.random() * HAULER_NAMES.length)], 'civil', HAULER, 'hauler', '#3f6f8f');
+  /** `paint` and `scale` let station traffic look like its owners; lane haulers keep the defaults. */
+  constructor(a: THREE.Vector3, b: THREE.Vector3, start: number, paint = '#3f6f8f', scale = 2.2) {
+    super(HAULER_NAMES[Math.floor(Math.random() * HAULER_NAMES.length)], 'civil', HAULER, 'hauler', paint);
     this.ends = [a, b];
     this.body.pos.lerpVectors(a, b, start);
     this.body.face(b.clone().sub(a));
     this.body.throttle = 1;
-    this.radius = 16;
-    this.mesh.scale.setScalar(2.2);
+    this.radius = 16 * scale / 2.2;
+    this.mesh.scale.setScalar(scale);
   }
 
   think(dt: number): void {

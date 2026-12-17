@@ -81,6 +81,8 @@ export interface SystemDef {
   planets: PlanetDef[];
   fields: FieldDef[];
   pirates: PirateZone[];
+  /** How busy the space between stations is, 0 (empty) to 1 (crowded). Defaults to 0.5. */
+  traffic?: number;
   /** Sights worth flying out to. Optional. */
   landmarks?: LandmarkDef[];
 }

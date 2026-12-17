@@ -59,5 +59,6 @@ export const aurelian: SystemDef = {
   ],
   fields: [{ name: 'Picket Debris', pos: [-12000, 1000, -16000], radius: 3000, count: 200 }],
   pirates: [],
+  traffic: 0.7,
   landmarks: [{ id: 'aurelian-mothball', name: 'Mothball Line', kind: 'wreck', pos: [-6000, -3000, -9000], blurb: 'A cruiser stripped for parts and left in parking orbit. The yards take another plate off every month.' }],
 };

@@ -58,5 +58,6 @@ export const hearth: SystemDef = {
   ],
   fields: [{ name: 'The Chaff', pos: [14000, 1500, 9000], radius: 2500, count: 180 }],
   pirates: [{ pos: [14000, 1500, 9000], count: 2 }],
+  traffic: 0.8,
   landmarks: [{ id: 'hearth-sunfarm', name: 'The Sunfarm', kind: 'array', pos: [12000, 4000, -4000], blurb: 'A square kilometre of mirrors bending extra daylight onto Hearth\'s northern fields.' }],
 };

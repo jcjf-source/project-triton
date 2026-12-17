@@ -73,5 +73,6 @@ export const glasswing: SystemDef = {
   ],
   fields: [{ name: 'The Glass', pos: [6000, 1000, -14000], radius: 4500, count: 500 }],
   pirates: [{ pos: [9000, -400, 9500], count: 2 }],
+  traffic: 0.35,
   landmarks: [{ id: 'glasswing-picket', name: 'Institute Picket', kind: 'buoys', pos: [10000, 5000, 4000], blurb: 'A ring of sensor buoys listening to the gates. Each one logs a jump a fraction of a second before it happens.' }],
 };
