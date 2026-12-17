@@ -37,15 +37,75 @@
 .station .choicebar { grid-row: 4; padding: 10px var(--space); max-height: 28vh; overflow-y: auto; }
 .station .choicebar button { border-color: #c5934e; background: #352513; color: #ffcb7e; min-width: 130px; }
 .station .brief { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 15px 18px; margin-bottom: 24px; background: linear-gradient(115deg,#17375299,#0c1e3399); border: 1px solid #7bc5f043; border-radius: 5px; }
-.brief h3 { margin: 0 0 6px; color: var(--amber); }
+.brief > div { flex: 1; }
+.brief .task { display: flex; align-items: center; flex-wrap: wrap; gap: 5px 12px; margin-bottom: 6px; }
+.brief h3 { margin: 0; color: var(--amber); }
+.manifest { display: flex; align-items: center; white-space: nowrap; gap: 7px; font: 600 12px/1.4 var(--mono); color: var(--ice); }
+.manifest.ready { color: #8fe8bf; }
+.manifest span {
+  width: 58px; height: 7px; border-radius: 1px;
+  background: linear-gradient(to right,currentColor var(--filled),#7496ae66 var(--filled));
+  mask: linear-gradient(90deg,black calc(100% - 1px),transparent 0) 0 0 / calc(100% / var(--units)) 100%;
+}
 .brief .note { margin-top: 4px; }
 .brief .supply { display: flex; justify-content: center; align-items: center; gap: 6px; color: var(--amber); min-height: 46px; font-weight: 600; background: #ffaa2f14; border-color: #ffc87b80; white-space: nowrap; }
 .brief .supply .icon { width: 17px; }
 .dock-note { padding: 4px 0 10px; color: #a0f6d3; }
 .blurb { color: var(--dim); margin-bottom: 18px; }
-.station blockquote { max-width: 76ch; }
-.station cite { display: inline-block; font-weight: 550; margin-bottom: 2px; }
-.station .story h3 { color: var(--ink); }
+.station blockquote { max-width: 80ch; display: flow-root; }
+.station blockquote p + p { margin-top: .65em; }
+.station blockquote p { color: #dae8f5; line-height: 1.52; }
+.station cite { display: block; font-weight: 650; margin-bottom: 4px; }
+.station cite small { font-size: .9em; color: var(--dim); margin-left: .6em; font-weight: 450; }
+.station .story { margin: 0 0 20px; }
+.station .story h3 {
+  display: flex; gap: 14px; align-items: center;
+  font: 600 13px/1.5 var(--mono); letter-spacing: .1em; color: var(--ice);
+}
+.story h3::after { content: ''; flex: 1; height: 1px; background: var(--line); }
+.portrait {
+  display: block; float: left; margin: 2px 14px 6px 0;
+  width: 50px; aspect-ratio: 1; border-radius: 4px;
+  background: #162939 url('./art/contacts.webp') no-repeat 0 0 / 400% 400%;
+  box-shadow: inset 0 0 0 1px #bbd9ff44, 0 3px 10px #03112266;
+}
+.story .portrait { width: clamp(68px,17cqw,108px); margin-right: clamp(12px,2.6cqw,20px); }
+.story .identified { padding-left: 128px; }
+.story blockquote .portrait { margin-left: -128px; }
+.venue {
+  position: relative; overflow: hidden; isolation: isolate; border-radius: 5px;
+  display: flex; align-items: end; height: clamp(100px,24cqw,176px);
+  margin: 18px 0 10px; background: #12283c;
+}
+.panorama {
+  position: absolute; inset: 50% auto auto 50%; transform: translate(-50%,-50%) scale(1.012);
+  width: max(300px,100%); aspect-ratio: 3; z-index: -2; background-size: 200% 400%;
+}
+.harbors { background-image: url('./art/harbors.webp'); }
+.frontier { background-image: url('./art/frontier.webp'); }
+.deep-space { background-image: url('./art/deep-space.webp'); }
+.venue::before {
+  content: ''; position: absolute; inset: 0; z-index: -1;
+  background: linear-gradient(15deg,#030d19ed,transparent 68%), linear-gradient(0deg,#04101e77,transparent 44%);
+  border: 1px solid #b6e6ff30; border-radius: inherit;
+}
+.venue h3 { display: flex; align-items: center; gap: 10px; margin: 0; padding: 12px 16px; font-size: clamp(19px,3cqw,26px); text-shadow: 0 2px 6px #000; }
+.venue h3 .icon { color: var(--amber); }
+@container (max-width: 620px) {
+  .story .identified { padding-left: 0; }
+  .story blockquote .portrait { margin-left: 0; }
+}
+@container (max-width: 440px) {
+  .brief .task { justify-content: space-between; gap: 5px; }
+  .brief h3 { font-size: 11px; letter-spacing: .075em; gap: 5px; }
+  .manifest { font-size: 11px; gap: 5px; }
+  .manifest span { width: 42px; }
+  .station cite small { display: block; margin-left: 0; }
+  .station .story h3 { font-size: 12px; }
+}
+@container (max-width: 330px) {
+  .manifest span { display: none; }
+}
 .newsfeed { margin-top: 22px; padding-top: 14px; border-top: 1px solid var(--line); }
 .newsfeed p { color: var(--dim); margin-top: 4px; }
 .station .journal summary { padding: 10px 0; color: var(--ice); }

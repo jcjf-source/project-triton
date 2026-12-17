@@ -1,6 +1,7 @@
 export type ControlMode = 'auto' | 'touch' | 'mouse';
 export interface Preferences {
   controls: ControlMode;
+  swapHelm: boolean;
   volume: number;
   muted: boolean;
   invert: boolean;
@@ -12,14 +13,14 @@ export interface Preferences {
 const KEY = 'triton.options';
 
 export function readOptions(text: string | null): Preferences {
-  const options: Preferences = { controls: 'auto', volume: .7, muted: false, invert: false, sensitivity: 1, assist: true, calm: false };
+  const options: Preferences = { controls: 'auto', swapHelm: false, volume: .7, muted: false, invert: false, sensitivity: 1, assist: true, calm: false };
   try {
     const o = JSON.parse(text ?? 'null');
     if (!o) return options;
     if (o.controls === 'mouse' || o.controls === 'touch') options.controls = o.controls;
     if (Number.isFinite(o.volume)) options.volume = Math.max(0, Math.min(1, o.volume));
     if (Number.isFinite(o.sensitivity)) options.sensitivity = Math.max(.5, Math.min(1.8, o.sensitivity));
-    for (const k of ['muted','invert','assist','calm'] as const) if (typeof o[k] === 'boolean') options[k] = o[k];
+    for (const k of ['muted','invert','assist','calm','swapHelm'] as const) if (typeof o[k] === 'boolean') options[k] = o[k];
   } catch { /* fall back to defaults */ }
   return options;
 }

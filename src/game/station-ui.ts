@@ -5,6 +5,7 @@ import type { Rumor } from '../sim/rumors';
 import { buy, buyShip, GOODS, quoteTrade, repair, repairCost, REPAINT_COST, repaint, shipRefusal, upgrade, UPGRADES, buyMissiles, MISSILE_PRICE } from '../sim/trade';
 import { findStation } from '../sim/systems';
 import { icon, type Icon } from './icons';
+import { barView, dialogue } from './contacts';
 import { hangar } from './hangar';
 import { cartographyTab, marketTab, missionsTab, newsItems, type Confirm } from './career-ui';
 import { h, tool, PAINTS } from './elements';
@@ -106,9 +107,15 @@ export function stationPanel(st: StationDef, p: Pilot, rumors: Rumor[], hooks: S
     const o = currentObjective(p);
     if (!o) return null;
     let action: HTMLElement | null = null;
+    let cargo: HTMLElement | null = null;
     let hint = '';
     if (o.kind === 'deliver') {
       const needed = o.qty - (p.cargo[o.good] ?? 0);
+      const loaded = Math.min(o.qty, o.qty - needed);
+      const progress = h('span', { ariaHidden: 'true' });
+      progress.style.setProperty('--filled', `${100 * loaded / o.qty}%`);
+      progress.style.setProperty('--units', String(o.qty));
+      cargo = h('span', { className: 'manifest' + (needed <= 0 ? ' ready' : '') }, progress, `${loaded}/${o.qty} aboard`);
       if (needed > 0) {
         const { units, total } = quoteTrade(p, st, o.good, needed, 'buy');
         if (units) action = h('button', { className: 'supply', onclick: act(() => {
@@ -123,8 +130,8 @@ export function stationPanel(st: StationDef, p: Pilot, rumors: Rumor[], hooks: S
       }
     }
     return h('article', { className: 'brief' },
-      h('div', {}, h('h3', {}, icon('nav'), 'Current objective'),
-        h('p', {}, objectiveText(p, here.id)), hint ? h('p', { className: 'note' }, hint) : null), action);
+      h('div', {}, h('div', { className: 'task' }, h('h3', {}, icon('nav'), 'Current objective'), cargo),
+        h('p', {}, objectiveText(p, here.id, false)), hint ? h('p', { className: 'note' }, hint) : null), action);
   };
 
   const render = (reset = false) => {
@@ -137,20 +144,14 @@ export function stationPanel(st: StationDef, p: Pilot, rumors: Rumor[], hooks: S
       h('span', {}, 'Hold ', h('b', {}, `${cargoUsed(p)}/${holdSize(p)}`)),
       h('span', {}, 'Hull ', h('b', { className: p.hull < 40 ? 'damage' : '' }, Math.round(p.hull) + '%')));
     if (tab === 'bar') {
-      const quote = (r: Rumor) => h('blockquote', {}, h('cite', {}, r.who), h('p', {}, r.text));
       const card = brief();
       body.replaceChildren(
         ...story.notices.map(text => h('p', { className: 'dock-note' }, text)),
         ...(card ? [card] : []),
-        ...story.scenes.map(sc => h('div', { className: 'story' }, h('h3', {}, sc.title),
-          ...sc.lines.map(l => {
-            const q = quote(l);
-            if (l.fx) q.classList.add('eerie');
-            return q;
-          }))),
-        h('h3', {}, st.bar),
+        ...story.scenes.map(sc => h('div', { className: 'story' }, h('h3', {}, sc.title), ...dialogue(sc.lines))),
+        barView(st),
         h('p', { className: 'blurb' }, st.blurb),
-        ...rumors.map(quote),
+        ...dialogue(rumors),
         ...newsItems(p, st));
     } else if (tab === 'journal') {
       body.replaceChildren(h('div', { className: 'journal' },
@@ -162,7 +163,7 @@ export function stationPanel(st: StationDef, p: Pilot, rumors: Rumor[], hooks: S
         ...(story.shown.length ? [h('h3', {}, 'What the gates have shown you'), h('ul', {}, ...story.shown.map((x) => h('li', {}, x)))] : []),
         ...(story.history.length ? [h('h3', {}, 'The story so far'), ...story.history.map((sc) => h('details', {},
           h('summary', {}, sc.title),
-          ...sc.lines.map((l) => h('blockquote', {}, h('cite', {}, l.who), h('p', {}, l.text)))))] : [])));
+          ...dialogue(sc.lines)))] : [])));
     } else if (tab === 'map') {
       body.replaceChildren(hooks.chart());
     } else if (tab === 'trade') {

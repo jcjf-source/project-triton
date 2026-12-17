@@ -1,7 +1,7 @@
 import { Vector3 } from 'three';
 import { describe, expect, it } from 'vitest';
 import { FlightBody, IDLE } from '../src/game/flight';
-import { clearancePoints, crossedFreeRing, crossedRing, fastestLane, followCourse, LANE_SPEED, plotCourse, remaining } from '../src/game/navigation';
+import { clearancePoints, crossedFreeRing, crossedRing, fastestLane, followCourse, laneProgress, LANE_SPEED, plotCourse, remaining } from '../src/game/navigation';
 import { HULLS, SHIP_IDS } from '../src/sim/hulls';
 import { SYSTEMS } from '../src/sim/systems';
 import type { LaneDef } from '../src/sim/types';
@@ -15,6 +15,18 @@ const [harbor, yard, tam] = halden.stations.map(st => ({pos: new Vector3(...st.p
 const lanes = halden.lanes.map(lane);
 
 describe('lane routing', () => {
+  it('reports the same ring order in both directions, including a mid-lane pickup', () => {
+    for (const l of lanes) {
+      const n = l.def.rings;
+      for (const sign of [1, -1]) for (let i = 0; i < n; i++) {
+        const frac = i / (n - 1);
+        const s = l.length * (sign > 0 ? frac : 1 - frac);
+        const readout = laneProgress({ lane: l, sign, s });
+        expect(readout.ring).toBe(i + 1);
+        expect(readout.fraction).toBeCloseTo(frac);
+      }
+    }
+  });
   it('sounds every hoop in free flight, including the mouths, exactly once in either direction', () => {
     for (const system of Object.values(SYSTEMS)) {
       for (const def of system.lanes) {

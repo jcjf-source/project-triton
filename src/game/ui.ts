@@ -85,7 +85,7 @@ export class Ui {
     const { options: o } = this;
     const apply = () => { this.changed(); this.syncSound(); };
     const field = (label: string, el: HTMLElement) => h('label', { className: 'setting' }, h('span', {}, label), el);
-    const toggle = (label: string, k: 'muted'|'invert'|'assist'|'calm') => {
+    const toggle = (label: string, k: 'muted'|'invert'|'assist'|'calm'|'swapHelm') => {
       const box = h('input', { type: 'checkbox', checked: o[k] });
       box.onchange = () => { o[k] = box.checked; apply(); };
       return field(label, box);
@@ -113,6 +113,7 @@ export class Ui {
     gfx.onchange = () => { restart.hidden = gfx.value === quality().tier; };
     const dialog = this.modal('Settings', slider('Sound', 'volume', 0, 1), toggle('Mute audio', 'muted'),
       field('Controls', controls), slider('Steering', 'sensitivity', .5, 1.8),
+      toggle('Touch stick on the right', 'swapHelm'),
       toggle('Invert pitch', 'invert'), toggle('Aim assistance', 'assist'), toggle('Reduce camera motion', 'calm'),
       this.panel?.classList.contains('title') ? field('Graphics', gfx) : h('p', { className: 'note' }, 'Change graphics quality from the title screen.'),
       restart, h('button', { onclick: () => dialog.close() }, 'Done'));

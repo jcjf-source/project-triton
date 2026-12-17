@@ -165,8 +165,8 @@ export class TouchDeck {
     const get = (k: string) => this.actions.get(k)!;
     label(this.destination, s.destination);
     label(this.range, 'Nav · ' + s.range);
-    get('KeyF').hidden = !s.use;
-    get('KeyV').hidden = !s.scan;
+    if (get('KeyF').hidden === !!s.use) get('KeyF').hidden = !s.use;
+    if (get('KeyV').hidden === !!s.scan) get('KeyV').hidden = !s.scan;
     label(this.use, s.use.replace(/^F\s+/, ''));
     if (get('KeyF').ariaLabel !== this.use.textContent) get('KeyF').ariaLabel = this.use.textContent;
     label(this.scan, s.scan.replace(/^V\s+/, '').replace('(V to cancel)', '· Cancel'));

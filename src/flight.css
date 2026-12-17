@@ -18,7 +18,19 @@
 .nav-name { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-weight: 600; }
 .route-hud .icon, .nav-dist { color: var(--amber); }
 .nav-dist { white-space: nowrap; font: 13px var(--mono); }
+.lane-progress {
+  left: 50%; transform: translateX(-50%); bottom: 133px; width: min(310px,75%);
+  display: grid; grid-template-columns: minmax(0,1fr) auto; gap: 9px; padding: 10px 14px;
+  background: linear-gradient(110deg,#041321d6,#071524e6); border: 1px solid #90ddff57;
+  border-radius: 4px; color: #c6f4ff; font: 600 12px/1.2 var(--mono);
+}
+.lane-count { color: var(--amber); font-weight: 500; }
+.lane-track { grid-column: span 2; height: 7px; position: relative; background: #36718c70; }
+.lane-track::after { content: ''; position: absolute; inset: 0; background: repeating-linear-gradient(to right,#dcf7ff 0 2px,transparent 2px var(--step)); border-right: 2px solid #dcf7ff; }
+.lane-fill { height: 100%; transform-origin: left; background: var(--ice); box-shadow: 0 0 9px #5ecbffaa; }
 .help-keys { position: absolute; left: 50%; bottom: 12px; transform: translateX(-50%); white-space: pre; font: 11px var(--mono); color: #bad6ea; }
+.help-keys kbd { display: inline-block; font: 600 11px var(--mono); margin: 0 5px 0 13px; text-align: center; min-width: 18px; padding: 2px; border: 1px solid #b8e0ff63; border-radius: 3px; background: #13263abb; color: #e0f4ff; }
+.help-keys kbd:first-child { margin-left: 0; }
 .gauges { bottom: 34px; left: 50%; transform: translateX(-50%); display: flex; gap: 20px; align-items: center; background: linear-gradient(105deg,transparent,#071523d6 9% 91%,transparent); padding: 9px 36px; font-variant-numeric: tabular-nums; }
 .flight-speed { display: grid; grid-template-columns: auto 1fr; align-items: baseline; gap: 1px 6px; min-width: 105px; }
 .speed { font-size: 28px; font-weight: 600; line-height: 1; }
@@ -36,6 +48,21 @@
 .fill { height: 100%; transform-origin: left; background: var(--colour); }
 .rack { display: grid; grid-template-columns: auto 1fr; gap: 5px 7px; align-items: center; font: 14px var(--mono); }
 .rack .icon { color: var(--ice); width: 18px; }
+@media (min-width: 801px) and (min-height: 531px) {
+  #ui:not(.touch) .gauges {
+    bottom: 40px; padding: 10px 26px;
+    background: linear-gradient(112deg,#081527e0,#061321b0 60%,#081527e0);
+    border-block: 1px solid #8ed9ff70;
+    clip-path: polygon(13px 0, calc(100% - 13px) 0,100% 13px,100% 100%,0 100%,0 13px);
+  }
+  #ui:not(.touch) .vitals { width: clamp(145px,14vw,235px); }
+  #ui:not(.touch) .gauge { font-size: 12px; gap: 9px; }
+  #ui:not(.touch) .track { height: 7px; transform: skew(-12deg); }
+  #ui:not(.touch) .speed { font-size: 30px; }
+  #ui:not(.touch) .orders { padding: 7px 12px; background: linear-gradient(100deg,#041322be,transparent); border-left: 2px solid #73ceff96; }
+  #ui:not(.touch) .route-hud { border-bottom: 1px solid #ffbf635e; background: linear-gradient(0deg,#071523ce,#0f22358c); padding-inline: 14px; border-radius: 4px; }
+  #ui:not(.touch) .record { padding: 7px 12px; background: linear-gradient(270deg,#041322be,transparent); border-right: 2px solid #ffbd5d96; }
+}
 .target-data { position: absolute; right: var(--pad); top: 92px; width: 154px; }
 .target-name { font-size: 14px; text-align: right; font-weight: 600; color: #ffb0a4; }
 .incoming, .lock { left: 50%; transform: translateX(-50%); font: 600 12px var(--mono); padding: 4px 9px; border-radius: 3px; text-transform: uppercase; letter-spacing: .1em; white-space: nowrap; }
@@ -73,6 +100,7 @@
 .routes .fly .icon { width: 18px; }
 
 @media (max-width: 800px), (max-height: 530px) {
+  .lane-progress { bottom: 84px; }
   .comms { font-size: 12px; width: 32vw; }
   .comms p:nth-last-child(n+3) { display: none; }
   .gauges { bottom: 12px; padding: 4px 20px; gap: 12px; }
@@ -106,7 +134,13 @@
 .touch .system-card { top: 36%; }
 .touch .system-card p { max-width: 42%; }
 .touch .incoming { top: 38%; }
+.touch .lane-progress { bottom: 12px; right: 10px; left: auto; transform: none; width: min(30%,220px); gap: 6px; padding: 9px; font-size: 11px; }
+@media (orientation: landscape) and (max-width: 780px) {
+  .touch .lane-progress { width: 24%; grid-template-columns: 1fr; bottom: 6px; }
+  .touch .lane-track { grid-column: 1; }
+}
 @media (orientation: portrait) {
+  .touch .lane-progress { bottom: 8%; left: 50%; right: auto; transform: translateX(-50%); width: min(82%,360px); font-size: 12px; padding: 12px; }
   .touch .gauges { bottom: auto; top: clamp(60px,10vmin,88px); justify-content: space-between; width: 100%; background: #03102380; padding: 6px 12px; }
   .touch .vitals { width: 51%; }
   .touch .orders { top: clamp(118px,calc(10vmin + 58px),146px); width: calc(100% - 24px); }

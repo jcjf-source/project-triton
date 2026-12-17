@@ -527,6 +527,11 @@ export class World {
     this.shadowSweep = 0;
   }
 
+  /** Finish preparing the sky and planet textures even behind a held frame. */
+  prepareMaps() {
+    if (!pumpBakes(this.renderer)) pumpSkies(this.renderer);
+  }
+
   update(t: number, cam: THREE.Vector3, velocity?: THREE.Vector3) {
     // Camera speed, smoothed, for the post stack's speed blur.
     const dt = t - this.lastT;
@@ -538,7 +543,7 @@ export class World {
     this.lastT = t;
     this.lastCam.copy(cam);
     this.scene.userData.camSpeed = this.camSpeed;
-    if (!pumpBakes(this.renderer)) pumpSkies(this.renderer);
+    this.prepareMaps();
     for (const o of this.animated) o.userData.update?.(t, cam);
     for (const s of this.suns) s.update(t, cam);
     for (const p of this.planets) p.update(t);

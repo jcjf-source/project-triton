@@ -56,6 +56,9 @@ async function check() {
     await render();
     assert.equal(await text('.port h2'),'Low Harbor');
     assert.match(await text('.brief'), /Buy 10 rations/);
+    assert.equal(await page.locator('.story .portrait').count(),1);
+    assert.equal(await page.locator('.story blockquote p').count(),2);
+    assert.equal(await text('.venue h3'),'The Long Way Home');
     assert.equal(await page.evaluate(() => window.triton.pilot.paint),'#2f9c95');
 
     for (const [width,height] of sizes) {
@@ -94,6 +97,7 @@ async function check() {
     await tap('.back-flight');
     await step(1);
     assert.match(await text('.destination'),/Cutter/);
+    assert.match(await text('.orders .objective'),/10 rations → Cutter/);
     console.log('Trade, delivery cargo and plotted gate priority verified');
 
     const cdp = await page.context().newCDPSession(page);
@@ -152,9 +156,15 @@ async function check() {
     await key('KeyP');
     await tap('.pause [aria-label="Settings"]');
     await tap('dialog input[type=checkbox]');
+    await page.getByLabel('Touch stick on the right').check();
     await tap('dialog [aria-label=Close]');
     await tap('.pause .main');
     assert(await page.evaluate(() => window.triton.options.muted && !window.triton.paused));
+    const rightStick = await point('.stick',1,.75,.25), leftFire = await point('[data-key=Fire]',2);
+    assert(rightStick.x > leftFire.x);
+    await touch('touchStart',[rightStick,leftFire]);
+    assert(await page.evaluate(() => window.triton.input.stickX > .2 && window.triton.input.firing));
+    await touch('touchEnd');
     console.log('Simultaneous steering, guns, boost, touch cancel, rotation, throttle, ordnance, scan, views, drift, cruise, roll, strafe and pause verified');
 
     await key('KeyL');
@@ -163,26 +173,31 @@ async function check() {
     const trip = await page.evaluate(() => {
       const g = window.triton;
       const lanes = new Set();
+      const counts = new Set();
       const ring = g.sound.laneRing;
       let clunks = 0;
       g.sound.laneRing = speed => { clunks++; ring.call(g.sound, speed); };
       for (let i=0; i<3000 && g.autopilot; i++) {
         g.time += 1/30;
         g.frameFlight(1/30);
-        if (g.laneRide) lanes.add(g.laneRide.lane.def.id);
+        if (g.laneRide) {
+          lanes.add(g.laneRide.lane.def.id);
+          counts.add(document.querySelector('.lane-count').textContent);
+        }
       }
       g.sound.laneRing = ring;
-      return [[...lanes],g.mode,g.findUse()?.label,g.player.hull,clunks];
+      return [[...lanes],g.mode,g.findUse()?.label,g.player.hull,clunks,counts.size];
     });
     // The eight-ring spur has six interior clunks and its own entry and release.
-    assert.deepEqual(trip,[['yard-spur'],'flying',"F  Dock at Cutter's Yard",100,6]);
+    assert.deepEqual(trip,[['yard-spur'],'flying',"F  Dock at Cutter's Yard",100,6,7]);
+    assert(await page.locator('.lane-progress').isHidden());
     await render();
     await key('KeyF');
     assert.equal(await text('.port h2'),"Cutter's Yard");
     assert.match(await text('.station .body'),/Rations for the Yard complete/);
     assert.match(await text('.station .body'),/400 cr/);
     await load();
-    assert(await page.evaluate(() => window.triton.options.muted));
+    assert(await page.evaluate(() => window.triton.options.muted && window.triton.options.swapHelm));
     await tap('.saved .play');
     assert.equal(await text('.port h2'),"Cutter's Yard");
     assert.equal(await text('.station footer strong'),'Eclipse');
