@@ -2,6 +2,7 @@ import { career, changeRep, REP_HOSTILE, repPay, repWith, standing, type Mission
 import { randomSpot } from './exploration';
 import { danger, jumpsBetween, remoteness } from './regions';
 export { jumpsBetween } from './regions';
+import { hullOf } from './hulls';
 import { cargoUsed, holdSize, type Pilot } from './pilot';
 import { hash, makeRng } from './rng';
 import { findStation, SYSTEMS } from './systems';
@@ -192,6 +193,19 @@ export function boardAt(p: Pilot, st: StationDef): Mission[] {
     }
   }
   return out;
+}
+
+/** Jobs each hull is built for, so the board can point them out. */
+const FITS: Record<string, (m: Mission) => boolean> = {
+  kestrel: (m) => m.kind === 'bounty' || m.kind === 'escort',
+  bastion: (m) => m.kind === 'bounty' || m.kind === 'escort' || m.kind === 'recover',
+  drayhorse: (m) => m.kind === 'supply' || (m.kind === 'courier' && (m.units ?? 0) >= 6),
+  lantern: (m) => m.kind === 'survey' || m.kind === 'recover' || (m.kind === 'courier' && jumpsBetween(findStation(m.from)?.system.id ?? '', m.system) >= 2),
+};
+
+/** True if the pilot's ship is especially good at this job. */
+export function suitsShip(p: Pilot, m: Mission): boolean {
+  return FITS[hullOf(p.ship).id]?.(m) ?? false;
 }
 
 /** Why a job cannot be taken right now, or null if it can. */

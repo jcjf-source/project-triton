@@ -55,7 +55,7 @@ export interface CareerState {
   /** Your own effect on each station's prices. See trade.ts. */
   market: Record<string, { t: number; p: Partial<Record<GoodId, number>> }>;
   /** Prices last seen at each station you have docked at. */
-  seen: Record<string, { t: number; buy: Partial<Record<GoodId, number>>; sell: Partial<Record<GoodId, number>> }>;
+  seen: Record<string, { t: number; buy: Partial<Record<GoodId, number>>; sell: Partial<Record<GoodId, number>>; prev?: Partial<Record<GoodId, number>> }>;
   missions: Mission[];
   /** Board ids already taken, finished or failed, so they do not come back. */
   taken: string[];

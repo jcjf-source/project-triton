@@ -1,4 +1,4 @@
-import { career, type DataItem } from './career';
+import { career, changeRep, type DataItem } from './career';
 import { cargoUsed, holdSize, type Pilot } from './pilot';
 import { hullOf } from './hulls';
 import { danger, remoteness } from './regions';
@@ -270,6 +270,8 @@ export function sellData(p: Pilot, system: string): number {
   p.credits += total;
   c.earned.exploration += total;
   c.data = [];
+  // Cartographers remember who brings them good charts.
+  changeRep(p, SYSTEMS[system]?.faction, Math.floor(total / 500));
   return total;
 }
 

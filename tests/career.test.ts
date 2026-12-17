@@ -2,11 +2,11 @@ import { describe, expect, it } from 'vitest';
 import { career, changeRep, rankOf, repLabel, repWith } from '../src/sim/career';
 import { danger, remoteness } from '../src/sim/regions';
 import { clearSpot, completeChart, landmarkSurveys, dataPrice, scannerOf, explored, pulse, scanSite, sellData, sitesIn, surveyPlanet, surveysIn } from '../src/sim/exploration';
-import { accept, boardAt, bountyKill, cannotAccept, complete, customs, distressReward, missionTarget, pickUp, deliverCourier, deliverSupply, expire, jumpsBetween, MAX_ACTIVE, onDeath } from '../src/sim/missions';
+import { suitsShip, accept, boardAt, bountyKill, cannotAccept, complete, customs, distressReward, missionTarget, pickUp, deliverCourier, deliverSupply, expire, jumpsBetween, MAX_ACTIVE, onDeath } from '../src/sim/missions';
 import { cargoUsed, HOLD_SIZE, holdSize, newPilot } from '../src/sim/pilot';
 import { loadPilot, savePilot } from '../src/sim/save';
 import { findStation, SYSTEMS } from '../src/sim/systems';
-import { addBasis, bestKnownSale, economyChosen, paidFor, tradeTip, buy, buyPrice, economyOf, GOOD_IDS, marketEvents, notePrices, pressure, sell, sellPrice } from '../src/sim/trade';
+import { addBasis, sellAll, trend, bestKnownSale, economyChosen, paidFor, tradeTip, buy, buyPrice, economyOf, GOOD_IDS, marketEvents, notePrices, pressure, sell, sellPrice } from '../src/sim/trade';
 import type { StationDef } from '../src/sim/types';
 
 const stations = Object.values(SYSTEMS).flatMap((s) => s.stations);
@@ -434,5 +434,46 @@ describe('round 6: passengers and landmark surveys', () => {
     expect(explored(p, sys.id)).toBeGreaterThan(before);
     expect(career(p).data[0].name).toMatch(/^Landmark survey/);
     for (const s of sitesIn(sys)) for (const l of sys.landmarks!) expect(Math.hypot(...s.pos.map((v, i) => v - l.pos[i]))).toBeGreaterThan(1500);
+  });
+});
+
+describe('round 7: trends, whole-hold sales, ship fit', () => {
+  it('shows which way prices moved since the last visit', () => {
+    const p = newPilot('T', '#fff', 1);
+    p.credits = 1e6;
+    p.loadout.hold = 3;
+    notePrices(p, harbor);
+    notePrices(p, harbor);
+    expect(trend(p, harbor, 'luxuries')).toBe(0);
+    buy(p, harbor, 'luxuries', 40);
+    expect(trend(p, harbor, 'luxuries')).toBe(1);
+  });
+
+  it('sells the whole hold but never mission freight', () => {
+    const p = newPilot('T', '#fff', 1);
+    p.cargo = { rations: 5, alloy: 3 };
+    accept(p, { id: 'c', kind: 'courier', title: '', brief: '', from: harbor.id, to: yard.id, system: 'halden', units: 4, reward: 100, risk: 1 });
+    expect(sellAll(p, harbor)).toBeGreaterThan(0);
+    expect(p.cargo).toEqual({});
+    expect(cargoUsed(p)).toBe(4);
+  });
+
+  it('points each hull at the work it is built for', () => {
+    const p = newPilot('T', '#fff', 1);
+    const bounty = { id: 'b', kind: 'bounty' as const, title: '', brief: '', from: harbor.id, system: 'halden', reward: 1, risk: 1 };
+    const survey = { ...bounty, kind: 'survey' as const };
+    expect(suitsShip(p, bounty)).toBe(false);
+    p.ship = 'kestrel';
+    expect(suitsShip(p, bounty)).toBe(true);
+    p.ship = 'lantern';
+    expect(suitsShip(p, survey)).toBe(true);
+    expect(suitsShip(p, bounty)).toBe(false);
+  });
+
+  it('earns cartographer goodwill for selling data', () => {
+    const p = newPilot('T', '#fff', 1);
+    career(p).data.push({ id: 'x', name: 'x', system: 'verge', value: 1200 });
+    sellData(p, 'halden');
+    expect(repWith(p, 'halden-compact')).toBeGreaterThan(0);
   });
 });

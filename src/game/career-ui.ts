@@ -1,9 +1,11 @@
 import { career, rankOf, repLabel, repPay, repWith, standing, type Mission } from '../sim/career';
 import { FACTIONS } from '../sim/factions';
 import { dataPrice, explored, scannerOf, sellData } from '../sim/exploration';
-import { abandon, accept, boardAt, jumpsBetween, cannotAccept, canSupply, deliverSupply, MAX_ACTIVE } from '../sim/missions';
+import { abandon, accept, boardAt, jumpsBetween, suitsShip, cannotAccept, canSupply, deliverSupply, MAX_ACTIVE } from '../sim/missions';
 import { findStation, SYSTEMS } from '../sim/systems';
-import { bestKnownSale, buy, buyPrice, ECONOMIES, economyOf, GOOD_IDS, GOODS, marketEvents, paidFor, sell, sellPrice, tradeTip } from '../sim/trade';
+import { bestKnownSale, buy, buyPrice, ECONOMIES, economyOf, GOOD_IDS, GOODS, marketEvents, paidFor, sell, sellAll, sellPrice, tradeTip, trend } from '../sim/trade';
+import { hullOf } from '../sim/hulls';
+import type { GoodId } from '../sim/types';
 import { cargoUsed, holdSize, type Pilot } from '../sim/pilot';
 import type { StationDef } from '../sim/types';
 import { h } from './ui';
@@ -12,6 +14,7 @@ import { h } from './ui';
 export type Act = (fn: () => unknown) => () => void;
 
 const cr = (n: number) => `${n.toLocaleString('en')} cr`;
+const arrow = (t: number) => (t ? h('span', { className: t > 0 ? 'trend up' : 'trend down', title: t > 0 ? 'Up since your last visit' : 'Down since your last visit' }, t > 0 ? ' \u25B2' : ' \u25BC') : null);
 const KIND_LABEL: Record<Mission['kind'], string> = { courier: 'Courier', supply: 'Supply', bounty: 'Bounty', escort: 'Escort', survey: 'Survey', recover: 'Recovery' };
 
 function ago(s: number): string {
@@ -28,6 +31,7 @@ export function marketTab(st: StationDef, p: Pilot, act: Act): Node[] {
   return [
     h('p', { className: 'note' }, `${ECONOMIES[economyOf(st)].name} economy. Prices move as you trade and recover over time. Green and red sell prices compare with what you paid.`),
     ...events.map((e) => h('p', { className: e.kind === 'shortage' ? 'news up' : 'news down' }, e.text)),
+    ...(Object.keys(p.cargo).length ? [h('button', { className: 'sellall', onclick: act(() => sellAll(p, st)) }, `Sell whole hold, about ${cr(Object.entries(p.cargo).reduce((a, [g, n]) => a + sellPrice(st, g as GoodId, t, p) * (n ?? 0), 0))}`)] : []),
     h('table', { className: 'market' },
       h('thead', {}, h('tr', {}, ...['Goods', 'Buy', 'Sell', 'Aboard', 'Best known sale', ''].map((x) => h('th', {}, x)))),
       h('tbody', {}, ...GOOD_IDS.map((g) => {
@@ -42,7 +46,7 @@ export function marketTab(st: StationDef, p: Pilot, act: Act): Node[] {
         const pnl = paid !== null ? sale - paid : 0;
         return h('tr', { className: ev ? `event ${ev.kind}` : '' },
           h('td', {}, GOODS[g].name),
-          h('td', {}, String(price)),
+          h('td', {}, String(price), arrow(trend(p, st, g))),
           h('td', { className: paid === null ? '' : pnl >= 0 ? 'gain' : 'loss', title: paid === null ? '' : `${pnl >= 0 ? '+' : ''}${pnl} a unit on what you paid` }, String(sale)),
           h('td', { className: 'aboard' }, have ? String(have) : '', paid !== null ? h('span', {}, ` @ ${paid}`) : null),
           h('td', { className: 'best', title: best ? `Seen ${ago(best.age)}` : '' },
@@ -72,14 +76,14 @@ export function newsItems(p: Pilot, st: StationDef): Node[] {
   return out;
 }
 
-function missionRow(m: Mission, here: string, action: Node | null, extra?: string): HTMLElement {
+function missionRow(m: Mission, here: string, action: Node | null, extra?: string, fit?: string): HTMLElement {
   const j = jumpsBetween(here, m.system);
   const where = j === 0 ? `${SYSTEMS[m.system]?.name}, this system` : `${SYSTEMS[m.system]?.name}, ${j} jump${j > 1 ? 's' : ''}`;
   const meta = [m.passengers ? 'Passengers' : m.contraband ? 'Smuggling' : KIND_LABEL[m.kind], '★'.repeat(m.risk), m.duration ? `${Math.round(m.duration / 60)} min` : 'no time limit', where].join('  ·  ');
   return h('div', { className: m.priority ? 'job priority' : 'job' },
     h('div', {},
       h('strong', {}, m.title),
-      h('span', { className: 'meta' }, meta),
+      h('span', { className: 'meta' }, meta, fit ? h('span', { className: 'fit' }, `  ·  Suits your ${fit}`) : null),
       h('p', {}, m.brief),
       extra ? h('p', { className: 'note' }, extra) : null),
     h('div', { className: 'pay' }, h('span', {}, cr(m.reward)), action));
@@ -117,7 +121,7 @@ export function missionsTab(st: StationDef, p: Pilot, act: Act): Node[] {
     h('h3', {}, 'Board'),
     ...(board.length ? board.map((m) => {
       const why = cannotAccept(p, m);
-      return missionRow(m, here, h('button', { className: why ? '' : 'main', disabled: !!why, title: why ?? '', onclick: act(() => accept(p, m)) }, 'Accept'), why ?? undefined);
+      return missionRow(m, here, h('button', { className: why ? '' : 'main', disabled: !!why, title: why ?? '', onclick: act(() => accept(p, m)) }, 'Accept'), why ?? undefined, suitsShip(p, m) ? hullOf(p.ship).name : undefined);
     }) : [h('p', { className: 'note' }, 'Nothing posted. New work comes in every fifteen minutes or so.')]),
   ];
 }
