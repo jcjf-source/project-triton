@@ -3,6 +3,7 @@ import { cargoUsed, holdSize, type Pilot } from './pilot';
 import { hullOf } from './hulls';
 import { danger, remoteness } from './regions';
 import { hash, makeRng } from './rng';
+import { FIELD_NOTES } from './field-notes';
 import { SYSTEMS } from './systems';
 import { addBasis } from './trade';
 import type { GoodId, SystemDef, Vec3 } from './types';
@@ -178,10 +179,14 @@ export function sitesIn(sys: SystemDef): Site[] {
     } else pos = randomSpot(sys, rnd);
     const info = KIND_INFO[kind];
     const value = Math.round((info.value[0] + rnd() * (info.value[1] - info.value[0])) * worth);
+    // Always advance the original stream. Skipping this draw for custom
+    // reports would move the next site and reroll the cargo in old saves.
+    const fallback = info.lines[Math.floor(rnd() * info.lines.length)];
+    const entry = FIELD_NOTES[sys.id]?.entries[i];
     const site: Site = {
       id: `${sys.id}/site-${i}`, system: sys.id, kind, pos, value,
       name: `${info.label} ${sys.name} ${GREEK[i % GREEK.length]}`,
-      text: info.lines[Math.floor(rnd() * info.lines.length)],
+      text: entry?.[0] === kind ? entry[1] : fallback,
     };
     if (kind === 'derelict' || kind === 'cache') site.salvage = { good: SALVAGE[Math.floor(rnd() * SALVAGE.length)], units: 2 + Math.floor(rnd() * 5) };
     if (kind === 'cache') site.credits = Math.round((100 + Math.floor(rnd() * 250)) * worth);
@@ -189,6 +194,20 @@ export function sitesIn(sys: SystemDef): Site[] {
   }
   cache.set(sys.id, sites);
   return sites;
+}
+
+/** Field notes belong to the pilot, even when the underlying survey data
+ * has been sold or lost. Never expose the text of a signal still in space. */
+export function surveyLog(p: Pilot, system: string) {
+  const notes = FIELD_NOTES[system];
+  const all = sitesIn(SYSTEMS[system]);
+  const found = career(p).found;
+  const sites = all.filter(s => found.includes(s.id));
+  return {
+    title: sites.length ? notes?.title : undefined,
+    art: notes?.art, sites, count: all.length,
+    ending: sites.length === all.length ? notes?.ending : undefined,
+  };
 }
 
 /** Each planet can be surveyed once. Bigger worlds are worth more. */

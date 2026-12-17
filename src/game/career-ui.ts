@@ -11,6 +11,7 @@ import type { StationDef } from '../sim/types';
 import { icon, insignia, type Icon } from './icons';
 import { h } from './elements';
 import { inventory } from './inventory';
+import { fieldBook } from './survey-ui';
 import type { PanelCue } from './panel-sound';
 
 /** Wraps a change so the panel saves, clicks and redraws. */
@@ -243,14 +244,18 @@ export function cartographyTab(st: StationDef, p: Pilot, act: Act): Node[] {
   return [
     h('div', { className: 'scanner' }, inventory('scanner'), h('div', {}, h('strong', {}, scanner.name),
       h('p', { className: 'note' }, Math.round(scanner.range / 1000) + ' km pulse · ' + scanner.time.toFixed(1) + ' s per scan'))),
-    h('p', { className: 'blurb' }, 'Use Scan in flight to find signals, then scan again up close. Survey planets from low orbit and landmarks from within 1.5 km. Data from other systems pays 25% more.'),
-    c.data.length
-      ? h('table', {},
-        h('thead', {}, h('tr', {}, ...['Finding', 'From', 'Pays'].map((x) => h('th', {}, x)))),
-        h('tbody', {}, ...c.data.map((d) => h('tr', {}, h('td', {}, d.name), h('td', {}, SYSTEMS[d.system]?.name ?? d.system), h('td', {}, String(dataPrice(d, here)))))))
-      : h('p', { className: 'note' }, 'No unsold data.'),
-    h('button', { className: 'main', disabled: !c.data.length, onclick: act(() => sellData(p, here)) }, c.data.length ? `Sell all, ${cr(total)}` : 'Nothing to sell'),
-    h('h3', {}, 'Charted'),
+    c.data.length ? h('div', { className: 'survey-sale' },
+      h('details', {},
+        h('summary', {}, c.data.length + (c.data.length === 1 ? ' survey' : ' surveys') + ' on file'),
+        h('table', {},
+          h('thead', {}, h('tr', {}, ...['Finding', 'From', 'Pays'].map(x => h('th', {}, x)))),
+          h('tbody', {}, ...c.data.map(d => h('tr', {}, h('td', {}, d.name),
+            h('td', {}, SYSTEMS[d.system]?.name ?? d.system), h('td', {}, String(dataPrice(d, here)))))))),
+      h('button', { className: 'main', onclick: act(() => sellData(p, here)) }, 'Sell all · ' + cr(total))) : h('p', { className: 'note' }, 'No unsold survey data.'),
+    h('p', { className: 'note' }, 'Data from other systems pays 25% more. You keep the log after a sale.'),
+    fieldBook(p, here),
+    h('h3', {}, 'Chart coverage'),
+    h('p', { className: 'note' }, 'For a complete chart, scan all signals, survey planets from low orbit and scan landmarks within 1.5 km.'),
     ...Object.values(SYSTEMS).map(sys => {
       const share = explored(p, sys.id);
       return h('div', { className: 'item' },

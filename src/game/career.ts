@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { career, changeRep, repLabel, repWith, type Mission } from '../sim/career';
 import {
   completeChart, clearSpot, explored, knownSignals, landmarkSurveys, pulse, SCAN_RANGE, scanSite, scannerOf, sitesIn, surveyPlanet, surveyRange, surveysIn,
-  type Site, type Survey,
+  surveyLog, type Site, type Survey,
 } from '../sim/exploration';
 import { danger } from '../sim/regions';
 import { FACTIONS } from '../sim/factions';
@@ -366,8 +366,10 @@ export class CareerControl {
     if (s.salvage) this.hooks.salvage();
     this.say(`${s.name}: ${res.lines[0]}`);
     for (const l of res.lines.slice(1)) this.say(l, 'good');
-    this.say(`Survey data logged, worth about ${s.value} cr at any station.`, 'good');
-    this.hooks.sound.click('reward');
+    const log = surveyLog(this.p, this.system);
+    const progress = log.ending ? 'Ending unlocked' : log.sites.length + '/' + log.count + ' signals';
+    this.say(`Survey log · ${progress} · ${s.value} cr locally`, 'good');
+    this.hooks.sound.discovery(s.kind, this.system);
     const o = this.props.get(s.id);
     if (o) o.userData.scanned = true;
     this.checkComplete();

@@ -208,6 +208,14 @@ lab.append(
     el('button', 'Checkpoint', () => sound.checkpoint(system.value, split++, false)),
     el('button', 'Finish line', () => { sound.checkpoint(system.value, split, true); split = 0; }),
   ),
+  el('h2', 'Survey signals'),
+  row(
+    el('button', 'Derelict', () => sound.discovery('derelict', system.value)),
+    el('button', 'Cache', () => sound.discovery('cache', system.value)),
+    el('button', 'Beacon', () => sound.discovery('beacon', system.value)),
+    el('button', 'Anomaly', () => sound.discovery('anomaly', system.value)),
+    el('button', 'Ion wake', () => sound.discovery('wake', system.value)),
+  ),
   el('h2', 'Docking and instruments'),
   row(
     el('button', 'Dock clamps', () => sound.clamp()),

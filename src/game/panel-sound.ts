@@ -1,4 +1,5 @@
 import { bend, strike } from './sound-samples';
+import type { SiteKind } from '../sim/exploration';
 
 export type PanelCue = 'select' | 'buy' | 'sell' | 'contract' | 'reward';
 
@@ -57,6 +58,46 @@ export class PanelSound {
       this.key(out, t + .167, hz * .5, .13, .88);
       this.key(out, t + .25, hz, .11, .94);
       this.key(out, t + .33, hz * 2, .064, 1.16);
+    }
+  }
+
+  /** The close scan resolves into the sound of the contact. Tune its
+   * resonances to the local theme, including when music is turned off. */
+  discovery(out: AudioNode, t: number, kind: SiteKind, hz: number) {
+    this.switch(out, t, 1.2, .19);
+    switch (kind) {
+      case 'derelict':
+        // A tap on the hull comes back through the hollow frame.
+        strike(out, t + .026, .48, .24);
+        strike(out, t + .341, .43, .098);
+        bend(out, t, this.motor, [[.03, hz * .5, .16], [.31, hz * .25, .11], [1.45, hz * .24, 0]]);
+        this.key(out, t + .36, hz * .75, .085, 1.32);
+        break;
+      case 'cache':
+        this.switch(out, t + .07, 1.72, .45);
+        strike(out, t + .16, 1.05, .11);
+        for (const [i, ratio] of [1, 1.5, 2].entries()) this.key(out, t + .18 + i * .09, hz * ratio, .12, .73);
+        break;
+      case 'beacon':
+        for (const [delay, length] of [[0, .13], [.21, .34], [.65, .14]]) {
+          bend(out, t + delay, this.tine, [[.016, hz * 1.5, .133], [length * .79, hz * 1.5, .09], [length, hz * 1.5, 0]]);
+        }
+        this.key(out, t + .86, hz, .087, .64);
+        break;
+      case 'anomaly':
+        for (const dir of [-1, 1]) {
+          const ear = side(out, dir * .67);
+          bend(ear, t, this.tine, [[.07, hz * (1 + dir * .28), .09], [.38, hz, .118], [1.57, hz + dir * 3, 0]]);
+          bend(ear, t, null, [[.31, hz * 2 + dir * 3, .063], [.75, hz * 1.5, .044], [1.82, hz, 0]]);
+        }
+        break;
+      case 'wake':
+        for (const [i, ratio] of [1, 1.5, 2].entries()) {
+          const pitch = hz * .5 * ratio;
+          bend(side(out, .57 * (i - 1)), t + i * .084, this.motor, [[.1, pitch, .07], [.28, pitch * 1.42, .15],
+            [.67, pitch * .59, .062], [1.32, pitch * .48, 0]]);
+        }
+        break;
     }
   }
 

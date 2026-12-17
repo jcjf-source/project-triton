@@ -342,6 +342,7 @@ export class Game {
       return;
     }
     this.ui.pause(() => this.resume(), () => this.toTitle(), () => this.openPhoto(), {
+      pilot: this.pilot, system: this.world.def.id,
       objective: objectiveText(this.pilot, this.world.def.id), heard: this.hud.recent, jobs: this.career.objectives(),
     });
   }

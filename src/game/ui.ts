@@ -16,6 +16,7 @@ import type { PanelCue } from './panel-sound';
 import type { TrialCourse, TrialRecords, TrialRun } from './trials';
 import { trialPanel, trialPicker } from './trial-ui';
 import { dialogue } from './contacts';
+import { fieldBook } from './survey-ui';
 
 const TOUCH_CONTROLS: [string,string][] = [
   ['Stick', 'Drag to turn. Release to fly straight.'],
@@ -327,16 +328,18 @@ export class Ui {
         h('p', { className: 'note' }, 'Select a system and plot a route to mark the next gate in Nav.'))));
   }
 
-  pause(onResume: () => void, onTitle: () => void, photo: () => void, story?: { objective: string; heard: Line[]; jobs?: string[] }): void {
+  pause(onResume: () => void, onTitle: () => void, photo: () => void,
+    story: { objective: string; heard: Line[]; jobs: string[]; pilot: Pilot; system: string }): void {
     this.show(h('section', { className: 'pause' },
       h('header', {}, h('h2', {}, 'Paused'), this.tools()),
       h('div', { className: 'row' }, h('button', { className: 'main', onclick: onResume }, 'Resume', icon('arrow')),
         h('button', { onclick: photo }, icon('camera'), 'Photo mode'),
         h('button', { onclick: onTitle }, 'Quit to title')),
-      story?.objective ? h('p', { className: 'pause-objective' }, story.objective) : null,
-      story?.jobs?.length ? h('ul', { className: 'pause-jobs' }, ...story.jobs.map(line => h('li', {}, line))) : null,
-      story?.heard.length ? h('details', { className: 'pause-heard' }, h('summary', {}, 'Recent transmissions'),
+      story.objective ? h('p', { className: 'pause-objective' }, story.objective) : null,
+      story.jobs.length ? h('ul', { className: 'pause-jobs' }, ...story.jobs.map(line => h('li', {}, line))) : null,
+      story.heard.length ? h('details', { className: 'pause-heard' }, h('summary', {}, 'Recent transmissions'),
         ...dialogue(story.heard).reverse()) : null,
+      h('details', { className: 'pause-heard survey-log' }, h('summary', {}, 'Survey log'), fieldBook(story.pilot, story.system, 'System')),
       h('details', { className: 'pause-heard' }, h('summary', {}, 'Flight controls'),
         h('dl', { className: 'keymap' }, ...(this.root.classList.contains('touch') ? TOUCH_CONTROLS : CONTROLS).flatMap(([k,v]) => [h('dt', {}, k), h('dd', {}, v)]))),
       h('p', { className: 'note' }, 'Your career saves on docking and jumping. Quitting in flight returns you to the last station.'),

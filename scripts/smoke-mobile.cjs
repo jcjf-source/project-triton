@@ -344,7 +344,21 @@ async function check() {
       const g = window.triton;
       return g.pilot.career.found.includes(id) && !g.career.signals().known.some(site => site.id === id);
     }, signal));
-    console.log('Scanner cooldown, in-range prompt and completed discovery verified');
+    await key('KeyP');
+    await tap('.survey-log summary');
+    const report = await text('.survey-log article p');
+    assert(report.length > 20);
+    assert.equal(await page.locator('.survey-ending').count(), 0);
+    await page.evaluate(() => {
+      const g = window.triton;
+      g.resume();
+      g.dock(g.world.def.stations[0]);
+    });
+    await tab('carto');
+    await tap('.survey-sale button');
+    assert.equal(await text('.reports article p'), report);
+    assert.equal(await page.locator('.survey-sale').count(), 0);
+    console.log('Scanner cooldown, discovery, radio log and survey log after data sale verified');
     assert.deepEqual(errors,[]);
   } finally {
     await browser.close();

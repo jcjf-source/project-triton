@@ -1,11 +1,12 @@
 import type { EngineVoice } from '../sim/hulls';
+import type { SiteKind } from '../sim/exploration';
 import { engineMix, laneMix, VOICES, type EngineMix, type EngineState } from './engine-voice';
 import { fieldMix, JumpSound } from './jump-sound';
 import { crackle, noise } from './sound-samples';
 import { PanelSound, type PanelCue } from './panel-sound';
 import { AfterburnerSound } from './afterburner-sound';
 import { motorBuffer, prepareMotor } from './motor';
-import { checkpointPitch, Score, type ScoreScene } from './score';
+import { checkpointPitch, signalPitch, Score, type ScoreScene } from './score';
 import { WeaponSound, type GunKind } from './weapon-sound';
 
 export type { GunKind } from './weapon-sound';
@@ -791,6 +792,12 @@ export class Sound {
     if (!this.ctx) return;
     const b = this.bus(undefined, 0, .73);
     this.panel.pulse(b.node, b.t, found);
+  }
+
+  discovery(kind: SiteKind, system: string) {
+    if (!this.ctx) return;
+    const b = this.bus(undefined, 0, .71);
+    this.panel.discovery(b.node, b.t, kind, signalPitch(system));
   }
 
   checkpoint(system: string, index: number, finish: boolean) {

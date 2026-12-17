@@ -28,6 +28,7 @@ async function check() {
     await page.getByRole('button', { name: 'Checkpoint' }).tap();
     await page.getByRole('button', { name: 'Finish line' }).tap();
     await page.getByRole('button', { name: 'Scanner pulse' }).tap();
+    await page.getByRole('button', { name: 'Anomaly', exact: true }).tap();
     assert(await page.locator('#lab').evaluate(lab => lab.scrollWidth <= lab.clientWidth + 1));
 
     for (const rate of [44100, 48000]) {
@@ -35,7 +36,7 @@ async function check() {
         const { Sound } = await import('/src/game/audio.ts');
         const { JUMP_SECONDS } = await import('/src/game/jump-sound.ts');
         const { HULLS } = await import('/src/sim/hulls.ts');
-        const ctx = new OfflineAudioContext(2, 65 * rate, rate);
+        const ctx = new OfflineAudioContext(2, 76 * rate, rate);
         const sound = new Sound();
         sound.mix(1, false);
         sound.start(ctx);
@@ -108,6 +109,8 @@ async function check() {
         steps.push(at(61, () => sound.ambience(0, 0)));
         steps.push(at(62, () => sound.checkpoint('halden', 2, false)));
         steps.push(at(63.5, () => sound.checkpoint('halden', 6, true)));
+        const signals = ['derelict', 'cache', 'beacon', 'anomaly', 'wake'];
+        signals.forEach((kind, i) => steps.push(at(65 + 2*i, () => sound.discovery(kind, 'glasswing'))));
         const [buffer] = await Promise.all([ctx.startRendering(), ...steps]);
         const L = buffer.getChannelData(0), R = buffer.getChannelData(1);
         let peak = 0;
@@ -133,6 +136,7 @@ async function check() {
           sale: meter(53.28,53.55), quiet: meter(54.76,54.95),
           thrust: meter(56.5, 56.99), ignition: meter(57.03, 57.2), burn: meter(58.8, 59.9),
           split: meter(62.02, 62.2), finish: meter(63.55, 63.92),
+          signals: signals.map((kind, i) => ({ kind, ...meter(65.02 + 2*i, 65.7 + 2*i) })),
           guns: weapons.map((kind, i) => {
             const t = 22 + 1.4 * i;
             return { kind, attack: meter(t + .015, t + .055), body: meter(t + .065, t + .15), tail: meter(t + .16, t + .26) };
@@ -164,6 +168,9 @@ async function check() {
       assert(result.thrust.rms > .01 && result.burn.rms > .025, 'Missing engine weight');
       assert(result.ignition.rms > result.burn.rms * 1.15 && result.burn.brightness < .11, 'Weak ignition or noisy boost');
       assert(result.split.rms > .04 && result.finish.rms > .025, 'Missing trial cues');
+      for (const { kind, rms, brightness } of result.signals) {
+        assert(rms > .015 && brightness < .2, 'Silent or noisy scan for ' + kind);
+      }
     }
     assert.deepEqual(errors, []);
   } finally {
