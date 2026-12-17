@@ -13,6 +13,8 @@ const MAX_SPATIAL = 18;
 /** A full engine: hum, turbine whine, exhaust, afterburner, cruise drive and thrusters. */
 class EngineSynth {
   readonly out: GainNode;
+  private mix: GainNode;
+  private top: BiquadFilterNode;
   private ctx: BaseAudioContext;
   private voice: EngineVoice;
   private hum: OscillatorNode;
@@ -39,12 +41,15 @@ class EngineSynth {
     this.voice = voice;
     const p = VOICES[voice];
     this.out = new GainNode(ctx, { gain: 1 });
+    this.mix = new GainNode(ctx, { gain: 1 });
+    this.top = new BiquadFilterNode(ctx, { type: 'lowpass', frequency: 20000, Q: 0.5 });
+    this.mix.connect(this.top).connect(this.out);
     // Chug: the whole engine pulses through this gain, like a combustion drive.
     const am = new GainNode(ctx, { gain: 1 });
     this.chug = this.osc('sine', 6);
     this.chugDepth = new GainNode(ctx, { gain: 0 });
     this.chug.connect(this.chugDepth).connect(am.gain);
-    am.connect(this.out);
+    am.connect(this.mix);
 
     this.hum = this.osc(p.humType, p.base);
     this.sub = this.osc('sine', p.base / 2);
@@ -79,7 +84,7 @@ class EngineSynth {
     const roar = this.loop(noise, 0.73);
     this.roarFilter = new BiquadFilterNode(ctx, { type: 'bandpass', frequency: p.roarColor, Q: 0.9 });
     this.roarGain = new GainNode(ctx, { gain: 0 });
-    roar.connect(this.roarFilter).connect(new WaveShaperNode(ctx, { curve: driveCurve(0.5) })).connect(this.roarGain).connect(this.out);
+    roar.connect(this.roarFilter).connect(new WaveShaperNode(ctx, { curve: driveCurve(0.5) })).connect(this.roarGain).connect(this.mix);
 
     this.crackleGain = new GainNode(ctx, { gain: 0 });
     this.cruiseGain = new GainNode(ctx, { gain: 0 });
@@ -88,7 +93,7 @@ class EngineSynth {
     this.cruise = [];
     if (lite) return;
 
-    this.loop(crackle).connect(new BiquadFilterNode(ctx, { type: 'highpass', frequency: 1800 })).connect(this.crackleGain).connect(this.out);
+    this.loop(crackle).connect(new BiquadFilterNode(ctx, { type: 'highpass', frequency: 1800 })).connect(this.crackleGain).connect(this.mix);
 
     // Cruise drive: root, fifth and octave, the fifth panned wide.
     this.cruise = [1, 1.5, 2].map((r, i) => {
@@ -98,12 +103,12 @@ class EngineSynth {
     });
     const air = this.loop(noise, 1.31);
     air.connect(new BiquadFilterNode(ctx, { type: 'bandpass', frequency: 6000, Q: 1.2 })).connect(new GainNode(ctx, { gain: 0.5 })).connect(this.cruiseGain);
-    this.cruiseGain.connect(this.out);
+    this.cruiseGain.connect(this.mix);
 
     [31, 37.3, 44.1].forEach((r, i) => this.osc('sine', p.base * r).connect(new StereoPannerNode(ctx, { pan: i - 1 })).connect(this.shimmerGain));
-    this.shimmerGain.connect(this.out);
+    this.shimmerGain.connect(this.mix);
 
-    this.loop(noise, 0.41).connect(new BiquadFilterNode(ctx, { type: 'bandpass', frequency: 1700, Q: 0.7 })).connect(this.rcsGain).connect(this.out);
+    this.loop(noise, 0.41).connect(new BiquadFilterNode(ctx, { type: 'bandpass', frequency: 1700, Q: 0.7 })).connect(this.rcsGain).connect(this.mix);
   }
 
   private osc(type: OscillatorType, frequency: number): OscillatorNode {
@@ -143,6 +148,11 @@ class EngineSynth {
     to(this.rcsGain.gain, m.rcsGain, 0.06);
   }
 
+  /** Cockpit muffling: a gentle high cut on the whole engine. */
+  muffle(on: boolean): void {
+    this.top.frequency.setTargetAtTime(on ? 1800 : 20000, this.ctx.currentTime, 0.08);
+  }
+
   get kind(): EngineVoice {
     return this.voice;
   }
@@ -173,6 +183,8 @@ export class Sound {
   private noise!: AudioBuffer;
   private crackle!: AudioBuffer;
   private engine: EngineSynth | null = null;
+  /** The player's engine runs through this: open in the chase view, muffled and boomy from the cockpit. */
+  private cabin!: BiquadFilterNode;
   private npcEngines: { synth: EngineSynth; panner: PannerNode; id: object | null; closing: number }[] = [];
   private ear: Point = { x: 0, y: 0, z: 0 };
   private spatial = 0;
@@ -217,6 +229,8 @@ export class Sound {
     this.sfx = new GainNode(ctx, { gain: 1 });
     this.sfx.connect(this.master);
 
+    this.cabin = new BiquadFilterNode(ctx, { type: 'lowpass', frequency: 20000, Q: 0.7 });
+    this.cabin.connect(this.master);
     this.setEngine(this.engineVoice);
 
     const src = new AudioBufferSourceNode(ctx, { buffer: this.noise, loop: true });
@@ -338,8 +352,29 @@ export class Sound {
     if (this.engine?.kind === voice) return;
     this.engine?.stop();
     this.engine = new EngineSynth(this.ctx, voice, this.noise, this.crackle);
-    this.engine.out.connect(this.master);
+    this.engine.muffle(this.muffle);
+    this.engine.out.connect(this.cabin);
   }
+
+  /** Inside the cockpit the engine is felt through the hull: darker, with more weight down low. */
+  interior(on: boolean): void {
+    if (!this.ctx) return;
+    const t = this.ctx.currentTime;
+    this.cabin.type = on ? 'lowshelf' : 'lowpass';
+    if (on) {
+      this.cabin.frequency.setTargetAtTime(220, t, 0.05);
+      this.cabin.gain.setTargetAtTime(6, t, 0.05);
+    } else {
+      this.cabin.frequency.setTargetAtTime(20000, t, 0.05);
+      this.cabin.gain.setTargetAtTime(0, t, 0.05);
+    }
+    // A lowshelf alone keeps the whine; roll the top off on the engine's own output too.
+    this.engine?.out.gain.setTargetAtTime(on ? 0.85 : 1, t, 0.05);
+    this.muffle = on;
+    if (this.engine) this.engine.muffle(on);
+  }
+
+  private muffle = false;
 
   toggleMute(): boolean {
     this.muted = !this.muted;

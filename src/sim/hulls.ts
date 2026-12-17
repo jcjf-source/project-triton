@@ -40,6 +40,8 @@ export interface HullDef {
   gunPitch: number;
   /** Missile rack capacity. */
   missiles: number;
+  /** Pilot's eye, in ship space, for the cockpit view. */
+  cockpit: [number, number, number];
 }
 
 export const HULLS: Record<ShipId, HullDef> = {
@@ -64,6 +66,7 @@ export const HULLS: Record<ShipId, HullDef> = {
     engine: 'turbine',
     gunPitch: 1,
     missiles: 4,
+    cockpit: [0, 1.0, -1.2],
   },
   kestrel: {
     id: 'kestrel',
@@ -86,6 +89,7 @@ export const HULLS: Record<ShipId, HullDef> = {
     engine: 'howler',
     gunPitch: 1.14,
     missiles: 6,
+    cockpit: [0, 0.85, -2.0],
   },
   drayhorse: {
     id: 'drayhorse',
@@ -108,6 +112,7 @@ export const HULLS: Record<ShipId, HullDef> = {
     engine: 'diesel',
     gunPitch: 0.84,
     missiles: 2,
+    cockpit: [0, 2.0, -9.6],
   },
   lantern: {
     id: 'lantern',
@@ -130,6 +135,7 @@ export const HULLS: Record<ShipId, HullDef> = {
     engine: 'ion',
     gunPitch: 0.74,
     missiles: 4,
+    cockpit: [0, 0.6, -6.6],
   },
   bastion: {
     id: 'bastion',
@@ -152,6 +158,7 @@ export const HULLS: Record<ShipId, HullDef> = {
     engine: 'reactor',
     gunPitch: 0.92,
     missiles: 8,
+    cockpit: [0, 1.85, -0.4],
   },
 };
 

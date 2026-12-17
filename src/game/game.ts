@@ -20,6 +20,7 @@ import { CareerControl } from './career';
 import { BOLTS, MISSILE_DAMAGE, Missiles, Follower, Hauler, Passerby, Pirate, Ship, Shots, SHOT_SPEED, Sparks, Witness, type Npc } from './combat';
 import { CRUISE_CHARGE, IDLE, lead, type Controls } from './flight';
 import { Hud, type Marker } from './hud';
+import { Trail } from './trails';
 import { Input } from './input';
 import { Post, Tunnel } from './post';
 import { dispose } from './ships';
@@ -33,6 +34,17 @@ interface Nav { name: string; pos: THREE.Vector3 }
 interface Use { label: string; go: () => void }
 
 const LANE_SPEED = 2600;
+/** Cockpit frame: dark struts and a dash, drawn over the view. Pointer events pass through. */
+const CANOPY_SVG = `<svg viewBox="0 0 1600 900" preserveAspectRatio="none" aria-hidden="true">
+  <defs><linearGradient id="strut" x1="0" x2="1"><stop offset="0" stop-color="#05080b"/><stop offset="1" stop-color="#151c23"/></linearGradient></defs>
+  <path d="M0 0 H1600 V36 Q800 -20 0 36 Z" fill="url(#strut)"/>
+  <path d="M0 0 L90 0 L220 900 L0 900 Z" fill="url(#strut)" opacity="0.96"/>
+  <path d="M1600 0 L1510 0 L1380 900 L1600 900 Z" fill="url(#strut)" opacity="0.96"/>
+  <path d="M0 760 Q800 690 1600 760 V900 H0 Z" fill="#0a0f14"/>
+  <path d="M260 800 Q800 735 1340 800" stroke="#ffc072" stroke-opacity="0.35" stroke-width="2" fill="none"/>
+  <circle cx="520" cy="836" r="5" fill="#30ff60" opacity="0.6"/><circle cx="1080" cy="836" r="5" fill="#ff8a40" opacity="0.6"/>
+</svg>`;
+
 /** Flares per sortie; the station restocks them free when you dock. */
 const FLARES = 6;
 const LOCK_TIME = 1.1;
@@ -50,6 +62,9 @@ export class Game {
   private tunnel = new Tunnel();
   private input: Input;
   private hud: Hud;
+  private cockpit = false;
+  private canopy = document.createElement('div');
+  private trails = new Map<Ship, Trail>();
   private ui: Ui;
   private card: SystemCard;
   private sound = new Sound();
@@ -133,6 +148,10 @@ export class Game {
     this.input = new Input(canvas);
     this.input.onKey = (k) => this.key(k);
     this.hud = new Hud(uiRoot);
+    this.canopy.className = 'canopy';
+    this.canopy.hidden = true;
+    this.canopy.innerHTML = CANOPY_SVG;
+    uiRoot.prepend(this.canopy);
     this.ui = new Ui(uiRoot);
     this.card = new SystemCard(uiRoot);
     this.career = new CareerControl({ hud: this.hud, sound: this.sound, pilot: () => this.pilot, addNpc: (n) => this.addNpc(n) });
@@ -161,6 +180,7 @@ export class Game {
 
   private setMode(m: Mode): void {
     this.mode = m;
+    if (m !== 'flying' && m !== 'lane') this.canopy.hidden = true;
     this.canvas.classList.toggle('flying', !['title', 'docked'].includes(m));
   }
 
@@ -220,6 +240,11 @@ export class Game {
       this.sound.click();
     }
     if (k === 'KeyT') this.nextTarget();
+    if (k === 'KeyB') {
+      this.cockpit = !this.cockpit;
+      this.sound.interior(this.cockpit);
+      this.hud.say(this.cockpit ? 'Cockpit view' : 'Chase view');
+    }
     if (this.mode === 'flying' && (k === 'MouseRight' || k === 'KeyR')) this.fireMissile();
     if (this.mode === 'flying' && k === 'KeyX') this.dropFlares();
     if (this.mode === 'lane') {
@@ -254,6 +279,8 @@ export class Game {
   private enterSystem(id: string): void {
     this.world?.dispose();
     this.npcs = [];
+    for (const t of this.trails.values()) t.dispose();
+    this.trails.clear();
     this.copies.clear();
     this.target = null;
     this.shots.clear();
@@ -1180,6 +1207,7 @@ export class Game {
       this.seek(dt);
     }
     this.updateNpcs(dt);
+    this.updateTrails(dt);
     this.career.update(dt, s, this.npcs, this.mode === 'flying');
     if (this.career.navsChanged()) this.refreshNavs();
 
@@ -1279,8 +1307,61 @@ export class Game {
     this.sound.traffic(near, cam.position, b.vel);
   }
 
+  /** Ribbons behind every ship close enough to see them, brighter on the burner. */
+  private updateTrails(dt: number): void {
+    const cam = this.camera.position, seen = new Set<Ship>();
+    const ships: Ship[] = this.mode === 'dead' ? [...this.npcs] : [this.player, ...this.npcs];
+    for (const s of ships) {
+      if (!s.mesh.visible && s !== this.player) continue;
+      if (s.body.pos.distanceToSquared(cam) > 4000 * 4000) continue;
+      seen.add(s);
+      let t = this.trails.get(s);
+      if (!t) {
+        const engines = (s.mesh.userData.engines ?? []) as THREE.Sprite[];
+        const color = engines[0]?.material.color.clone().multiplyScalar(0.5) ?? new THREE.Color('#9fd0ff');
+        t = new Trail(color, s.radius * 0.16 * (engines.length > 1 ? 1.4 : 1));
+        t.mesh.userData.stern = engines.length
+          ? engines.reduce((a, e) => a.add(e.position), new THREE.Vector3()).multiplyScalar(1 / engines.length)
+          : new THREE.Vector3(0, 0, s.radius * 0.6);
+        this.trails.set(s, t);
+        this.world.scene.add(t.mesh);
+      }
+      const k = s.body.vel.length() / s.body.stats.speed;
+      // Faint at cruising speed, bright on the burner; nothing when idling or in your own cockpit.
+      const power = s === this.player && this.cockpit ? 0 : THREE.MathUtils.clamp((k - 0.55) * 0.55, 0, 0.8);
+      const head = s.mesh.localToWorld((t.mesh.userData.stern as THREE.Vector3).clone());
+      if (head.distanceTo(t.mesh.userData.last ?? head) > 400) t.reset();
+      t.mesh.userData.last = head.clone();
+      t.update(dt, head, cam, power);
+    }
+    for (const [s, t] of this.trails) {
+      if (seen.has(s)) continue;
+      t.dispose();
+      this.trails.delete(s);
+    }
+  }
+
   private updateCamera(dt: number): void {
     const b = this.player.body, cam = this.camera;
+    const inside = this.cockpit && this.mode !== 'dead';
+    this.canopy.hidden = !inside;
+    this.player.mesh.traverse((o) => o.layers.set(inside ? 1 : 0));
+    if (inside) {
+      // Eyes in the pilot's seat: the view follows the ship tightly, with a little head sway under g.
+      this.camQuat.slerp(b.quat, 1 - Math.exp(-16 * dt));
+      const sway = new THREE.Vector3(-b.ang.y * 0.12, -b.ang.x * 0.08, 0);
+      cam.position.set(...this.hullDef.cockpit).add(sway).applyQuaternion(this.camQuat).add(b.pos);
+      cam.quaternion.copy(this.camQuat);
+      if (this.hurt > 0.05) cam.position.add(new THREE.Vector3().randomDirection().multiplyScalar(this.hurt * 0.12));
+      this.kick = Math.max(0, this.kick - dt * 6);
+      if (this.kick > 0) cam.position.add(new THREE.Vector3(0, 0, this.kick * 0.15).applyQuaternion(this.camQuat));
+      const rush = THREE.MathUtils.clamp(b.vel.length() / 420, 0, 1);
+      const fov = 72 + rush * 6 + (this.mode === 'lane' ? 14 : 0);
+      cam.fov += (fov - cam.fov) * (1 - Math.exp(-3 * dt));
+      cam.updateProjectionMatrix();
+      cam.updateMatrixWorld();
+      return;
+    }
     const rush = THREE.MathUtils.clamp(b.vel.length() / 420, 0, 1), lane = this.mode === 'lane' ? 1 : 0;
     this.camQuat.slerp(b.quat, 1 - Math.exp(-5.5 * dt));
     const back = this.hullDef.camera;
