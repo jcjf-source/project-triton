@@ -259,9 +259,9 @@ describe('helping you along', () => {
     storyEvent(p, { type: 'dock', station: 'low-harbor' });
     const buy = cheapestNear('rations', 'halden')!;
     expect(buy.station.prices.rations ?? 0).toBeLessThan(0.86);
-    expect(objectiveText(p, 'halden')).toContain(`Cheap at ${buy.station.name}`);
+    expect(objectiveText(p, 'halden')).toContain(`0/10 aboard. Buy at ${buy.station.name}`);
     p.cargo.rations = 10;
-    expect(objectiveText(p, 'halden')).not.toContain('Cheap at');
+    expect(objectiveText(p, 'halden')).not.toContain('Buy at');
   });
 
   it('keeps every conversation for the journal, in order, ending with your choice', () => {

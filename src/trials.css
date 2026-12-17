@@ -21,7 +21,7 @@
   .title .trial-link { width: 100%; justify-content: center; margin-top: 9px; }
 }
 @media (max-aspect-ratio: 1/1) and (max-width: 404px) and (max-height: 760px) {
-  .title-inner { margin-top: max(98px, min(45dvh, calc(100dvh - 377px - var(--bottom)))); }
+  .title-inner { margin-top: max(98px, min(45dvh, calc(100dvh - 357px - var(--bottom)))); }
 }
 @media (min-aspect-ratio: 1/1) and (max-width: 552px) {
   .title .trial-link { flex-direction: column; gap: 3px; width: 92px; padding: 8px 2px; font-size: 12px; }

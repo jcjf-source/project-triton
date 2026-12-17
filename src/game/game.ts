@@ -22,6 +22,7 @@ import { CareerControl } from './career';
 import { h } from './elements';
 import { BOLTS, MISSILE_DAMAGE, Missiles, Follower, Hauler, Passerby, Pirate, Ship, Shots, SHOT_SPEED, Sparks, Witness, type Npc } from './combat';
 import { Afterburner, CRUISE_CHARGE, IDLE, lead, type Controls } from './flight';
+import { localRoutes, type Nav } from './destinations';
 import { crossedFreeRing, crossedRing, fastestLane, followCourse, laneProgress, LANE_SPEED, plotCourse, remaining, type Course } from './navigation';
 import { JUMP_SECONDS } from './jump-sound';
 import { TouchDeck } from './touch';
@@ -45,7 +46,6 @@ import { Ui } from './ui';
 import { v3, World, type Lane } from './world';
 
 type Mode = 'title' | 'docked' | 'flying' | 'lane' | 'transit' | 'dead';
-interface Nav { name: string; pos: THREE.Vector3; radius?: number; job?: string }
 interface Use { label: string; go: () => void }
 
 /** Flares per sortie; the station restocks them free when you dock. */
@@ -176,7 +176,10 @@ export class Game {
     apply();
     this.ui = new Ui(uiRoot, this.options, () => { apply(); storeOptions(this.options); });
     this.card = new SystemCard(uiRoot);
-    this.career = new CareerControl({ hud: this.hud, sound: this.sound, pilot: () => this.pilot, addNpc: (n) => this.addNpc(n) });
+    this.career = new CareerControl({
+      hud: this.hud, sound: this.sound, pilot: () => this.pilot, addNpc: n => this.addNpc(n),
+      salvage: () => { this.storyLine = flightObjective(this.pilot, this.world.def.id); },
+    });
     addEventListener('resize', () => this.resize());
     document.addEventListener('visibilitychange', () => {
       if (document.hidden) {
@@ -337,7 +340,9 @@ export class Game {
         () => this.chooseTrial(), () => this.toTitle());
       return;
     }
-    this.ui.pause(() => this.resume(), () => this.toTitle(), () => this.openPhoto(), { objective: objectiveText(this.pilot, this.world.def.id), heard: this.hud.recent.slice().reverse(), jobs: this.career.objectives() });
+    this.ui.pause(() => this.resume(), () => this.toTitle(), () => this.openPhoto(), {
+      objective: objectiveText(this.pilot, this.world.def.id), heard: this.hud.recent, jobs: this.career.objectives(),
+    });
   }
 
   private resume(): void {
@@ -400,6 +405,8 @@ export class Game {
     b.drift = false;
     this.camQuat.copy(b.quat);
     this.camera.fov = this.cockpit ? 72 : 62;
+    this.player.syncMesh(0);
+    this.updateCamera(0);
     this.input.release();
   }
 
@@ -599,15 +606,15 @@ export class Game {
       const a = v3(r.from).add(lift), b = v3(r.to).add(lift), pad = b.clone().sub(a).setLength(500);
       this.addNpc(new Hauler(a.add(pad), b.sub(pad), Math.random(), paint, 1.3));
     }
-    this.gateNavs = new Map(def.gates.map((g) => [{ name: g.name, pos: v3(g.pos) }, g]));
+    this.gateNavs = new Map(def.gates.map((g) => [{ name: g.name, pos: v3(g.pos), kind: 'Gate' as const }, g]));
     this.baseNavs = [
-      ...def.stations.map((o) => ({ name: o.name, pos: v3(o.pos) })),
+      ...def.stations.map((o) => ({ name: o.name, pos: v3(o.pos), kind: 'Station' as const })),
       ...this.gateNavs.keys(),
-      ...def.planets.map(p => ({ name: p.name, pos: v3(p.pos), radius: p.radius })),
-      ...(def.landmarks ?? []).map((l) => ({ name: l.name, pos: v3(l.pos) })),
+      ...def.planets.map(p => ({ name: p.name, pos: v3(p.pos), radius: p.radius, kind: 'Planet' as const })),
+      ...(def.landmarks ?? []).map((l) => ({ name: l.name, pos: v3(l.pos), kind: 'Landmark' as const })),
       ...this.world.lanes.flatMap((l) => [
-        { name: `${l.def.name}, near end`, pos: l.from },
-        { name: `${l.def.name}, far end`, pos: l.to },
+        { name: `${l.def.name}, near end`, pos: l.from, kind: 'Lane' as const },
+        { name: `${l.def.name}, far end`, pos: l.to, kind: 'Lane' as const },
       ]),
     ];
     this.career.enterSystem(this.world);
@@ -710,23 +717,9 @@ export class Game {
   private openNav(): void {
     if (this.paused) return;
     this.freeze();
-    const from = this.player.body.pos;
-    const points = new Set<string>();
-    const options = this.navs.map((n, index) => {
-      const type = n === this.storyNav ? 'Story' : n.job ? 'Job' : this.gateNavs.has(n) ? 'Gate' :
-        !this.baseNavs.includes(n) ? 'Signal' :
-        this.world.def.stations.some(st => n.pos.equals(v3(st.pos))) ? 'Station' :
-        this.world.def.planets.some(p => n.pos.equals(v3(p.pos))) ? 'Planet' :
-        this.world.lanes.some(l => l.from === n.pos || l.to === n.pos) ? 'Lane' : 'Landmark';
-      const selected = index === this.nav;
-      const rank = selected ? 0 : type === 'Story' || n.job || n.name.startsWith('▸') ? 1 : type === 'Signal' ? 2 : type === 'Lane' ? 4 : 3;
-      return { index, name: n.name, type, selected, rank, point: n.pos.toArray().join(','), distance: remaining(from, n) };
-    }).sort((a,b) => a.rank - b.rank || a.distance - b.distance).filter(n => {
-      if (points.has(n.point)) return false;
-      points.add(n.point);
-      return true;
-    });
-    this.ui.navigation(this.world.def.name, options, this.mode === 'flying', (i, fly) => {
+    const b = this.player.body, canFly = this.mode === 'flying';
+    const options = localRoutes(this.navs, this.nav, this.storyNav, b.pos, this.world.lanes, b.stats.cruise, canFly);
+    this.ui.navigation(this.world.def.name, options, canFly, (i, fly) => {
       this.nav = i;
       this.disengage();
       this.sound.click();

@@ -89,15 +89,44 @@
   .pause .row .main { flex-basis: 100%; }
 }
 .pause-jobs { padding-left: 1em; font-size: 14px; }
-.local-menu { display: flex; flex-direction: column; }
-.local-menu .routes { flex: 1; overflow: auto; margin-top: 14px; }
-.routes .route { display: flex; align-items: center; gap: 8px; border-top: 1px solid var(--line); padding: 5px; }
-.routes .route.on { color: var(--amber); background: #ffd38d0c; }
-.routes .mark { display: flex; flex: 1; align-items: center; gap: 10px; text-align: left; background: none; border: none; padding: 6px 8px; }
+.local-menu { display: flex; flex-direction: column; padding: clamp(12px, 3vw, 22px); height: min(730px,94dvh); }
+.local-menu header { flex-wrap: nowrap; margin-bottom: 6px; }
+.local-menu nav { display: flex; flex: none; gap: 4px; margin: 14px 0 8px; }
+.local-menu nav button { flex: 1; min-height: 44px; font-size: 14px; padding: 0 2px; border-radius: 4px; }
+.local-menu nav button[aria-pressed=true] { background: #0e374b; color: #a3efff; border-color: #6dbfd7; }
+.local-menu .routes { flex: 1; overflow: auto; overscroll-behavior: contain; }
+.routes .route { display: flex; align-items: center; gap: 5px; border-top: 1px solid var(--line); padding: 5px 6px 5px 0; }
+.routes .route.on { color: var(--amber); background: linear-gradient(105deg,#ffc16f19,#ffd38d05); box-shadow: inset 2px 0 var(--amber); }
+.routes .mark { display: flex; flex: 1; align-items: center; gap: 12px; text-align: left; background: none; border: none; padding: 6px 10px; min-height: 46px; overflow-wrap: anywhere; }
+.routes button:focus-visible { outline-offset: -2px; }
+.routes .mark .icon { color: #abd6e8; flex: none; }
+.routes .on .mark .icon { color: var(--amber); }
 .routes .mark strong { display: block; font-size: 15px; font-weight: 600; }
-.routes .mark small { display: block; color: var(--dim); font-size: 13px; }
-.routes .fly { color: var(--ice); padding: 8px; font-size: 14px; min-height: 44px; }
+.routes .mark small { display: flex; flex-wrap: wrap; align-items: baseline; column-gap: 9px; color: var(--dim); font-size: 13px; }
+.routes .mark small b { font: 13px var(--mono); color: var(--ink); }
+.routes .mark small span { color: var(--ice); }
+.routes .fly { display: flex; align-items: center; justify-content: center; gap: 5px; color: var(--ice); padding: 8px; font-size: 14px; min-height: 44px; border-radius: 4px; }
 .routes .fly .icon { width: 18px; }
+@media (max-width: 410px) {
+  .local-menu { padding: 9px; }
+  .local-menu .note { font-size: 13px; }
+  .local-menu nav { gap: 3px; margin-top: 10px; }
+  .local-menu nav button { font-size: 13px; }
+  .routes .mark { gap: 7px; padding-inline: 7px 1px; }
+  .routes .mark small { font-size: 12px; column-gap: 6px; }
+  .routes .fly { padding: 6px; gap: 2px; }
+}
+@media (max-height: 500px) and (min-width: 507px) {
+  .local-menu { padding: 8px 10px; }
+  .local-menu header { margin: 0; min-height: 44px; }
+  .local-menu h2 { font-size: 17px; }
+  .local-menu h2 span, .local-menu .note { display: none; }
+  .local-menu nav { position: absolute; top: 8px; left: 27%; right: 64px; margin: 0; }
+  .local-menu nav button { font-size: 13px; }
+  .local-menu .routes { margin-top: 7px; }
+  .routes .route { padding-block: 3px; }
+  .routes .mark { padding-block: 2px; }
+}
 
 @media (max-width: 800px), (max-height: 530px) {
   .lane-progress { bottom: 84px; }

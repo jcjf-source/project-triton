@@ -173,6 +173,11 @@ async function check() {
     await key('More');
     await key('KeyP');
     await tap('.pause [aria-label="Settings"]');
+    const music = page.getByLabel('Music', { exact: true });
+    await music.focus();
+    await page.keyboard.press('ArrowLeft');
+    assert.equal(await page.evaluate(() => window.triton.options.music), .4);
+    assert.equal(await page.evaluate(() => window.triton.options.volume), .7);
     await tap('dialog input[type=checkbox]');
     await page.getByLabel('Touch stick on the right').check();
     await tap('dialog [aria-label=Close]');
@@ -186,6 +191,13 @@ async function check() {
     console.log('Simultaneous steering, guns, boost, touch cancel, rotation, throttle, ordnance, scan, views, drift, cruise, roll, strafe and pause verified');
 
     await key('KeyL');
+    const destinations = page.getByRole('navigation', { name: 'Destinations' });
+    await destinations.getByText('Gates').tap();
+    assert.equal(await page.locator('.route:visible').count(), 3);
+    assert.equal(await page.locator('.route.on:visible').count(), 0);
+    await destinations.getByText('Ports').tap();
+    assert.equal(await page.locator('.route:visible').count(), 3);
+    assert.match(await page.locator('.route.on:visible').innerText(), /via Yard Spur/);
     await tap('.route.on .fly');
     assert(await page.evaluate(() => window.triton.autopilot));
     const trip = await page.evaluate(() => {

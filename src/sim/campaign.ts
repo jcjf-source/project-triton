@@ -762,11 +762,11 @@ export function objectiveText(p: Pilot, here?: string, includeCargo = true): str
   }
   if (o.kind === 'deliver') {
     const have = p.cargo[o.good] ?? 0;
-    if (includeCargo) text += ` (${have}/${o.qty} aboard)`;
+    if (includeCargo) text += ` ${have}/${o.qty} aboard.`;
     const buy = have < o.qty && here ? cheapestNear(o.good, here) : null;
     if (buy) {
       const where = buy.jumps ? `${buy.station.name}, ${buy.jumps} jump${buy.jumps === 1 ? '' : 's'}` : buy.station.name;
-      text += ` Cheap at ${where}.`;
+      text += ` Buy at ${where}.`;
       return text;
     }
   }

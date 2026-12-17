@@ -73,16 +73,22 @@ function gpuName(): string {
   }
 }
 
-let current: Quality | null = null;
+type ActiveQuality = Quality & { choice: Tier | 'auto' };
+let current: ActiveQuality | null = null;
 
 /** The quality settings for this run. */
-export function quality(): Quality {
+export function quality(): ActiveQuality {
   if (!current) {
     let store: Storage | null = null;
     try { store = localStorage; } catch { /* private mode */ }
     const mobile = typeof navigator !== 'undefined' && (/Android|iPhone|iPad|Mobile/.test(navigator.userAgent) || (navigator.maxTouchPoints > 1 && /Macintosh/.test(navigator.userAgent)));
-    const tier = typeof location === 'undefined' ? 'high' : pickTier(location.search, store, gpuName, mobile);
-    current = TIERS[tier];
+    // The GPU is only queried when neither a URL nor a saved tier wins.
+    let automatic = false;
+    const tier = typeof location === 'undefined' ? 'high' : pickTier(location.search, store, () => {
+      automatic = true;
+      return gpuName();
+    }, mobile);
+    current = { ...TIERS[tier], choice: automatic ? 'auto' : tier };
   }
   return current;
 }

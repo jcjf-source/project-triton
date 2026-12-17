@@ -83,6 +83,7 @@ export interface CareerHooks {
   sound: Sound;
   pilot: () => Pilot;
   addNpc: (n: Npc) => void;
+  salvage: () => void;
 }
 
 export class CareerControl {
@@ -362,6 +363,7 @@ export class CareerControl {
 
   private finishSite(s: Site): void {
     const res = scanSite(this.p, s);
+    if (s.salvage) this.hooks.salvage();
     this.say(`${s.name}: ${res.lines[0]}`);
     for (const l of res.lines.slice(1)) this.say(l, 'good');
     this.say(`Survey data logged, worth about ${s.value} cr at any station.`, 'good');

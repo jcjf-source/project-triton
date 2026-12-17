@@ -9,11 +9,13 @@ import { BACKUP_LIMIT, readBackup } from '../sim/backup';
 import { findStation } from '../sim/systems';
 import { stationPanel, type StationStory } from './station-ui';
 import type { Preferences } from './preferences';
+import { categories, type LocalRoute } from './destinations';
 import { distanceText } from './hud';
 import { quality } from './render/quality';
 import type { PanelCue } from './panel-sound';
 import type { TrialCourse, TrialRecords, TrialRun } from './trials';
 import { trialPanel, trialPicker } from './trial-ui';
+import { dialogue } from './contacts';
 
 const TOUCH_CONTROLS: [string,string][] = [
   ['Stick', 'Drag to turn. Release to fly straight.'],
@@ -74,6 +76,8 @@ export class Ui {
       h('p', {}, "Buy 10 rations at Low Harbor. Launch and follow the amber marker to Cutter’s Yard. Autopilot will slow down at the docks. Choose Dock to hand over the freight."),
       h('h3', {}, 'Getting around'),
       h('p', {}, 'Choose a destination in Nav and engage Auto, or steer by hand. Enter a marked lane for a faster ride. Plot interstellar routes on the star chart, then fly to the marked gate.'),
+      h('h3', {}, 'Flight trials'),
+      h('p', {}, 'Start a course from the title screen. Fly through each amber ring in order. Hold Boost on the straights and release it for tighter turns. Retry from Pause or press R. Your best times stay on this device, separate from your pilot.'),
       h('h3', {}, 'Contract work'),
       h('p', {}, 'Accept work under Jobs at a station. Track pins a job to your flight display and selects the next stop when you launch or jump. A plotted route takes priority until you arrive or clear it.'),
       h('h3', {}, 'Combat and surveying'),
@@ -94,11 +98,16 @@ export class Ui {
       return field(label, box);
     };
     const slider = (label: string, k: 'sensitivity'|'volume'|'music', min: number, max: number) => {
-      const v = h('output', {}, Math.round(o[k]*100) + '%');
+      const v = h('output');
       const input = h('input', { type: 'range', min: String(min), max: String(max), step: '0.05', value: String(o[k]), ariaLabel: label });
+      const display = () => {
+        v.value = Math.round(o[k]*100) + '%';
+        input.style.setProperty('--fill', (o[k] - min) / (max - min) * 100 + '%');
+      };
+      display();
       input.oninput = () => {
         o[k] = input.valueAsNumber;
-        v.value = Math.round(o[k]*100) + '%';
+        display();
         apply();
       };
       return field(label, h('span', { className: 'range' }, input, v));
@@ -106,20 +115,28 @@ export class Ui {
     const controls = h('select', {}, ...[['auto','Automatic'],['touch','Touch'],['mouse','Mouse and keys']].map(([value,label]) => h('option', { value }, label)));
     controls.value = o.controls;
     controls.onchange = () => { o.controls = controls.value as Preferences['controls']; apply(); };
-    const gfx = h('select', {}, ...['auto','low','medium','high'].map(value => h('option', { value }, value[0].toUpperCase() + value.slice(1))));
-    gfx.value = quality().tier;
+    const { choice, tier } = quality();
+    const gfx = h('select', {}, ...['auto','low','medium','high'].map(value => h('option', { value },
+      value === 'auto' && choice === 'auto' ? 'Auto (' + tier + ')' : value[0].toUpperCase() + value.slice(1))));
+    gfx.value = choice;
     const restart = h('button', { className: 'main', hidden: true, onclick: () => {
       const url = new URL(location.href);
       url.searchParams.set('quality', gfx.value);
       location.assign(url.href);
     } }, 'Apply graphics and restart');
-    gfx.onchange = () => { restart.hidden = gfx.value === quality().tier; };
-    const dialog = this.modal('Settings', slider('Master volume', 'volume', 0, 1), slider('Music', 'music', 0, 1), toggle('Mute audio', 'muted'),
+    gfx.onchange = () => { restart.hidden = gfx.value === choice; };
+    const dialog = this.modal('Settings',
+      h('h3', {}, icon('audio'), 'Sound'),
+      slider('Master volume', 'volume', 0, 1), slider('Music', 'music', 0, 1), toggle('Mute audio', 'muted'),
+      h('h3', {}, icon('ship'), 'Flight'),
       field('Controls', controls), slider('Steering', 'sensitivity', .5, 1.8),
       toggle('Touch stick on the right', 'swapHelm'),
-      toggle('Invert pitch', 'invert'), toggle('Aim assistance', 'assist'), toggle('Reduce camera motion', 'calm'),
-      this.panel?.classList.contains('title') ? field('Graphics', gfx) : h('p', { className: 'note' }, 'Change graphics quality from the title screen.'),
+      toggle('Invert pitch', 'invert'), toggle('Aim assistance', 'assist'),
+      h('h3', {}, icon('eye'), 'Display'),
+      toggle('Reduce camera motion', 'calm'),
+      this.panel?.classList.contains('title') ? field('Graphics', gfx) : h('p', { className: 'note' }, 'Graphics on ' + tier + '. Change quality on the title screen.'),
       restart, h('button', { onclick: () => dialog.close() }, 'Done'));
+    dialog.classList.add('settings');
   }
 
   private syncSound(): void {
@@ -275,17 +292,31 @@ export class Ui {
     this.show(trialPanel(run, best, this.tools(), this.root.classList.contains('touch'), resume, retry, select, exit));
   }
 
-  navigation(system: string, routes: { index: number; name: string; type: string; distance: number; selected: boolean }[],
-    canFly: boolean, select: (index: number, fly: boolean) => void, close: () => void): void {
-    this.show(h('section', { className: 'local-menu' },
-      h('header', {}, h('h2', {}, system + ' navigation'), tool('close', 'Back to flight', close)),
-      h('p', { className: 'note' }, canFly ? 'Select a marker or fly there on autopilot.' : 'Select a marker for when you leave the lane.'),
-      h('div', { className: 'routes' }, ...routes.map(n => h('div', { className: n.selected ? 'route on' : 'route' },
-        h('button', { className: 'mark', onclick: () => select(n.index, false) },
-          icon(n.type === 'Station' ? 'dock' : n.type === 'Planet' ? 'planet' : 'nav'),
-          h('span', {}, h('strong', {}, n.name), h('small', {}, n.type, ' · ', distanceText(n.distance), n.selected ? ' · Selected' : ''))),
-        canFly ? h('button', { className: 'fly', ariaLabel: 'Autopilot to ' + n.name, onclick: () => select(n.index, true) }, icon('auto'), ' Auto') : null))),
-    ));
+  navigation(system: string, routes: LocalRoute[], canFly: boolean,
+    select: (index: number, fly: boolean) => void, close: () => void): void {
+    const symbols = { Station: 'dock', Gate: 'gate', Planet: 'planet', Landmark: 'map',
+      Lane: 'cruise', Signal: 'scan', Waypoint: 'nav' } as const;
+    const rows = routes.map(n => h('div', { className: n.selected ? 'route on' : 'route' },
+      h('button', { className: 'mark', ariaCurrent: String(n.selected), onclick: () => select(n.index, false) },
+        icon(symbols[n.kind]), h('span', {}, h('strong', {}, n.name),
+          h('small', {}, h('b', {}, distanceText(n.distance)), n.label,
+            n.via ? h('span', {}, 'via ' + n.via) : null))),
+      canFly ? h('button', { className: 'fly', ariaLabel: 'Autopilot to ' + n.name, onclick: () => select(n.index, true) }, icon('auto'), 'Auto') : null));
+    const list = h('div', { className: 'routes' }, ...rows);
+    const filters = h('nav', { ariaLabel: 'Destinations' });
+    for (const group of ['All', ...new Set(Object.values(categories))]) {
+      if (group !== 'All' && !routes.some(n => categories[n.kind] === group)) continue;
+      const filter = h('button', { ariaPressed: String(group === 'All'), onclick: () => {
+        for (const b of filters.children) b.ariaPressed = String(b === filter);
+        rows.forEach((row, i) => { row.hidden = group !== 'All' && categories[routes[i].kind] !== group; });
+        list.scrollTop = 0;
+      } }, group);
+      filters.append(filter);
+    }
+    this.show(h('section', { className: 'local-menu', ariaLabel: system + ' navigation' },
+      h('header', {}, h('h2', {}, system, h('span', {}, ' navigation')), tool('close', 'Back to flight', close)),
+      h('p', { className: 'note' }, canFly ? 'Choose a marker or use Auto to fly there.' : 'Choose a marker for when you leave the lane.'),
+      filters, list));
   }
 
   starchart(chart: HTMLElement, onClose: () => void): void {
@@ -305,7 +336,7 @@ export class Ui {
       story?.objective ? h('p', { className: 'pause-objective' }, story.objective) : null,
       story?.jobs?.length ? h('ul', { className: 'pause-jobs' }, ...story.jobs.map(line => h('li', {}, line))) : null,
       story?.heard.length ? h('details', { className: 'pause-heard' }, h('summary', {}, 'Recent transmissions'),
-        ...story.heard.map(l => h('blockquote', {}, h('cite', {}, l.who), h('p', {}, l.text)))) : null,
+        ...dialogue(story.heard).reverse()) : null,
       h('details', { className: 'pause-heard' }, h('summary', {}, 'Flight controls'),
         h('dl', { className: 'keymap' }, ...(this.root.classList.contains('touch') ? TOUCH_CONTROLS : CONTROLS).flatMap(([k,v]) => [h('dt', {}, k), h('dd', {}, v)]))),
       h('p', { className: 'note' }, 'Your career saves on docking and jumping. Quitting in flight returns you to the last station.'),

@@ -1,6 +1,7 @@
 import { Vector3 } from 'three';
 import { describe, expect, it } from 'vitest';
 import { FlightBody, IDLE } from '../src/game/flight';
+import { categories, localRoutes, type Nav } from '../src/game/destinations';
 import { clearancePoints, crossedFreeRing, crossedRing, fastestLane, followCourse, laneProgress, LANE_SPEED, plotCourse, remaining } from '../src/game/navigation';
 import { HULLS, SHIP_IDS } from '../src/sim/hulls';
 import { SYSTEMS } from '../src/sim/systems';
@@ -13,6 +14,27 @@ const lane = (def: LaneDef) => {
 const halden = SYSTEMS.halden;
 const [harbor, yard, tam] = halden.stations.map(st => ({pos: new Vector3(...st.pos)}));
 const lanes = halden.lanes.map(lane);
+
+describe('local navigation', () => {
+  const story = { name: '◆ Cutter’s Yard', pos: yard.pos.clone() };
+  const gate = { name: 'Verge Gate', pos: new Vector3(...halden.gates[0].pos) };
+  const navs: Nav[] = [
+    { ...yard, kind: 'Station', name: 'Cutter’s Yard' }, { ...gate, kind: 'Gate' },
+    { ...gate, name: '✦ Delivery', job: 'supply' }, story,
+  ];
+  it('shows a selected story port and assigned gate once each with the first autopilot lane', () => {
+    const routes = localRoutes(navs, 3, story, harbor.pos, lanes, 420, true);
+    expect(routes).toHaveLength(2);
+    expect(routes[0]).toMatchObject({ name: story.name, selected: true, label: 'Story', via: 'Yard Spur', index: 3 });
+    expect(routes[1]).toMatchObject({ selected: false, label: 'Job', index: 2 });
+    expect(routes.map(n => categories[n.kind])).toEqual(['Ports', 'Gates']);
+  });
+  it('preserves manual selection and hides lane advice during a ride', () => {
+    const routes = localRoutes(navs, 1, story, harbor.pos, lanes, 420, false);
+    expect(routes[0]).toMatchObject({ selected: true, kind: 'Gate', name: gate.name, index: 1 });
+    expect(routes.every(n => !n.via)).toBe(true);
+  });
+});
 
 describe('lane routing', () => {
   it('reports the same ring order in both directions, including a mid-lane pickup', () => {
