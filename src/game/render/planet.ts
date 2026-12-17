@@ -71,10 +71,11 @@ Surf surface(vec3 d){
       float r = length(l);
       float a = atan(l.y, l.x) + 3.*exp(-r*1.5);
       float swirl = fbm(vec3(cos(a)*r*3., sin(a)*r*3., seed), 5);
-      float m = smoothstep(1.1, .4, r);
-      vec3 stormC = mix(high*vec3(1.1, .7, .55), low*1.3, .3 + .4*swirl);
-      c = mix(c, stormC, m*.9);
-      c = mix(c, high*1.15, smoothstep(.12, 0., abs(r - 1.)) * .35*storm);
+      float m = smoothstep(1.15, .6, r);
+      // A dark oval with a swirling core and a bright collar of high cloud.
+      vec3 stormC = mix(low*.5, mix(low, high, .5)*1.05, .25 + .5*swirl);
+      c = mix(c, stormC, m*.92);
+      c = mix(c, high*1.25, smoothstep(.22, 0., abs(r - 1.05))*.6*storm);
     }
     s.albedo = c; s.rough = 1.; return s;
   }
