@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
-  ACTS, BEATS, storyBeat, CAMPAIGN, currentMission, currentObjective, fill, journal, objectiveGate, objectiveText, resolveSpot, resolveStation, resolveSystem,
+  ACTS, BEATS, storyAgain, storyBeat, CAMPAIGN, currentMission, currentObjective, fill, journal, objectiveGate, objectiveText, resolveSpot, resolveStation, resolveSystem,
   route, storyChoose, TALK, storyPlace, choiceHere, shown, SHOWN, waveSize, storySoFar, cheapestNear, VOICE, storyDone, storyEvent, storyOf, storyTalk, type Note,
 } from '../src/sim/campaign';
 import { newPilot, recordJump, type Pilot } from '../src/sim/pilot';
@@ -415,5 +415,44 @@ describe('beats between missions', () => {
     const p = newPilot('T', '#fff', 1);
     storyOf(p).mission = CAMPAIGN.findIndex((m) => m.id === 'memorial') + 1;
     expect(storyBeat(p, 'dock', 'halvorsen-memorial')).toEqual([]);
+  });
+});
+
+describe('going through again', () => {
+  it('can only start again once the story is over, and remembers', () => {
+    const p = newPilot('Kestrel', '#fff', 1);
+    expect(storyAgain(p)).toBe(false);
+    playThrough(p, 'close');
+    const remembered = journal(p).length;
+    expect(storyAgain(p)).toBe(true);
+    expect(storyDone(p)).toBe(false);
+    expect(storyOf(p).flags).toEqual(['again', 'was-ending-close']);
+    expect(journal(p)).toHaveLength(remembered);
+    expect(storyPlace(p)).toContain('time 2');
+    const first = storyEvent(p, { type: 'dock', station: 'low-harbor' });
+    expect(first[0].kind === 'lines' && first[0].lines[0].text).toContain("I know you");
+  });
+
+  it('can be finished again, with a different ending', () => {
+    const p = newPilot('Kestrel', '#fff', 1);
+    playThrough(p, 'close');
+    storyAgain(p);
+    playThrough(p, 'open');
+    expect(storyDone(p)).toBe(true);
+    const text = storySoFar(p).flatMap((sc) => sc.lines.map((l) => l.text)).join('\n');
+    expect(text).toContain('You again.');
+    expect(journal(p).filter((j) => j.startsWith('You closed') || j.startsWith('You opened'))).toHaveLength(2);
+  });
+});
+
+describe('fitting out', () => {
+  it('warns about a weak ship before the finale, and not about a strong one', () => {
+    const said = (gun: 1 | 2 | 3) => {
+      const p = newPilot('T', '#fff', 1);
+      p.loadout.gun = gun;
+      return playThrough(p, 'close').flatMap((n) => (n.kind === 'lines' ? n.lines.map((l) => l.text) : [])).join('\n');
+    };
+    expect(said(1)).toContain('Better guns than those');
+    expect(said(3)).not.toContain('Better guns than those');
   });
 });

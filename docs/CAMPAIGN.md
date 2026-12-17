@@ -51,6 +51,10 @@ Each ending gets a short epilogue chapter, so the choice lands somewhere you can
 - **Homecoming** (open): medicine for an overrun Saint Brannoc, where the ward six copy of you wants to know if you upgraded the guns, then an empty Lantern.
 - **The Count** (stay): Hask has gone to see the sea. Fly past the Triton Gate and the you who stayed promises to count you every time.
 
+## Again
+
+After an ending, the Journal offers **Go through again**. The story restarts from Marta's ration run, but your journal and the anomalies you've seen are kept. People half remember you: Marta thinks she knows you, Ines has had this conversation before, your chart is already in Moraine's desk, the first-day you at the Lantern has company, and Hask has watched you stand there before.
+
 ## Between missions
 
 `BEATS` are one-off moments that keep the dread building while you're off doing other things. They include a voice that says "one" after your very first jump, gate control seeing you inbound twice, and a bartender who saw you an hour ago. There are teasers if you reach the Memorial, Hush or the Lantern before the story sends you there. Every landmark on the map also has something to say once you're in Act II or later: the Verge survey beacons are awaiting collection of a ship with your callsign, and the Proteus shipbreakers have a hull with your registry that came out of the Triton Gate empty.

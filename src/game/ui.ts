@@ -42,6 +42,8 @@ export interface StationStory {
   history: { title: string; lines: Line[] }[];
   /** Kinds of gate anomaly you've seen, described. */
   shown: string[];
+  /** Offered once the story is over: start it again, remembering. */
+  again?: () => void;
 }
 
 export class Ui {
@@ -106,9 +108,13 @@ export class Ui {
       h('p', { className: 'note' }, 'Plot a route and the gate to take is marked on your nav list. J or Esc closes the chart.')));
   }
 
-  pause(onResume: () => void, onTitle: () => void): void {
+  pause(onResume: () => void, onTitle: () => void, story?: { objective: string; heard: Line[] }): void {
     this.show(h('section', { className: 'pause' },
       h('h2', {}, 'Paused'),
+      // The story's current objective and the last things said on the radio, for anyone who missed them.
+      story?.objective ? h('p', { className: 'pause-objective' }, story.objective) : null,
+      story?.heard.length ? h('details', { className: 'pause-heard' }, h('summary', {}, 'Recent transmissions'),
+        ...story.heard.map((l) => h('blockquote', {}, h('cite', {}, l.who), h('p', {}, l.text)))) : null,
       h('dl', {}, ...CONTROLS.flatMap(([k, v]) => [h('dt', {}, k), h('dd', {}, v)])),
       h('div', { className: 'row' },
         h('button', { className: 'main', onclick: onResume }, 'Resume'),
@@ -175,6 +181,7 @@ export class Ui {
       } else if (tab === 'journal') {
         body.replaceChildren(h('div', { className: 'journal' },
           h('h3', {}, story?.mission || 'Story complete'),
+          ...(story?.again ? [h('button', { className: 'main again', onclick: story.again }, 'Go through again')] : []),
           h('p', {}, story?.objective || 'There is nothing left to learn. Keep flying, if you can stand to.'),
           h('h3', {}, 'What you know'),
           story?.journal.length ? h('ol', {}, ...story.journal.map((j) => h('li', {}, j))) : h('p', { className: 'note' }, 'Nothing yet. The gates are just gates.'),
