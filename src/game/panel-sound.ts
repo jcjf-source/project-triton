@@ -47,6 +47,19 @@ export class PanelSound {
     notes[cue].forEach((hz, i) => this.key(out, t + [.023, .092, .14, .23][i], hz, .087 - i * .01, .38 + .072 * i));
   }
 
+  checkpoint(out: AudioNode, t: number, hz: number, finish: boolean) {
+    strike(out, t, 1.04, .44);
+    bend(out, t, this.motor, [[.009, 117, .22], [.086, 65, .17], [.37, 52, 0]]);
+    this.key(out, t + .041, hz, .124, .46);
+    this.key(out, t + .089, hz * 1.5, .071, .54);
+    if (finish) {
+      strike(out, t + .163, .72, .51);
+      this.key(out, t + .167, hz * .5, .13, .88);
+      this.key(out, t + .25, hz, .11, .94);
+      this.key(out, t + .33, hz * 2, .064, 1.16);
+    }
+  }
+
   comm(out: AudioNode, t: number) {
     this.switch(out, t, 1.1, .22);
     this.key(out, t + .023, 587.33, .064, .121);

@@ -21,6 +21,32 @@ function colour(geo: THREE.BufferGeometry, tint: THREE.Color, intensity: number)
   return geo.setAttribute('color',rgb);
 }
 
+/** Split steel arches and timing sensors for the three visible race rings.
+ * Lamp colour is per instance so only the leading ring glows amber. */
+export function trialFrames() {
+  const metal: THREE.BufferGeometry[] = [], lamps: THREE.BufferGeometry[] = [];
+  const steel = new THREE.Color('#8da4b8'), ivory = new THREE.Color('#dce2e8');
+  for (let i = 0; i < 8; i++) {
+    const a = i * turn / 8;
+    metal.push(colour(arc(1.119, .031, a + .065, turn / 8 - .13, 0, 10), steel, .63));
+    metal.push(colour(arc(1.157, .012, a + .116, turn / 8 - .232, 0, 9), steel, 1));
+    metal.push(colour(block(1.124, a, 0, [.142, .184, .19]), steel, .42));
+    metal.push(colour(block(1.184, a, 0, [.09, .116, .26]), ivory, 1));
+    for (const sign of [-1, 1]) {
+      metal.push(colour(block(1.116, a + sign * .098, 0, [.105, .036, .157]), ivory, .89));
+      metal.push(colour(block(1.114, a, sign * .124, [.08, .063, .076]), steel, .7));
+      lamps.push(block(1.114, a, sign * .165, [.058, .034, .01]));
+      lamps.push(arc(1.11, .008, a + .145, turn / 8 - .29, sign * .032, 8));
+    }
+  }
+  const frame = new THREE.InstancedMesh(mergeGeometries(metal),
+    new THREE.MeshStandardMaterial({ vertexColors: true, metalness: .51, roughness: .45, emissive: '#08111d' }), 3);
+  const strip = new THREE.InstancedMesh(mergeGeometries(lamps), new THREE.MeshBasicMaterial(), 3);
+  // Matrices move to the next three gates on every pass.
+  frame.frustumCulled = strip.frustumCulled = false;
+  return { frame, strip };
+}
+
 /** Eight segmented induction coils and reinforced feet, with red and green
  * position lamps. At most four calls per lane regardless of ring count. */
 export function laneRings(lane: Lane): THREE.Group {

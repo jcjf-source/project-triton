@@ -294,8 +294,9 @@ export class Hud {
   hit() { this.hitAt = performance.now(); }
   pulse() { this.scanAt = performance.now(); }
 
-  draw(s: HudState, camera: THREE.PerspectiveCamera, from: THREE.Vector3, mx: number, my: number): void {
-    this.instruments.update(s);
+  draw(s: HudState | Pick<HudState, 'touch' | 'cockpit' | 'calm' | 'markers' | 'leadPoint' | 'aiming' | 'mouseFlight'>,
+       camera: THREE.PerspectiveCamera, from: THREE.Vector3, mx: number, my: number): void {
+    if ('system' in s) this.instruments.update(s);
     const { g, w, h } = this, midX = w/2, midY = h/2;
     const compact = s.touch || w < 800 || h < 530;
     g.clearRect(0, 0, w, h);
@@ -374,7 +375,7 @@ export class Hud {
             g.stroke();
           }
         } else this.corners(p.x, p.y, size);
-        if (m.selected || (!compact && m.kind !== 'nav' && (dist < 2800 || m.kind !== 'civil'))) {
+        if (m.name && (m.selected || (!compact && m.kind !== 'nav' && (dist < 2800 || m.kind !== 'civil')))) {
           const r = centred ? Math.max(size, 20) : size;
           const name = m.name.replace(/^[◆▸✦] +/, '');
           this.contact(name, compact && nav ? '' : distanceText(dist), p.x, p.y, r, c, compact, m.selected);
@@ -399,7 +400,7 @@ export class Hud {
         g.lineWidth = 2;
         g.stroke();
         g.fill(); g.restore();
-        if (m.selected && !compact) this.contact(m.name, '', ax, ay, 9, c, false, true);
+        if (m.name && m.selected && !compact) this.contact(m.name, '', ax, ay, 9, c, false, true);
       }
     }
     if (s.leadPoint) {
@@ -436,7 +437,7 @@ export class Hud {
       }
       g.stroke();
     }
-    if (!compact) this.radar(s, camera, from);
+    if (!compact && 'system' in s) this.radar(s, camera, from);
     g.shadowBlur = 0;
   }
 }

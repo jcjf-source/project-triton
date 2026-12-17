@@ -38,6 +38,10 @@ function frequency(theme: Theme, degree: number) {
   return 440 * 2 ** ((theme.root + theme.scale[degree - oct * 7] + 12 * oct - 69) / 12);
 }
 
+export function checkpointPitch(system: string, index: number, finish: boolean) {
+  return frequency(THEMES[system], 14 + (finish ? 7 : [0, 2, 4, 5, 4, 7][index % 6]));
+}
+
 export function phrase(theme: Theme, bar: number) {
   const root = theme.chords[bar % theme.chords.length];
   const cycle = Math.floor(bar / theme.chords.length);

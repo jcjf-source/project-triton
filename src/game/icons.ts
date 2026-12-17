@@ -1,5 +1,7 @@
 /** Stroke icons share a 24-unit grid. The label belongs to the button. */
 const paths = {
+  timer: 'M4 14a8 8 0 1 0 16 0 8 8 0 1 0-16 0 M9 2h6m-3 0v4m0 8 4-4m2-2 2-2',
+  medal: 'M6 16a6 6 0 1 0 12 0 6 6 0 1 0-12 0 M9 10 4 2h5l5 8M12 7l3-5h5l-5 8 M12 14v4',
   files: 'M3 20V5h7l2 3h9v12Z M7 15l3 3 7-7',
   camera: 'M3 6h4l2-3h6l2 3h4v14H3z M16 13a4 4 0 1 0-8 0 4 4 0 1 0 8 0',
   reset: 'M3 4v6h6 M3 10a9 9 0 1 1 1 7',

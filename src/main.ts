@@ -5,6 +5,7 @@ import './touch.css';
 import './flight.css';
 import './station.css';
 import './photo.css';
+import './trials.css';
 import { Game } from './game/game';
 import { enableOffline } from './game/offline';
 

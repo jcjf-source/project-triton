@@ -12,6 +12,8 @@ import type { Preferences } from './preferences';
 import { distanceText } from './hud';
 import { quality } from './render/quality';
 import type { PanelCue } from './panel-sound';
+import type { TrialCourse, TrialRecords, TrialRun } from './trials';
+import { trialPanel, trialPicker } from './trial-ui';
 
 const TOUCH_CONTROLS: [string,string][] = [
   ['Stick', 'Drag to turn. Release to fly straight.'],
@@ -24,7 +26,7 @@ const TOUCH_CONTROLS: [string,string][] = [
 ];
 
 const CONTROLS: [string, string][] = [
-  ['Mouse', 'Steer toward the cursor'], ['Left button', 'Fire at the cursor'],
+  ['Mouse or arrows', 'Steer the ship'], ['Left button', 'Fire at the cursor'],
   ['W / S', 'Throttle up / down'], ['A / D', 'Strafe'], ['Q / E', 'Roll'],
   ['Shift', 'Afterburner'], ['C', 'Cruise engines'], ['Z', 'Drift: turn without changing course'],
   ['F', 'Dock, enter a lane, or use a gate'], ['N', 'Next destination'], ['G', 'Autopilot to destination'],
@@ -195,7 +197,7 @@ export class Ui {
   }
 
   title(saved: Pilot | null, onContinue: () => void, onNew: (callsign: string, paint: string) => void,
-    restore: (p: Pilot) => void, preview: (paint: string | null) => void): void {
+    restore: (p: Pilot) => void, preview: (paint: string | null) => void, trials: () => void): void {
     let paint: string = PAINTS[0][1];
     const name = h('input', { value: '', placeholder: 'Wayward', maxLength: 16, id: 'callsign', autocomplete: 'off', spellcheck: false, enterKeyHint: 'done' });
     const colour = h('span', { className: 'colour', ariaLive: 'polite' }, PAINTS[0][0]);
@@ -251,12 +253,26 @@ export class Ui {
     };
     const tools = this.tools();
     tools.prepend(tool('files', 'Pilot files', () => this.pilotFiles(saved, restore)));
-    this.show(h('section', { className: 'title' }, tools,
+    const race = h('button', { className: 'trial-link', ariaLabel: 'Flight trials', onclick: trials },
+      icon('timer'), h('span', {}, 'Flight trials'), icon('arrow'));
+    this.show(h('section', { className: 'title' }, tools, race,
       h('div', { className: 'title-inner' },
         h('h1', { ariaLabel: 'Project Triton' }, h('span', {}, 'Project'), wordmark()),
         h('p', { className: 'lede' }, 'Haul freight. Dodge pirates. Take the gates.'),
         resume, form),
       h('footer', {}, icon('ship'), model)));
+  }
+
+  courses(records: TrialRecords, start: (course: TrialCourse) => void) {
+    const dialog = this.modal('Flight trials', ...trialPicker(records, this.root.classList.contains('touch'), course => {
+      dialog.close();
+      start(course);
+    }));
+    dialog.classList.add('course-sheet');
+  }
+
+  trialPause(run: TrialRun, best: number[] | undefined, resume: () => void, retry: () => void, select: () => void, exit: () => void) {
+    this.show(trialPanel(run, best, this.tools(), this.root.classList.contains('touch'), resume, retry, select, exit));
   }
 
   navigation(system: string, routes: { index: number; name: string; type: string; distance: number; selected: boolean }[],

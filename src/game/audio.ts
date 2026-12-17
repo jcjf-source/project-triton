@@ -3,7 +3,7 @@ import { engineMix, laneMix, VOICES, type EngineMix, type EngineState } from './
 import { fieldMix, JumpSound } from './jump-sound';
 import { crackle, noise } from './sound-samples';
 import { PanelSound, type PanelCue } from './panel-sound';
-import { Score, type ScoreScene } from './score';
+import { checkpointPitch, Score, type ScoreScene } from './score';
 import { WeaponSound, type GunKind } from './weapon-sound';
 
 export type { GunKind } from './weapon-sound';
@@ -761,6 +761,12 @@ export class Sound {
     if (!this.ctx) return;
     const b = this.bus(undefined, 0, .73);
     this.panel.pulse(b.node, b.t, found);
+  }
+
+  checkpoint(system: string, index: number, finish: boolean) {
+    if (!this.ctx) return;
+    const b = this.bus(undefined, 0, .33);
+    this.panel.checkpoint(b.node, b.t, checkpointPitch(system, index, finish), finish);
   }
 
   knock() { this.tone('sine', 95, 42, 0.16, 0.9); this.hiss(380, 80, 0.1, 0.4); }
