@@ -64,5 +64,6 @@ export const brackwater: SystemDef = {
     { pos: [-11000, -500, 6500], count: 3 },
   ],
   traffic: 0.4,
+  hazards: [{ id: 'brackwater-miasma', name: 'The Miasma', kind: 'toxic', pos: [16000, -2000, -2000], radius: 4500 }],
   landmarks: [{ id: 'brackwater-leviathan', name: 'The Leviathan', kind: 'wreck', pos: [-4000, 2500, -10000], blurb: 'A Directorate cruiser broken in two. The Free Captains say they did it. The Directorate says it was never here.' }],
 };

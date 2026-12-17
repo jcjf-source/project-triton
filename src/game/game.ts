@@ -7,6 +7,7 @@ import {
   objectiveText, storyChoose, storyEvent, storyOf, storySoFar, storyTalk, waveSize, type Line, type Note,
 } from '../sim/campaign';
 import { routeGate, visitedSystems } from '../sim/route';
+import { HAZARD_HULL_FLOOR, HAZARD_INFO, HAZARD_RATES, hazardAt } from '../sim/hazards';
 import { trafficCount, trafficRoutes } from '../sim/traffic';
 import { rumorsAt, type Rumor } from '../sim/rumors';
 import { loadPilot, savePilot } from '../sim/save';
@@ -71,6 +72,8 @@ export class Game {
   private baseNavs: Nav[] = [];
   /** Gate entries on the nav list, so the one on a plotted route can be flagged. */
   private gateNavs = new Map<Nav, GateDef>();
+  /** The hazard the player was last inside, to announce entering and leaving. */
+  private inHazard: string | null = null;
   /** Landmarks whose line has already been shown this session. */
   private sighted = new Set<string>();
   /** Where the plotted route ends. Not saved. */
@@ -314,6 +317,26 @@ export class Game {
       if (g === next) flagged = nav;
     }
     return flagged;
+  }
+
+  /** Radiation, ion storms and corrosive clouds: see HAZARD_RATES. */
+  private applyHazard(dt: number): void {
+    const s = this.player, b = s.body;
+    const hz = hazardAt(this.world.def, [b.pos.x, b.pos.y, b.pos.z]);
+    if ((hz?.id ?? null) !== this.inHazard) {
+      if (hz) {
+        this.hud.say(`${hz.name}: ${HAZARD_INFO[hz.kind].enter}.`, 'warn');
+        this.sound.warning();
+      } else this.hud.say('Clear of the hazard.', 'good');
+      this.inHazard = hz?.id ?? null;
+    }
+    if (!hz) return;
+    const r = HAZARD_RATES[hz.kind];
+    s.shield = Math.max(0, s.shield - s.shieldMax * r.shield * dt);
+    if (!r.regen) s.shieldWait = Math.max(s.shieldWait, 1);
+    if (s.shield <= 0) s.hull = Math.max(Math.min(s.hull, s.hullMax * HAZARD_HULL_FLOOR), s.hull - r.hull * dt);
+    this.energy = Math.max(0, this.energy - r.energy * dt);
+    if (!r.cruise && b.cruise !== 'off') b.dropCruise();
   }
 
   /** The first time you come within 2 km of a landmark, the comms log says what it is. */
@@ -1170,6 +1193,7 @@ export class Game {
 
     this.use = this.mode === 'flying' ? this.findUse() : null;
     this.sightLandmarks();
+    if (this.mode === 'flying') this.applyHazard(dt);
     this.hud.objective(objectiveText(this.pilot, this.world.def.id));
     // Landmarks have something to say once, when you come close.
     for (const lm of this.world.def.landmarks ?? []) {

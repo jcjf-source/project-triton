@@ -90,6 +90,7 @@ export function starChart(o: ChartOptions): HTMLElement {
       h('p', {}, sys.blurb),
       h('p', { className: 'note' }, sys.id === o.here ? 'You are here.' : `${jumps} jump${jumps === 1 ? '' : 's'} away${o.visited.has(sys.id) ? '' : ', never visited'}.`),
       route.length > 1 && plotted === sys.id ? h('p', { className: 'note' }, `Route: ${route.map((id) => SYSTEMS[id].name).join(' \u203A ')}`) : null,
+      ...(sys.hazards ?? []).map((hz) => h('p', { className: 'note hazard' }, `Hazard: ${hz.name} (${hz.kind})`)),
       h('ul', {}, ...sys.stations.map((st) => h('li', {}, h('strong', {}, st.name), ` ${ECONOMIES[economyOf(st)].name}`))),
       o.standing?.[sys.id] || o.customs?.[sys.id] ? h('p', { className: 'note' }, [o.standing?.[sys.id] && `Standing: ${o.standing[sys.id]}.`, o.customs?.[sys.id]].filter(Boolean).join(' ')) : null,
       o.charted ? h('p', { className: 'note' }, `Charted ${Math.round((o.charted[sys.id] ?? 0) * 100)}%.`) : null,

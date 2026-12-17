@@ -3,6 +3,7 @@ import { FACTIONS } from '../src/sim/factions';
 import { newPilot, recordJump } from '../src/sim/pilot';
 import { jumpRoute, routeGate, visitedSystems } from '../src/sim/route';
 import { segmentDistance, trafficCount, trafficRoutes } from '../src/sim/traffic';
+import { hazardAt } from '../src/sim/hazards';
 import { rumorsAt } from '../src/sim/rumors';
 import { SYSTEMS } from '../src/sim/systems';
 import type { Vec3 } from '../src/sim/types';
@@ -168,5 +169,24 @@ describe('station traffic', () => {
 
   it('leaves Hush empty', () => {
     expect(trafficCount(SYSTEMS.hush)).toBe(0);
+  });
+});
+
+describe('hazards', () => {
+  it('keeps hazards off stations, gates and lanes', () => {
+    for (const sys of systems) {
+      for (const hz of sys.hazards ?? []) {
+        for (const p of [...sys.stations, ...sys.gates]) expect(dist(hz.pos, p.pos), `${hz.id}/${p.id}`).toBeGreaterThan(hz.radius + 1500);
+        for (const l of sys.landmarks ?? []) expect(dist(hz.pos, l.pos), `${hz.id}/${l.id}`).toBeGreaterThan(hz.radius + 1000);
+        for (const ln of sys.lanes) expect(segmentDistance(hz.pos, ln.from, ln.to), `${hz.id}/${ln.id}`).toBeGreaterThan(hz.radius + 800);
+        for (const r of trafficRoutes(sys)) expect(segmentDistance(hz.pos, r.from, r.to), `${hz.id}: ${r.label}`).toBeGreaterThan(hz.radius);
+      }
+    }
+  });
+
+  it('knows when you are inside one', () => {
+    const hz = SYSTEMS.corvane.hazards![0];
+    expect(hazardAt(SYSTEMS.corvane, hz.pos)?.id).toBe(hz.id);
+    expect(hazardAt(SYSTEMS.corvane, [0, 0, 0])).toBeNull();
   });
 });

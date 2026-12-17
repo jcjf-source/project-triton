@@ -45,5 +45,6 @@ export const hush: SystemDef = {
   fields: [{ name: 'Hull Field', pos: [-6000, -500, 9000], radius: 2500, count: 160 }],
   pirates: [],
   traffic: 0,
+  hazards: [{ id: 'hush-stillness', name: 'The Stillness', kind: 'ion', pos: [-14000, -3000, 6000], radius: 4000 }],
   landmarks: [{ id: 'hush-dead-buoys', name: 'Dead Buoys', kind: 'buoys', pos: [8000, 3000, -8000], blurb: 'Navigation buoys with no power source anyone can find. They blink in a pattern that repeats every forty-one beats.' }],
 };
