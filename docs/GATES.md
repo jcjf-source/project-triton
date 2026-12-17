@@ -27,6 +27,11 @@ Nothing is broken. The gates are meant to be wrong, and to get worse the more yo
 | `crowd` | destination seepage > 0.5 (dread 3) | The scanner fills with 4 to 14 still contacts spread ahead of the gate, every one reading your callsign. They are gone before you reach them. A broken voice on the open channel. The crowd grows with your jump count. |
 | `return` | destination seepage > 0.3 | An earlier you, in its old paint and loadout, comes out of the gate behind you and attacks. No bounty. |
 
+### At the stations and the gate's mouth
+
+- **Dock log.** From dread 2 the bar talk sometimes includes the station's docking log: your callsign in a bay at times that match your own jumps, when you were somewhere else entirely. At dread 3 the last entry has not happened yet ("bay 7, in 4 min").
+- **Gate prompt.** From dread 2 the `F` prompt at a gate sometimes says more than it should: "(1 waiting)", "(occupancy: 23)", "(pattern on file)". At dread 3 it might just say "Go back in". It stays the same until your next jump, so it does not flicker while you decide.
+
 ### Fighting back
 
 A returned copy announces itself on comms as it comes out ("That is my ship."). At dread 3 they come through in pairs. Destroying one **closes** its jump (`Pilot.closed`): that copy never comes back, the wound in that system narrows by 0.04, and whatever the copy was carrying on its jump is still sealed in the wreck, so as much as fits goes into your hold. At dread 3 the gate log tells you how many jumps are still open. If every copy is closed, something else still answers to their numbers.
@@ -90,6 +95,7 @@ All in `src/sim/seepage.ts`, all deterministic from the pilot's own `rng`:
 - `echoGap(p)`, `echoLine(p, heard)`: pacing and wording for echoes between gates.
 - `crowdSize(p)`, `crowdLine(p, n)`: the `crowd` event.
 - `returnLine(p, was)`, `closeCopy(p, n, system)`: a returned copy's taunt, and what happens when you destroy it.
+- `dockLog(p)`, `gatePrompt(p, gateId, destination)`: station log entry and gate prompt text.
 - `strayCargo(p)`: plays the `manifest` event (may add one unit of cargo) and returns the scan line.
 
 Pilot fields used: `jumps`, `seep`, `firstWrong`, `lastWrong`, `armed`, `rng`, `closed` (optional). Keep them stable; they are in players' saves.
