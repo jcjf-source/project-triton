@@ -8,6 +8,10 @@ export type HullModel = 'scout' | 'fighter' | 'freighter' | 'explorer' | 'gunshi
 /** 'snarl' is the pirates' own raider drive, not sold to players. */
 export type EngineVoice = 'turbine' | 'howler' | 'diesel' | 'ion' | 'snarl' | 'reactor';
 
+/** All hulls share a spin-up time (seconds) and the same top speed inside a lane. */
+export const CRUISE_CHARGE = 2.5;
+export const LANE_SPEED = 2600;
+
 export interface HullDef {
   id: ShipId;
   name: string;

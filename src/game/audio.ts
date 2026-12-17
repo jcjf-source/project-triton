@@ -1,10 +1,13 @@
 import type { EngineVoice } from '../sim/hulls';
 import { engineMix, laneMix, VOICES, type EngineMix, type EngineState } from './engine-voice';
 import { fieldMix, JumpSound } from './jump-sound';
+import { crackle, noise } from './sound-samples';
+import { WeaponSound, type GunKind } from './weapon-sound';
+
+export type { GunKind } from './weapon-sound';
 
 /** All sound is synthesised, so there are no audio files to load. */
 
-export type GunKind = 'tack' | 'longnail' | 'sawtooth' | 'pirate';
 export interface Point { x: number; y: number; z: number }
 
 const NPC_VOICES = 3;
@@ -83,9 +86,9 @@ class EngineSynth {
     rumble.connect(this.rumbleFilter).connect(this.rumbleGain).connect(am);
 
     const roar = this.loop(noise, 0.73);
-    this.roarFilter = new BiquadFilterNode(ctx, { type: 'bandpass', frequency: p.roarColor, Q: 0.9 });
+    this.roarFilter = new BiquadFilterNode(ctx, { type: 'lowpass', frequency: 200, Q: .9 });
     this.roarGain = new GainNode(ctx, { gain: 0 });
-    roar.connect(this.roarFilter).connect(new WaveShaperNode(ctx, { curve: driveCurve(0.5) })).connect(this.roarGain).connect(this.mix);
+    roar.connect(this.roarFilter).connect(new WaveShaperNode(ctx, { curve: driveCurve(.22) })).connect(this.roarGain).connect(am);
 
     this.crackleGain = new GainNode(ctx, { gain: 0 });
     this.cruiseGain = new GainNode(ctx, { gain: 0 });
@@ -96,14 +99,14 @@ class EngineSynth {
 
     this.loop(crackle).connect(new BiquadFilterNode(ctx, { type: 'highpass', frequency: 1800 })).connect(this.crackleGain).connect(this.mix);
 
-    // Cruise drive: root, fifth and octave, the fifth panned wide.
+    // Cruise stays tonal. Slight detuning gives the coils a slow beat.
     this.cruise = [1, 1.5, 2].map((r, i) => {
-      const o = this.osc(i === 1 ? 'triangle' : 'sine', p.cruiseNote * r);
-      o.connect(new StereoPannerNode(ctx, { pan: [0, -0.5, 0.5][i] })).connect(this.cruiseGain);
+      const o = this.osc('sine', p.cruiseNote * r * .24);
+      o.detune.value = [0, -6, 9][i];
+      o.connect(new GainNode(ctx, { gain: [1, .61, .35][i] }))
+        .connect(new StereoPannerNode(ctx, { pan: [0, -.5, .5][i] })).connect(this.cruiseGain);
       return o;
     });
-    const air = this.loop(noise, 1.31);
-    air.connect(new BiquadFilterNode(ctx, { type: 'bandpass', frequency: 6000, Q: 1.2 })).connect(new GainNode(ctx, { gain: 0.5 })).connect(this.cruiseGain);
     this.cruiseGain.connect(this.mix);
 
     [31, 37.3, 44.1].forEach((r, i) => this.osc('sine', p.base * r).connect(new StereoPannerNode(ctx, { pan: i - 1 })).connect(this.shimmerGain));
@@ -176,6 +179,17 @@ function driveCurve(drive: number): Float32Array<ArrayBuffer> {
   return c;
 }
 
+/** Catch coincident muzzle flashes and explosions that get through during
+ * the compressor's attack. Unity slope up to .7, then a smooth ceiling. */
+function peakCurve(): Float32Array<ArrayBuffer> {
+  const curve = new Float32Array(2049);
+  for (let i = 0; i < curve.length; i++) {
+    const x = (i / (curve.length - 1) * 2 - 1) * 2;
+    curve[i] = Math.abs(x) <= .7 ? x : Math.sign(x) * (.7 + .23 * Math.tanh((Math.abs(x) - .7) / .23));
+  }
+  return curve;
+}
+
 export class Sound {
   private ctx: BaseAudioContext | null = null;
   private master!: GainNode;
@@ -185,12 +199,13 @@ export class Sound {
   private crackle!: AudioBuffer;
   private engine: EngineSynth | null = null;
   private jump?: JumpSound;
+  private weapons!: WeaponSound;
   /** The player's engine runs through this: open in the chase view, muffled and boomy from the cockpit. */
   private cabin!: BiquadFilterNode;
   private npcEngines: { synth: EngineSynth; panner: PannerNode; id: object | null; closing: number }[] = [];
   private ear: Point = { x: 0, y: 0, z: 0 };
   private spatial = 0;
-  private wind!: { filter: BiquadFilterNode; gain: GainNode };
+  private drive: EngineState['cruise'] | 'lane' = 'off';
   private drone!: { gain: GainNode };
   private gateHum: { gain: GainNode; sour: OscillatorNode; whisper: GainNode; breath: GainNode } | null = null;
   private engineVoice: EngineVoice = 'turbine';
@@ -212,24 +227,11 @@ export class Sound {
     const ctx = (this.ctx = offline ?? new AudioContext());
     this.master = new GainNode(ctx, { gain: this.muted ? 0 : this.volume * .7 });
     const comp = new DynamicsCompressorNode(ctx, { threshold: -14, knee: 12, ratio: 4, attack: 0.004, release: 0.2 });
-    this.master.connect(comp).connect(ctx.destination);
+    this.master.connect(comp).connect(new GainNode(ctx, { gain: .5 }))
+      .connect(new WaveShaperNode(ctx, { curve: peakCurve() })).connect(ctx.destination);
 
-    this.noise = ctx.createBuffer(2, ctx.sampleRate * 2, ctx.sampleRate);
-    for (let ch = 0; ch < 2; ch++) {
-      const d = this.noise.getChannelData(ch);
-      for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
-    }
-    // Sparse pops for the afterburner's crackle.
-    this.crackle = ctx.createBuffer(2, ctx.sampleRate * 3, ctx.sampleRate);
-    for (let ch = 0; ch < 2; ch++) {
-      const d = this.crackle.getChannelData(ch);
-      for (let i = 0; i < d.length; i++) {
-        if (Math.random() < 0.0009) {
-          const amp = 0.4 + Math.random() * 0.6, len = 20 + Math.floor(Math.random() * 120);
-          for (let j = 0; j < len && i + j < d.length; j++) d[i + j] += amp * (Math.random() * 2 - 1) * (1 - j / len);
-        }
-      }
-    }
+    this.noise = noise();
+    this.crackle = crackle();
 
     // A long dark tail for weapons and explosions. Not realistic in vacuum, but it sells the weight.
     const verb = new ConvolverNode(ctx, { buffer: this.impulse(2.6) });
@@ -238,17 +240,11 @@ export class Sound {
     this.sfx = new GainNode(ctx, { gain: 1 });
     this.sfx.connect(this.master);
     this.jump = new JumpSound(ctx, this.sfx, this.verb);
+    this.weapons = new WeaponSound(ctx);
 
     this.cabin = new BiquadFilterNode(ctx, { type: 'lowpass', frequency: 20000, Q: 0.7 });
     this.cabin.connect(this.master);
     this.setEngine(this.engineVoice);
-
-    const src = new AudioBufferSourceNode(ctx, { buffer: this.noise, loop: true });
-    const wf = new BiquadFilterNode(ctx, { type: 'bandpass', frequency: 400, Q: 0.8 });
-    const wg = new GainNode(ctx, { gain: 0 });
-    src.connect(wf).connect(wg).connect(this.master);
-    src.start();
-    this.wind = { filter: wf, gain: wg };
 
     const dg = new GainNode(ctx, { gain: 0 });
     for (const f of [36.7, 38.9, 55.3]) {
@@ -309,7 +305,8 @@ export class Sound {
 
   enterGate(seep: number) {
     // Silence flight as soon as we commit, before building the destination.
-    this.ambience(0, 0, 0);
+    this.drive = 'off';
+    this.ambience(0, 0);
     this.jump?.enterGate(seep);
     this.gate(.43, seep, .07);
   }
@@ -326,7 +323,8 @@ export class Sound {
   leaveLane() { this.jump?.leaveLane(); }
 
   laneFlight(speed: number, drone: number) {
-    this.ambience(null, 0, drone);
+    this.drive = 'lane';
+    this.ambience(null, drone);
     this.engine?.set(laneMix(this.engineVoice, speed));
   }
 
@@ -357,17 +355,18 @@ export class Sound {
     const ctx = this.ctx!, n = Math.floor(ctx.sampleRate * seconds), b = ctx.createBuffer(2, n, ctx.sampleRate);
     for (let ch = 0; ch < 2; ch++) {
       const d = b.getChannelData(ch);
-      for (let i = 0; i < n; i++) {
-        const t = i / n;
+      for (let i = 400; i < n; i++) {
+        const t = i / n, v = 1 - t;
         // Slight pre-delay, then an exponential tail with a few early reflections.
-        d[i] = i < 400 ? 0 : (Math.random() * 2 - 1) * Math.pow(1 - t, 3.2) * (t < 0.03 && Math.random() < 0.02 ? 3 : 1);
+        d[i] = (Math.random() * 2 - 1) * v * v * v * (.8 + .2 * v) * (t < 0.03 && Math.random() < 0.02 ? 3 : 1);
       }
     }
     return b;
   }
 
-  private panner(): PannerNode {
+  private panner(at?: Point): PannerNode {
     return new PannerNode(this.ctx!, {
+      positionX: at?.x, positionY: at?.y, positionZ: at?.z,
       panningModel: 'HRTF', distanceModel: 'inverse', refDistance: 140, maxDistance: 8000, rolloffFactor: 1.1,
     });
   }
@@ -427,28 +426,36 @@ export class Sound {
    * Continuous sounds, each 0..1. Call every frame. `engine` is a rough level for when no
    * detailed flight state is available (menus, the gate tunnel). Pass null if flight() is driving it.
    */
-  ambience(engine: number | null, wind: number, drone: number): void {
+  ambience(engine: number | null, drone: number): void {
     if (!this.ctx) return;
     const t = this.ctx.currentTime;
     if (engine !== null) {
-      this.flight({ throttle: engine, speed: engine, boost: false, cruise: 'off', charge: 0, turn: 0, drift: false, alive: engine > 0 });
+      // A silent pause must not re-trigger cruise lock on resume.
+      if (engine > 0) this.drive = 'off';
+      this.engine?.set(engineMix(this.engineVoice, {
+        throttle: engine, speed: engine, boost: false, cruise: 'off', charge: 0, turn: 0, drift: false, alive: engine > 0,
+      }));
       this.quietNpcs();
     }
-    this.wind.gain.gain.setTargetAtTime(wind * 0.3, t, 0.15);
-    this.wind.filter.frequency.setTargetAtTime(250 + wind * 900, t, 0.3);
     this.drone.gain.gain.setTargetAtTime(drone * 0.16, t, 1);
   }
 
   /** Drive the player's engine from the flight model. Call every frame while flying. */
   flight(state: EngineState): void {
     if (!this.ctx || !this.engine) return;
+    // Listen to the drive itself, so touch, keyboard and autopilot agree.
+    if (state.alive && state.cruise !== this.drive) {
+      if (state.cruise === 'on') this.jump?.cruiseLock(VOICES[this.engineVoice].cruiseNote);
+      else if (this.drive === 'on') this.jump?.cruiseRelease();
+    }
+    this.drive = state.alive ? state.cruise : 'off';
     this.engine.set(engineMix(this.engineVoice, state));
   }
 
   /** Place the ears. Call every frame with the camera. */
   listen(pos: Point, forward: Point, up: Point): void {
     this.ear = { x: pos.x, y: pos.y, z: pos.z };
-    if (!(this.ctx instanceof AudioContext)) return;
+    if (!this.ctx) return;
     const l = this.ctx.listener, t = this.ctx.currentTime;
     if (l.positionX) {
       l.positionX.setValueAtTime(pos.x, t);
@@ -492,11 +499,14 @@ export class Sound {
       const closing = ((earVel.x - s.vel.x) * dx + (earVel.y - s.vel.y) * dy + (earVel.z - s.vel.z) * dz) / d;
       const pitch = Math.min(1.6, Math.max(0.6, 1500 / (1500 - closing)));
       // A close pass at speed gets a whoosh the moment it stops closing and starts receding.
-      if (v.closing > 90 && closing <= 0 && d < 220) this.whoosh(s.pos, Math.min(1, v.closing / 400));
+      const inField = this.drive !== 'off';
+      if (!inField && v.closing > 90 && closing <= 0 && d < 220) this.whoosh(s.pos, Math.min(1, v.closing / 400));
       v.closing = closing;
-      const mix = engineMix(s.voice, { throttle: s.throttle, speed: s.throttle, boost: s.boost, cruise: 'off', charge: 0, turn: 0, drift: false, alive: true });
-      // Other ships are mostly whine and roar at a distance; scale them so the player's own engine stays on top.
-      for (const k of ['humGain', 'whineGain', 'rumbleGain', 'roarGain'] as const) mix[k] *= 2.2;
+      // Hear only the Doppler-shifted engine core through the cruise field.
+      const mix = engineMix(s.voice, { throttle: s.throttle, speed: s.throttle, boost: s.boost, cruise: inField ? 'on' : 'off', charge: 0, turn: 0, drift: false, alive: true });
+      // Keep nearby traffic behind the player's engine even at closest approach.
+      mix.humGain *= .84;
+      mix.roarGain *= .74;
       v.synth.set(mix, pitch, 0.08);
     }
     for (const v of free) {
@@ -523,7 +533,6 @@ export class Sound {
 
   // ---------------------------------------------------------------- one-shot building blocks
 
-  /** Where a one-shot goes: straight out (optionally panned), or into 3D space at a point. */
   /**
    * Whether a sound at `at` is worth playing: close enough to hear, and room in the mix.
    * Reserves a spatial slot for about as long as a shot rings.
@@ -539,13 +548,12 @@ export class Sound {
   private bus(at?: Point, pan = 0, verb = 0.15, vol = 1): { node: AudioNode; t: number } {
     const ctx = this.ctx!;
     const g = new GainNode(ctx, { gain: vol });
-    if (at) {
-      const p = this.panner();
-      this.place(p, at);
-      g.connect(p).connect(this.sfx);
-    } else if (pan) g.connect(new StereoPannerNode(ctx, { pan })).connect(this.sfx);
-    else g.connect(this.sfx);
-    if (verb) g.connect(new GainNode(ctx, { gain: verb })).connect(this.verb);
+    // Position the attack immediately. Both the direct sound and its tail
+    // need the same distance falloff or faraway shots fill the cockpit.
+    const output = at ? g.connect(this.panner(at))
+      : pan ? g.connect(new StereoPannerNode(ctx, { pan })) : g;
+    output.connect(this.sfx);
+    if (verb) output.connect(new GainNode(ctx, { gain: verb })).connect(this.verb);
     // Disconnect once it has rung out so finished sounds do not pile up.
     setTimeout(() => g.disconnect(), 4000);
     return { node: g, t: ctx.currentTime + 0.005 };
@@ -599,119 +607,53 @@ export class Sound {
 
   /**
    * One shot. `side` pans the player's own guns left or right; `at` puts someone else's gun in 3D.
-   * `vol` scales the whole thing.
+   * `delay` schedules a lab burst on the audio clock, in seconds.
    */
-  fire(kind: GunKind, opts: { side?: number; at?: Point; vol?: number; pitch?: number } = {}): void {
+  fire(kind: GunKind, opts: { side?: number; at?: Point; vol?: number; pitch?: number; delay?: number } = {}): void {
     if (!this.ctx) return;
     if (opts.at && !this.room(opts.at, 3200)) return;
-    const v = opts.vol ?? 1, j = (opts.pitch ?? 1) * (1 + (Math.random() - 0.5) * 0.06);
-    const pan = (opts.side ?? 0) * 0.25;
-    if (kind === 'tack') {
-      // Pulse laser: a bright square-wave chirp over a hard click.
-      const b = this.bus(opts.at, pan, 0.12, v);
-      const f = new BiquadFilterNode(this.ctx, { type: 'lowpass', frequency: 7000, Q: 3 });
-      f.frequency.setValueAtTime(7000, b.t);
-      f.frequency.exponentialRampToValueAtTime(900, b.t + 0.1);
-      f.connect(b.node);
-      this.voice(f, b.t, 'square', 1700 * j, 240 * j, 0.1, 0.17);
-      this.voice(f, b.t, 'sawtooth', 2550 * j, 330 * j, 0.08, 0.1);
-      this.burst(b.node, b.t, 'highpass', 5000, 3000, 0.018, 0.2);
-      this.voice(b.node, b.t, 'sine', 180, 70, 0.05, 0.2);
-    } else if (kind === 'longnail') {
-      // Mass driver: an FM zap with a sharp crack and a thump you feel in the stick.
-      const b = this.bus(opts.at, pan, 0.18, v);
-      const ctx = this.ctx;
-      const car = new OscillatorNode(ctx, { type: 'sine', frequency: 560 * j });
-      const mod = new OscillatorNode(ctx, { type: 'sine', frequency: 560 * j * 3.5 });
-      const idx = new GainNode(ctx, { gain: 0 });
-      const g = new GainNode(ctx, { gain: 0 });
-      car.frequency.setValueAtTime(560 * j, b.t);
-      car.frequency.exponentialRampToValueAtTime(150 * j, b.t + 0.15);
-      mod.frequency.setValueAtTime(1960 * j, b.t);
-      mod.frequency.exponentialRampToValueAtTime(525 * j, b.t + 0.15);
-      idx.gain.setValueAtTime(1400, b.t);
-      idx.gain.exponentialRampToValueAtTime(10, b.t + 0.12);
-      this.env(g.gain, b.t, 0.2, 0.002, 0.17);
-      mod.connect(idx).connect(car.frequency);
-      car.connect(g).connect(b.node);
-      for (const o of [car, mod]) { o.start(b.t); o.stop(b.t + 0.25); }
-      this.burst(b.node, b.t, 'bandpass', 3200, 1800, 0.035, 0.35, 1.2);
-      this.voice(b.node, b.t, 'sine', 150, 52, 0.09, 0.32);
-    } else if (kind === 'sawtooth') {
-      // Autocannon: a distorted saw blast, a pressure wave, a sub kick and the autoloader racking.
-      const b = this.bus(opts.at, pan, 0.32, v * 0.5);
-      const ctx = this.ctx;
-      const f = new BiquadFilterNode(ctx, { type: 'lowpass', frequency: 3400, Q: 1.5 });
-      f.frequency.setValueAtTime(3400, b.t);
-      f.frequency.exponentialRampToValueAtTime(170, b.t + 0.3);
-      const sh = new WaveShaperNode(ctx, { curve: driveCurve(0.8) });
-      f.connect(sh).connect(b.node);
-      this.voice(f, b.t, 'sawtooth', 190 * j, 38 * j, 0.34, 0.3);
-      this.voice(f, b.t, 'sawtooth', 197 * j, 40 * j, 0.3, 0.2);
-      this.burst(b.node, b.t, 'lowpass', 5200, 260, 0.26, 0.42);
-      this.voice(b.node, b.t, 'sine', 78, 27, 0.42, 0.62);
-      this.voice(b.node, b.t + 0.085, 'square', 2300, 1900, 0.012, 0.045);
-      this.burst(b.node, b.t + 0.09, 'bandpass', 3500, 3000, 0.02, 0.07, 4);
-    } else {
-      // Pirate blaster: two sour, detuned saws through a nasal filter. Cheap and nasty on purpose.
-      const b = this.bus(opts.at, pan, 0.15, v);
-      const f = new BiquadFilterNode(this.ctx, { type: 'bandpass', frequency: 1300, Q: 2.5 });
-      f.connect(b.node);
-      this.voice(f, b.t, 'sawtooth', 760 * j, 120 * j, 0.14, 0.2);
-      this.voice(f, b.t, 'sawtooth', 781 * j, 116 * j, 0.14, 0.16);
-      this.burst(b.node, b.t, 'bandpass', 2600, 900, 0.05, 0.22, 1.5);
-    }
+    const b = this.bus(opts.at, (opts.side ?? 0) * .28, .54, opts.vol ?? 1);
+    this.weapons.fire(b.node, b.t + (opts.delay ?? 0), kind, opts.pitch ?? 1);
   }
 
   /** Kept for callers that only know how close a shot is. */
   shot(near = 1) { this.fire('pirate', { vol: near }); }
 
   /** Out of energy: the trigger clicks and nothing happens. */
-  dry() { if (this.ctx) { const b = this.bus(undefined, 0, 0, 0.6); this.voice(b.node, b.t, 'square', 3200, 2600, 0.015, 0.05); } }
+  dry() {
+    if (!this.ctx) return;
+    const b = this.bus(undefined, 0, .13);
+    this.weapons.dry(b.node, b.t);
+  }
 
   /** Your shot landed. Shields ring, hulls clank. */
   impact(shield = true, at?: Point) {
     if (!this.ctx) return;
     if (at && !this.room(at, 3200, 0.4)) return;
-    const b = this.bus(at, 0, 0.25, at ? 2.5 : 0.8);
-    if (shield) {
-      this.voice(b.node, b.t, 'sine', 2300, 1500, 0.28, 0.07);
-      this.voice(b.node, b.t, 'sine', 3460, 2210, 0.22, 0.04);
-      this.burst(b.node, b.t, 'bandpass', 5200, 3800, 0.18, 0.12, 6);
-    } else {
-      for (const [r, g] of [[1, 0.14], [2.76, 0.08], [5.4, 0.05], [8.93, 0.03]]) this.voice(b.node, b.t, 'sine', 330 * r, 320 * r, 0.32 / Math.sqrt(r), g);
-      this.burst(b.node, b.t, 'lowpass', 2400, 220, 0.11, 0.3);
-    }
+    const b = this.bus(at, 0, .38, at ? .47 : .36);
+    this.weapons.impact(b.node, b.t, shield, false);
   }
 
-  /** The player took a hit. */
+  /** Inside the struck ship, feel a slower, heavier shock through the frame. */
   hurt(shield = false) {
     if (!this.ctx) return;
-    const b = this.bus(undefined, 0, 0.2);
-    if (shield) {
-      this.burst(b.node, b.t, 'bandpass', 3000, 700, 0.3, 0.3, 3);
-      this.voice(b.node, b.t, 'sawtooth', 420, 90, 0.2, 0.1);
-      this.voice(b.node, b.t, 'sine', 110, 50, 0.18, 0.4);
-    } else {
-      this.voice(b.node, b.t, 'sawtooth', 170, 50, 0.22, 0.28);
-      this.burst(b.node, b.t, 'lowpass', 1500, 120, 0.25, 0.4);
-      for (const [r, g] of [[1, 0.2], [2.4, 0.1], [4.1, 0.06]]) this.voice(b.node, b.t, 'sine', 140 * r, 120 * r, 0.6, g);
-    }
+    const b = this.bus(undefined, 0, .63, .63);
+    this.weapons.impact(b.node, b.t, shield, true);
   }
 
-  /** A ship blows up. `at` places it in space; otherwise `near` is a plain volume. */
+  /** A ship or warhead blows up. Scale the blast before distance falloff. */
   boom(near = 1, at?: Point) {
     if (!this.ctx) return;
-    const b = this.bus(at, 0, 0.55, at ? 6 : near);
-    this.burst(b.node, b.t, 'highpass', 2200, 900, 0.07, 0.8);
-    this.burst(b.node, b.t, 'lowpass', 1400, 50, 1.9, 0.95, 0.9, 0.01);
-    this.voice(b.node, b.t, 'sine', 62, 18, 1.3, 0.9, 0.004);
-    this.voice(b.node, b.t, 'triangle', 120, 30, 0.6, 0.3);
-    // Debris: a scatter of small pops that thins out.
-    for (let i = 0; i < 16; i++) {
+    const b = this.bus(at, 0, .72, Math.sqrt(near));
+    this.weapons.detonate(b.node, b.t);
+    this.burst(b.node, b.t, 'highpass', 2200, 900, .09, .46);
+    this.burst(b.node, b.t, 'lowpass', 1650, 50, 1.9, .72, .9, .01);
+    this.voice(b.node, b.t, 'sine', 62, 18, 1.6, .58, .006);
+    // Debris rattles as the blast dies away.
+    for (let i = 0; i < 7; i++) {
       const d = 0.12 + Math.pow(Math.random(), 1.6) * 1.6;
       const f = 900 + Math.random() * 3500;
-      this.burst(b.node, b.t + d, 'bandpass', f, f * 0.7, 0.02 + Math.random() * 0.05, 0.22 * (1 - d / 2), 3);
+      this.burst(b.node, b.t + d, 'bandpass', f, f * 0.7, .07 + Math.random() * .12, .18 * (1 - d / 2), 2);
     }
   }
 
@@ -733,10 +675,8 @@ export class Sound {
   /** Missile away: ignition crack, then a rocket roar that pulls away. `at` places someone else's launch. */
   missileLaunch(at?: Point) {
     if (!this.ctx || (at && !this.room(at, 3500, 2))) return;
-    const b = this.bus(at, 0, 0.3, at ? 3 : 1);
-    this.burst(b.node, b.t, 'highpass', 2500, 1200, 0.05, 0.5);
-    this.burst(b.node, b.t + 0.02, 'bandpass', 900, 2600, 1.6, 0.45, 0.8, 0.08);
-    this.voice(b.node, b.t, 'sawtooth', 70, 140, 1.4, 0.12, 0.05);
+    const b = this.bus(at, 0, .48);
+    this.weapons.launch(b.node, b.t);
   }
 
   /** A missile is tracking you: urgent, rising triple beeps. Call every half second or so. */
@@ -760,17 +700,19 @@ export class Sound {
   /** Another ship tears past close by. */
   whoosh(at: Point, strength: number) {
     if (!this.ctx || !this.room(at, 600, 1)) return;
-    const b = this.bus(at, 0, 0.2, 1.2 + strength * 1.6);
-    this.burst(b.node, b.t, 'bandpass', 3200, 380, 0.7, 0.5, 1.4, 0.12);
-    this.voice(b.node, b.t, 'sine', 110, 45, 0.6, 0.3, 0.1);
+    const b = this.bus(at, 0, .32, .46 + strength * .75);
+    this.burst(b.node, b.t, 'lowpass', 740, 180, .68, .63, 1.4, .08);
+    this.voice(b.node, b.t, 'triangle', 290, 73, .75, .22, .063);
+    this.voice(b.node, b.t, 'sine', 112, 34, .82, .39, .089);
   }
 
   /** Afterburner lights. */
   ignite() {
     if (!this.ctx) return;
     const b = this.bus(undefined, 0, 0.2);
-    this.burst(b.node, b.t, 'bandpass', 260, 1900, 0.32, 0.4, 1.2, 0.03);
-    this.voice(b.node, b.t, 'sine', 55, 110, 0.3, 0.35, 0.02);
+    this.burst(b.node, b.t, 'lowpass', 570, 160, .45, .53, 1.2, .012);
+    this.voice(b.node, b.t, 'triangle', 168, 63, .48, .25, .007);
+    this.voice(b.node, b.t, 'sine', 55, 126, .72, .4, .018);
   }
 
   click() { this.tone('sine', 1250, 900, 0.05, 0.08); }
@@ -833,15 +775,5 @@ export class Sound {
     this.voice(b.node, b.t, 'sine', 85, 30, 0.4, 0.9, 0.003);
     for (const [r, g] of [[1, 0.16], [1.73, 0.1], [3.1, 0.07], [4.7, 0.05]]) this.voice(b.node, b.t, 'sine', 120 * r, 110 * r, 0.7 / Math.sqrt(r), g);
     this.burst(b.node, b.t, 'lowpass', 1800, 120, 0.35, 0.5);
-  }
-
-  /** Cruise drive locks in after charging. */
-  engage() {
-    if (!this.ctx) return;
-    const b = this.bus(undefined, 0, 0.4);
-    this.voice(b.node, b.t, 'sine', 90, 45, 0.7, 0.5, 0.01);
-    this.burst(b.node, b.t, 'lowpass', 4000, 200, 0.6, 0.3);
-    const n = VOICES[this.engineVoice].cruiseNote;
-    [1, 1.5, 2, 3].forEach((r, i) => this.voice(b.node, b.t + i * 0.03, 'triangle', n * r, n * r, 0.9, 0.05));
   }
 }

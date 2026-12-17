@@ -1,7 +1,7 @@
 import { Vector3 } from 'three';
 import { describe, expect, it } from 'vitest';
 import { FlightBody, IDLE } from '../src/game/flight';
-import { clearancePoints, crossedRing, fastestLane, followCourse, LANE_SPEED, plotCourse, remaining } from '../src/game/navigation';
+import { clearancePoints, crossedFreeRing, crossedRing, fastestLane, followCourse, LANE_SPEED, plotCourse, remaining } from '../src/game/navigation';
 import { HULLS, SHIP_IDS } from '../src/sim/hulls';
 import { SYSTEMS } from '../src/sim/systems';
 import type { LaneDef } from '../src/sim/types';
@@ -15,6 +15,35 @@ const [harbor, yard, tam] = halden.stations.map(st => ({pos: new Vector3(...st.p
 const lanes = halden.lanes.map(lane);
 
 describe('lane routing', () => {
+  it('sounds every hoop in free flight, including the mouths, exactly once in either direction', () => {
+    for (const system of Object.values(SYSTEMS)) {
+      for (const def of system.lanes) {
+        const l = lane(def);
+        for (let i = 0; i < def.rings; i++) {
+          const center = l.from.clone().lerp(l.to, i / (def.rings - 1));
+          const a = center.clone().addScaledVector(l.dir, -20);
+          const b = center.clone().addScaledVector(l.dir, 20);
+          for (const [start, end] of [[a, b], [b, a]]) {
+            expect(crossedFreeRing(start, end, [l])).toBe(true);
+            expect(crossedFreeRing(start, center, [l])).toBe(true);
+            expect(crossedFreeRing(center, center, [l])).toBe(false);
+            expect(crossedFreeRing(center, end, [l])).toBe(false);
+          }
+        }
+      }
+    }
+  });
+
+  it('tests the aperture where the path crosses, including glancing passes', () => {
+    const road = lane({ ...lanes[0].def, from: [0, 0, 0], to: [0, 0, 1000], rings: 3 });
+    const across = (x: number, y: number) =>
+      crossedFreeRing(new Vector3(x, 0, 490), new Vector3(y, 0, 510), [road]);
+    expect(across(51, 61)).toBe(true);
+    expect(across(65, 53)).toBe(false);
+    expect(across(-58, -58)).toBe(false);
+    expect(crossedFreeRing(new Vector3(-2, 0, 500), new Vector3(2, 0, 500), [road])).toBe(false);
+  });
+
   it('sounds a ring once on crossing, excluding both mouths and handling exact hits', () => {
     for (const steps of [[0, 1, 99, 100, 100, 101, 199, 201, 301], [300, 299, 201, 200, 200, 199, 101, 99, -1]]) {
       expect(steps.slice(1).map((to, i) => crossedRing(steps[i], to, 300, 4)))

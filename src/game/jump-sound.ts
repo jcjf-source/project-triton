@@ -1,12 +1,9 @@
+import { monoSample, noiseSource, smooth, steel } from './sound-samples';
+
 // The gate hum is E and B. The drive starts an octave below it and bends into
 // that same fifth. Keep the weight in the centre and let the upper notes spread.
 const ROOT = 41.2;
 export const JUMP_SECONDS = 4.5;
-
-function smooth(x: number) {
-  const v = Math.min(1, Math.max(0, x));
-  return v * v * (3 - 2 * v);
-}
 
 /** Follow the aperture on screen, even when loading the destination costs a
  * few frames. Pull the field out just before the arrival impact. */
@@ -25,57 +22,8 @@ export function fieldMix(elapsed: number, length: number, calm: number) {
   };
 }
 
-/** The metal and rotor are small mono sources. Synthesise them just once at
- * different rates. The low rotor needs less bandwidth than the steel. */
-const STEEL_RATE = 24000;
 const ROTOR_RATE = 12000;
 const TAU = 2 * Math.PI;
-
-function noiseSource() {
-  let seed = 42;
-  return () => {
-    seed = Math.imul(seed, 1664525) + 1013904223 | 0;
-    return seed / 0x80000000;
-  };
-}
-
-/** A steel stop struck by a bolt. Each group of resonances has a different
- * decay. Upper modes give the hit a body on speakers that can't reproduce
- * the 54 Hz fundamental. */
-export function steelStrike() {
-  const random = noiseSource();
-  const samples = new Float32Array(.89 * STEEL_RATE);
-  // Frequency, strength and decay in seconds. Closely spaced modes ring
-  // against each other after the rough initial contact.
-  for (const [hz, amp, decay] of [
-    [114, .35, .071], [185, .29, .088], [268, .22, .083], [412, .18, .14],
-    [619, .17, .088], [917, .13, .15], [1271, .15, .038], [1766, .11, .095],
-    [2470, .13, .031], [3367, .08, .064], [4409, .07, .023],
-  ]) {
-    for (let n = 0; n < 5; n++) {
-      const step = TAU * hz * (1 + random() * .093) / STEEL_RATE;
-      const r = Math.exp(-1 / (decay * STEEL_RATE)), a = 2 * r * Math.cos(step), b = r * r;
-      let prev = 0, value = amp * Math.sin(step) * random();
-      // Damped oscillator recurrence avoids evaluating sin and exp per sample.
-      const end = Math.min(samples.length, Math.round(6.5 * decay * STEEL_RATE));
-      for (let i = Math.floor((1 + random()) * 34); i < end; i++) {
-        samples[i] += value;
-        const next = a * value - b * prev;
-        prev = value;
-        value = next;
-      }
-    }
-  }
-  let contact = 0;
-  for (let i = 0; i < samples.length; i++) {
-    const t = i / STEEL_RATE;
-    contact += .65 * (random() - contact);
-    const body = Math.sin(TAU * (54 * t + .84 * (1 - Math.exp(-t * 91))));
-    const strike = samples[i] + .83 * body * Math.exp(-t * 11) + 1.36 * contact * Math.exp(-t * 47);
-    samples[i] = Math.tanh(1.4 * strike) * Math.min(1, t * 1900) * smooth((.89 - t) / .06);
-  }
-  return samples;
-}
 
 /** An uneven, overdriven rotor. Modulate each harmonic at a different
  * rate so speeding the sample up sounds like a motor coming under load. */
@@ -98,27 +46,25 @@ function rotor() {
 }
 
 type Bend = [seconds: number, hz: number, gain: number];
+const rotorSample = monoSample(rotor, ROTOR_RATE);
 
 export class JumpSound {
-  private readonly steel: AudioBuffer;
   private readonly drive: PeriodicWave;
-  private readonly rotor: AudioBuffer;
   private readonly glass: PeriodicWave;
   private readonly out: GainNode;
+  private readonly rail: GainNode;
   private current?: GainNode;
   private field?: { level: GainNode; pulse: OscillatorNode; coils: OscillatorNode[] };
 
   constructor(private ctx: BaseAudioContext, dry: AudioNode, reverb: AudioNode) {
-    const buffer = (data: Float32Array<ArrayBuffer>, rate: number) => {
-      const sample = ctx.createBuffer(1, data.length, rate);
-      sample.copyToChannel(data, 0);
-      return sample;
-    };
-    this.steel = buffer(steelStrike(), STEEL_RATE);
-    this.rotor = buffer(rotor(), ROTOR_RATE);
     this.out = new GainNode(ctx);
     this.out.connect(dry);
     this.out.connect(new GainNode(ctx, { gain: 1.53 })).connect(reverb);
+    // Repeated stops are close to the hull. Keep their reflections short
+    // and dark so the opening of the next ring stays clear.
+    this.rail = new GainNode(ctx);
+    this.rail.connect(dry);
+    this.rail.connect(new BiquadFilterNode(ctx, { type: 'lowpass', frequency: 1250 })).connect(reverb);
     // Bright upper partials on the coils, a much darker, uneven spectrum on the rotor.
     this.drive = ctx.createPeriodicWave(new Float32Array(10), [0, 1, .44, -.61, .29, .36, -.21, .09, .12, -.05]);
     this.glass = ctx.createPeriodicWave(new Float32Array(8), [0, 1, .12, .39, -.04, .18, 0, -.08]);
@@ -126,11 +72,11 @@ export class JumpSound {
 
   /** A pilot can leave a lane while the coils are still accelerating. Fade
    * those finite sources out and give the next impact its own signal path. */
-  private begin() {
+  private begin(destination = this.out) {
     const t = this.ctx.currentTime;
     this.current?.gain.setTargetAtTime(0, t, .015);
     this.current = new GainNode(this.ctx);
-    this.current.connect(this.out);
+    this.current.connect(destination);
     return t + .006;
   }
 
@@ -143,7 +89,7 @@ export class JumpSound {
   }
 
   private hit(at: number, rate: number, level: number, pan = 0) {
-    const bolt = new AudioBufferSourceNode(this.ctx, { buffer: this.steel, playbackRate: rate });
+    const bolt = new AudioBufferSourceNode(this.ctx, { buffer: steel(), playbackRate: rate });
     bolt.connect(new GainNode(this.ctx, { gain: level })).connect(this.pan(pan));
     bolt.start(at);
   }
@@ -183,11 +129,11 @@ export class JumpSound {
     // Counter-rotating coils wind up, converge, then cut out for a beat.
     this.bend(t + .12, this.drive, 0, [.04, 39, .13], [.38, 42, .22], [.87, 61, .34], [.96, 75, 0]);
     for (const side of [-1, 1]) {
-      this.bend(t + .16, this.rotor, side * .72, [.09, 28 + side * 3, .08],
+      this.bend(t + .16, rotorSample(), side * .72, [.09, 28 + side * 3, .08],
         [.49, 43 + side * 2, .147], [.88, 76 + side, .208], [.934, 105, 0]);
       this.bend(t + .28, this.glass, side * .78,
         [.05, 211 + side * 24, .02], [.61, 233 + side * 9, .061], [.78, 248 + side, .078], [.826, 255, 0]);
-      this.bend(t + .33, this.rotor, side * .58, [.06, 61 + side * 6, .018],
+      this.bend(t + .33, rotorSample(), side * .58, [.06, 61 + side * 6, .018],
         [.5, 89 + side * 5, .07], [.71, 131 + side, .1], [.756, 175, 0]);
     }
     // The jump itself folds down in pitch while the field comes up underneath it.
@@ -195,14 +141,14 @@ export class JumpSound {
     this.hit(jump, .51, .56);
     this.hit(jump + .027, .38, .37, .38);
     this.bend(jump, null, 0, [.009, 112, .50], [.092, 55, .39], [.38, 39, .25], [.95, 34, 0]);
-    this.bend(jump, this.rotor, 0, [.006, 116, .36], [.105, 63, .29], [.63, 38, .13], [1.15, 32, 0]);
+    this.bend(jump, rotorSample(), 0, [.006, 116, .36], [.105, 63, .29], [.63, 38, .13], [1.15, 32, 0]);
     for (const side of [-1, 1]) {
-      this.bend(jump, this.rotor, side * .87,
+      this.bend(jump, rotorSample(), side * .87,
         [.02, 53 + side * 8, .13], [.4, 36 + side * 5, .14], [1.5, 32 + side * 1.3, .05], [2.1, 28, 0]);
       this.bend(jump, this.glass, side * .9,
         [.015, 589 + side * 86, .077], [.27, 341 + side * 9, .045], [1.2, 329 + side * 3, .046], [2.08, 329, 0]);
       // Partials scatter out from the impact, then hang in the tunnel.
-      this.bend(jump, this.rotor, side * .68, [.05, 134 + side * 20, .165],
+      this.bend(jump, rotorSample(), side * .68, [.05, 134 + side * 20, .165],
         [.39, 85 + side * 6, .104], [.89, 59 + side * 4, .047], [1.35, 54, 0]);
       this.bend(jump + .14, this.glass, side * .63, [.07, 651 + side * 9, .033],
         [.52, 493 + side * 6, .044], [1.33, 495 + side * 2, .02], [2.32, 493, 0]);
@@ -259,36 +205,61 @@ export class JumpSound {
     this.hit(t + .16, 1.15, .45, .33);
     this.hit(t + .186, 1.64, .19, -.4);
     this.bend(t, null, 0, [.008, 89, .45], [.14, 46, .35], [.62, 35, .07], [.95, 32, 0]);
-    this.bend(t, this.rotor, 0, [.018, 74, .32], [.13, 42, .22], [.78, 24, 0]);
+    this.bend(t, rotorSample(), 0, [.018, 74, .32], [.13, 42, .22], [.78, 24, 0]);
     for (const side of [-1, 1]) {
-      this.bend(t, this.rotor, side * .68, [.02, 99 + side * 32, .096], [.48, 51 + side * 6, .043], [.9, 41, 0]);
+      this.bend(t, rotorSample(), side * .68, [.02, 99 + side * 32, .096], [.48, 51 + side * 6, .043], [.9, 41, 0]);
       this.bend(t, this.glass, side * .83,
         [.047, 286 + side * 34, .069], [.31, 247 + side * 3, .055], [.72, 247 + side, .031], [1.6, 247, 0]);
     }
   }
 
+  cruiseLock(note: number) {
+    const t = this.begin();
+    this.latch(t, .65, .83);
+    this.bend(t + .09, rotorSample(), 0, [.013, 72, .27], [.14, 41, .24], [.76, 31, 0]);
+    for (const side of [-1, 1]) {
+      this.bend(t + .103, this.glass, side * .72,
+        [.03, note * (1.7 + side * .16), .064], [.26, note * 1.5 + side * 3, .034], [.85, note, 0]);
+    }
+  }
+
+  cruiseRelease() {
+    const t = this.begin();
+    this.hit(t, 1.31, .27, .25);
+    this.hit(t + .074, .9, .39);
+    this.bend(t, this.drive, 0, [.028, 86, .21], [.14, 54, .18], [.51, 30, 0]);
+  }
+
   enterLane() {
     const t = this.begin();
     this.latch(t, .59, .94);
-    this.bend(t, this.rotor, 0, [.09, 32, .14], [.39, 39, .22], [.7, 54, .18], [.99, 82, 0]);
+    this.bend(t, rotorSample(), 0, [.09, 32, .14], [.39, 39, .22], [.7, 54, .18], [.99, 82, 0]);
     for (const side of [-1, 1]) {
       this.bend(t + .14, this.glass, side * .74, [.1, 147 + side * 12, .02], [.46, 188 + side * 5, .062], [.83, 201, 0]);
-      this.bend(t + .2, this.rotor, side * .64, [.14, 49, .035], [.53, 84 + side * 3, .083], [1, 116, 0]);
+      this.bend(t + .2, rotorSample(), side * .64, [.14, 49, .035], [.53, 84 + side * 3, .083], [1, 116, 0]);
     }
   }
 
   laneRing(speed: number) {
-    const t = this.ctx.currentTime + .006;
-    // Successive magnets pull at slightly different pitches.
-    const pitch = .9 + .2 * Math.random();
-    this.hit(t, .61 * pitch, .059 * speed);
-    this.bend(t, this.rotor, 0, [.022, (48 + 22 * speed) * pitch, .11 + .11 * speed], [.095, 36, .11], [.36, 28, 0]);
-    this.bend(t, null, 0, [.024, 85 + 45 * speed, .126], [.19, 65, 0]);
+    const t = this.begin(this.rail);
+    // The armature strikes with its full weight at any speed. The coils
+    // accelerate with the ship. Stagger the two shoes, then the return spring.
+    const pitch = .82 + .31 * Math.random();
+    const shoe = Math.random() < .5 ? -1 : 1;
+    const strike = t + .023 + .034 * Math.random();
+    this.hit(t, 1.48 * pitch, .19, shoe * .46);
+    this.hit(strike, .72 * pitch, .56);
+    this.hit(strike + .013, .92 / pitch, .27, -shoe * .39);
+    this.hit(strike + .148 * pitch, 1.34 / pitch, .19, -shoe * .56);
+    this.bend(strike, rotorSample(), 0, [.012, (74 + 25 * speed) * pitch, .23], [.093, 47, .196], [.44, 29, 0]);
+    this.bend(strike, null, 0, [.009, 103 + 24 * speed, .22], [.076, 57, .19], [.32, 39, 0]);
+    const note = (186 + speed * 61) * pitch;
     for (const side of [-1, 1]) {
-      this.bend(t, this.glass, side * .78, [.02, (375 + side * 40) * pitch, .049],
-        [.12, 206 + side * 9, .032], [.46, 170, 0]);
-      this.bend(t + .012, this.rotor, side * .73, [.041, (117 + side * 8) * pitch, .068],
-        [.15, 88 + side * 3, .036], [.52, 58, 0]);
+      this.bend(t, this.drive, side * .76, [.038, (199 + side * 38) * pitch, .073],
+        [.12, 119 + side * 7, .08], [.42, 67, 0]);
+      // The two coils sweep through one another and fall into a fifth.
+      this.bend(strike, this.glass, side * .78, [.047, note * (1.8 - side * .64), .076],
+        [.153, note * 1.6 + side * 13, .062], [.32, note * (side > 0 ? 1.5 : 1), .029], [.61, note, 0]);
     }
   }
 
@@ -296,6 +267,6 @@ export class JumpSound {
     const t = this.begin();
     this.hit(t, .9, .55);
     this.hit(t + .092, 1.65, .25, .32);
-    this.bend(t, this.rotor, 0, [.016, 72, .23], [.17, 41, .18], [.58, 26, 0]);
+    this.bend(t, rotorSample(), 0, [.016, 72, .23], [.17, 41, .18], [.58, 26, 0]);
   }
 }

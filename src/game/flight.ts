@@ -1,4 +1,7 @@
 import { Quaternion, Vector3 } from 'three';
+import { CRUISE_CHARGE } from '../sim/hulls';
+
+export { CRUISE_CHARGE };
 
 export interface Controls {
   /** -1..1. Positive yaw turns left, positive pitch lifts the nose, positive roll banks left. */
@@ -17,7 +20,6 @@ export interface FlightStats {
 }
 export const PLAYER_FLIGHT: FlightStats = { speed: 90, boost: 210, cruise: 420, turn: 1.5, accel: 2.2 };
 
-export const CRUISE_CHARGE = 2.5;
 const UP = new Vector3(0, 1, 0);
 const clamp = (v: number, a: number, b: number) => Math.min(b, Math.max(a, v));
 

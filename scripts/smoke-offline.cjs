@@ -79,8 +79,12 @@ async function check() {
     await page.getByRole('button', { name: 'Play gate jump' }).tap();
     assert(await page.getByRole('button', { name: 'Play trade lane' }).isDisabled());
     await page.getByRole('button', { name: 'Play gate jump', disabled: false }).waitFor({ timeout: 16000 });
+    await page.getByRole('button', { name: 'Sawtooth Cannon, burst' }).tap();
+    await page.getByRole('button', { name: 'Cruise through rings' }).tap();
+    assert(await page.getByRole('button', { name: 'Play trade lane' }).isDisabled());
+    await page.getByRole('button', { name: 'Cruise through rings', disabled: false }).waitFor({ timeout: 16000 });
     assert.deepEqual(errors, []);
-    console.log('Offline Sound Lab jump completed');
+    console.log('Offline Sound Lab jump, burst and cruise completed');
   } finally {
     await browser.close();
   }
