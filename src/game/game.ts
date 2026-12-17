@@ -9,7 +9,7 @@ import {
 import { routeGate, visitedSystems } from '../sim/route';
 import { rumorsAt, type Rumor } from '../sim/rumors';
 import { loadPilot, savePilot } from '../sim/save';
-import { afterJump, closeCopy, crowdLine, crowdSize, dread, echoGap, echoLine, hailLine, returnLine, pastSelf, seepOf, skewLine, strayCargo, takeArmed, wrongClearance, wrongRumor, type Wrong } from '../sim/seepage';
+import { afterJump, closeCopy, crowdLine, crowdSize, dockLog, dread, gatePrompt, echoGap, echoLine, hailLine, returnLine, pastSelf, seepOf, skewLine, strayCargo, takeArmed, wrongClearance, wrongRumor, type Wrong } from '../sim/seepage';
 import { findStation, START_STATION, SYSTEMS } from '../sim/systems';
 import { notePrices } from '../sim/trade';
 import type { GateDef, StationDef } from '../sim/types';
@@ -388,6 +388,8 @@ export class Game {
     }
     const rumors = [...rumorsAt(st.id)];
     if (!quiet && takeArmed(p, 'bar')) rumors.unshift(wrongRumor(p));
+    const log = quiet ? null : dockLog(p);
+    if (log) rumors.push(log);
     p.lastStation = st.id;
     p.hull = this.player.hull;
     if (!quiet) this.career.docked(st);
@@ -882,7 +884,7 @@ export class Game {
   private findUse(): Use | null {
     const at = this.player.body.pos, def = this.world.def;
     for (const st of def.stations) if (v3(st.pos).distanceTo(at) < 650) return { label: `F  Dock at ${st.name}`, go: () => this.dock(st) };
-    for (const g of def.gates) if (v3(g.pos).distanceTo(at) < 750) return { label: `F  Jump to ${SYSTEMS[g.to].name}`, go: () => this.enterGate(g) };
+    for (const g of def.gates) if (v3(g.pos).distanceTo(at) < 750) return { label: gatePrompt(this.pilot, g.id, SYSTEMS[g.to].name), go: () => this.enterGate(g) };
     for (const l of this.world.lanes) {
       const s = at.clone().sub(l.from).dot(l.dir);
       if (s < -450 || s > l.length + 450) continue;

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { cargoUsed, newPilot, recordJump } from '../src/sim/pilot';
 import { loadPilot, savePilot } from '../src/sim/save';
-import { afterJump, closeCopy, crowdLine, crowdSize, dread, echoGap, echoLine, hailLine, pastSelf, returnLine, skewLine, strayCargo, wrongClearance, wrongRumor, type Wrong } from '../src/sim/seepage';
+import { afterJump, closeCopy, crowdLine, crowdSize, dockLog, dread, gatePrompt, echoGap, echoLine, hailLine, pastSelf, returnLine, skewLine, strayCargo, wrongClearance, wrongRumor, type Wrong } from '../src/sim/seepage';
 import { makeRng } from '../src/sim/rng';
 import { SYSTEMS } from '../src/sim/systems';
 import { buy, buyPrice, GOOD_IDS, repair, sell, sellPrice, upgrade } from '../src/sim/trade';
@@ -228,6 +228,41 @@ describe('the gates get worse', () => {
     closeCopy(p, 2, 'halden');
     // Every copy closed: something still answers.
     expect([1, 2]).toContain(pastSelf(p).n);
+  });
+
+  it('keeps a dock log with you in it at times you were elsewhere', () => {
+    const p = newPilot('Ash', '#fff', 3);
+    for (let i = 0; i < 6; i++) {
+      p.playSeconds = i * 900;
+      recordJump(p, 'halden', 'verge');
+    }
+    p.playSeconds = 6000;
+    expect(dockLog(p, () => 0)).toBeNull();
+    p.lastWrong = 5;
+    p.seep.verge = 0.3;
+    const mid = dockLog(p, () => 0)!;
+    expect(mid.who).toBe('Dock log');
+    expect(mid.text).toMatch(/^Ash, bay \d+, .* ago\./);
+    expect(mid.text).not.toMatch(/ in \d+ min/);
+    p.seep.verge = 0.6;
+    expect(dockLog(p, () => 0)!.text).toMatch(/Ash, bay \d+, in \d+ min\.$/);
+    expect(dockLog(p, () => 0.99)).toBeNull();
+  });
+
+  it('changes the gate prompt late on, but holds it steady between jumps', () => {
+    const p = newPilot('Ash', '#fff', 3);
+    expect(gatePrompt(p, 'halden-verge', 'Verge')).toBe('F  Jump to Verge');
+    p.lastWrong = 5;
+    p.seep.verge = 0.6;
+    const odd = new Set<string>();
+    for (let i = 0; i < 40; i++) {
+      recordJump(p, 'halden', 'verge');
+      const a = gatePrompt(p, 'halden-verge', 'Verge');
+      expect(gatePrompt(p, 'halden-verge', 'Verge')).toBe(a);
+      if (a !== 'F  Jump to Verge') odd.add(a);
+      expect(a.startsWith('F  ')).toBe(true);
+    }
+    expect(odd.size).toBeGreaterThan(1);
   });
 
   it('lets the clock drift from seconds to years', () => {

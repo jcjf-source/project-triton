@@ -5,6 +5,7 @@
  * ####################################################################
  */
 import { cargoUsed, holdSize, roll, type Pilot } from './pilot';
+import { hash, makeRng } from './rng';
 import type { GoodId, JumpRecord } from './types';
 
 export type Wrong = 'phantom' | 'twin' | 'long-transit' | 'dock' | 'bar' | 'counter' | 'return' | 'hail' | 'skew' | 'manifest' | 'crowd';
@@ -228,4 +229,50 @@ export function closeCopy(p: Pilot, n: number, system: string): { line: string; 
     got.push(`${take} ${g}`);
   }
   return { line, salvage: got.length ? `Salvage: ${got.join(', ')}, seals dated jump ${n}.` : null };
+}
+
+function agoText(seconds: number): string {
+  const m = Math.max(1, Math.round(seconds / 60));
+  return m < 60 ? `${m} min` : `${Math.floor(m / 60)} h ${m % 60} min`;
+}
+
+/**
+ * The station's docking log, shown with the bar talk. From dread 2 it sometimes lists you docking
+ * here at times you were somewhere else entirely, timed to your own jumps. At dread 3 the last
+ * entry has not happened yet.
+ */
+export function dockLog(p: Pilot, random: () => number = Math.random): { who: string; text: string } | null {
+  const d = dread(p);
+  if (d < 2 || p.jumps.length < 3 || random() > (d === 3 ? 0.6 : 0.35)) return null;
+  const now = p.playSeconds;
+  const times = p.jumps
+    .map((j) => now - j.at)
+    .filter((ago) => ago > 120)
+    .sort((a, b) => b - a);
+  const picks = [...new Set(times.filter(() => random() < 0.5).slice(-4))];
+  if (!picks.length) picks.push(times[times.length - 1] ?? 600);
+  const bay = () => 1 + Math.floor(random() * 12);
+  const lines = picks.map((ago) => `${p.callsign}, bay ${bay()}, ${agoText(ago)} ago.`);
+  if (d === 3) lines.push(`${p.callsign}, bay ${bay()}, in ${2 + Math.floor(random() * 9)} min.`);
+  return { who: 'Dock log', text: lines.join(' ') };
+}
+
+/**
+ * The prompt you read at the gate's mouth. From dread 2 it sometimes knows something you do not.
+ * Stable for a given gate until your next jump, so it does not flicker while you sit there deciding.
+ */
+export function gatePrompt(p: Pilot, gateId: string, destination: string): string {
+  const plain = `F  Jump to ${destination}`;
+  const d = dread(p);
+  if (d < 2) return plain;
+  const r = makeRng(hash(gateId) ^ Math.imul(p.jumps.length, 0x9e3779b1));
+  if (r() > (d === 3 ? 0.5 : 0.25)) return plain;
+  const open = p.jumps.length - (p.closed?.length ?? 0);
+  const odd = [
+    `F  Jump to ${destination}  (1 waiting)`,
+    `F  Jump to ${destination}  (occupancy: ${open})`,
+    `F  Jump to ${destination}  (pattern on file)`,
+  ];
+  if (d === 3) odd.push('F  Go back in', `F  Jump to ${destination}  (you are already there)`);
+  return odd[Math.floor(r() * odd.length)];
 }
