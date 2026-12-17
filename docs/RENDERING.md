@@ -1,6 +1,6 @@
 # Rendering
 
-Everything is generated in code. The pieces live in `src/game/render/`.
+The 3D world is generated in code in `src/game/render/`. The interface uses original WebP illustration sheets from `src/art/`.
 
 | File | What it does |
 |---|---|
@@ -16,7 +16,8 @@ Everything is generated in code. The pieces live in `src/game/render/`.
 ## Performance
 
 - **Quality** controls pixel ratio, shadow resolution, atmosphere steps, texture sizes and MSAA limits. The renderer chooses a sample count supported by both the colour and depth formats. WebGL 2 devices without renderable half floats use 8-bit colour and a hemisphere fill. The lens pass smooths edges when hardware multisampling is unavailable.
-- **Dynamic resolution** steps between 0.6 and 1 from frame times, with a lower bound of 0.5 on Low. The title and station cap at 30 Hz. Paused scenes redraw on demand.
+- **Dynamic resolution** steps between 0.6 and 1 from frame times, with a lower bound of 0.5 on Low. The title and station cap at 30 Hz. Full-screen stations and title dialogs hold their backdrops while map bakes continue. Paused scenes redraw on demand.
+- **Bloom** uses four bilinear samples to reconstruct the separable tent filter at each upsampling step. The weights account for the fractional offset of the source texels, including odd dimensions after a resize.
 - **Eye adaptation:** exposure eases toward the scene's log-average brightness, 0.8x to 2.6x (`Pipeline.meter()` reads it in the console).
 - **Arrival** uses 256 or 512 pixel planet previews while full maps bake in strips (`pumpBakes`, about 100k pixels per frame). Sky faces are 512, 768 or 1024 pixels. The sky is sampled by view direction so it stays continuous at diagonal camera angles. Bright stars and clusters are drawn separately. Reflections use a small filtered copy. On High, `pumpSkies` prepares connecting systems one face per frame after the planets finish.
 - **Geometry** uses full detail near the camera. At a distance each civilian or pirate uses a single silhouette, and lane lights and rings are drawn in batches. Rigid ship and station parts that share a material are merged before rendering.

@@ -235,9 +235,10 @@ export class Game {
     this.renderer.setAnimationLoop((ms) => {
       if (this.restoring || document.hidden || (this.paused && !this.redraw)) return;
       const elapsed = ms - this.last;
-      // A full-screen station only needs one backdrop per visit or resize.
-      // Leave the radio and pending map bakes running under the menu.
-      const held = this.mode === 'docked' && !this.wideDock && !this.redraw;
+      // Hold covered backdrops, but leave the station radio and pending
+      // map bakes running. Always redraw after a resize or mode change.
+      const held = !this.redraw && ((this.mode === 'docked' && !this.wideDock) ||
+        (this.mode === 'title' && !!this.uiRoot.querySelector('dialog[open]')));
       if (elapsed <= 0 || (!this.redraw && (this.mode === 'title' || this.mode === 'docked') && elapsed < (held ? 80 : 32))) return;
       this.last = ms;
       this.redraw = false;
@@ -1548,6 +1549,7 @@ export class Game {
   private frame(dt: number, held = false): void {
     if (this.photo) return this.drawPhoto();
     if (this.paused) return this.post.draw(this.mode === 'transit' ? this.tunnel.scene : this.world.scene);
+    if (held && this.mode === 'title') return this.world.prepareMaps();
     this.time += dt;
     const lens = this.post.lens.uniforms, seep = seepOf(this.pilot, this.world.def.id);
     this.flash = Math.max(0, this.flash - dt * 1.6);
