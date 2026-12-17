@@ -66,5 +66,6 @@ export const corvane: SystemDef = {
     { pos: [-15000, 900, 5500], count: 2 },
   ],
   traffic: 0.6,
+  hazards: [{ id: 'corvane-flare-belt', name: 'Flare Belt', kind: 'radiation', pos: [16000, 5000, 26000], radius: 5000 }],
   landmarks: [{ id: 'corvane-rig-seven', name: 'Rig Seven', kind: 'rig', pos: [6000, -2000, -9000], blurb: 'A Guild drilling rig, shut down mid-shift after the accident. The drill head is still inside the rock.' }],
 };

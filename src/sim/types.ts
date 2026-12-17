@@ -56,6 +56,9 @@ export interface PlanetDef {
 /** A big, visible point of interest. Shown on the nav list, with a line of text when you first get close. */
 export type LandmarkKind = 'wreck' | 'buoys' | 'array' | 'rig' | 'ring';
 export interface LandmarkDef { id: string; name: string; kind: LandmarkKind; pos: Vec3; blurb: string }
+/** A region of space that is bad for ships. radiation: drains shields. ion: kills cruise and drains energy. toxic: stops shields recharging and eats the hull. */
+export type HazardKind = 'radiation' | 'ion' | 'toxic';
+export interface HazardDef { id: string; name: string; kind: HazardKind; pos: Vec3; radius: number }
 export interface FieldDef { name: string; pos: Vec3; radius: number; count: number }
 export interface PirateZone { pos: Vec3; count: number }
 
@@ -83,6 +86,8 @@ export interface SystemDef {
   pirates: PirateZone[];
   /** How busy the space between stations is, 0 (empty) to 1 (crowded). Defaults to 0.5. */
   traffic?: number;
+  /** Regions to steer around. Optional. */
+  hazards?: HazardDef[];
   /** Sights worth flying out to. Optional. */
   landmarks?: LandmarkDef[];
 }

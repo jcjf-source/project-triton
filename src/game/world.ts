@@ -8,6 +8,7 @@ import { SYSTEMS } from '../sim/systems';
 import { bakeSky, buildStars, prewarmSky, pumpSkies, releaseSky, type Sky } from './render/sky';
 import { buildStar, type StarParts } from './render/star';
 import { dispose, glow } from './ships';
+import { buildHazard } from './hazards';
 import { buildLandmark, LANDMARK_RADIUS } from './landmarks';
 import { buildStyledStation } from './stations';
 
@@ -371,6 +372,7 @@ export class World {
       this.animate(buildStation(s));
       this.solids.push({ pos: v3(s.pos), r: 95 });
     }
+    for (const h of def.hazards ?? []) this.animate(buildHazard(h));
     for (const l of def.landmarks ?? []) {
       this.animate(buildLandmark(l));
       this.solids.push({ pos: v3(l.pos), r: LANDMARK_RADIUS[l.kind] });
