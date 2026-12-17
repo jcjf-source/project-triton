@@ -1,9 +1,12 @@
+import { MarkerLayout } from './marker-layout';
+import type { laneProgress } from './navigation';
 import { Instruments } from './instruments';
 import * as THREE from 'three';
 
 const MISSION = '#ffe066', SIGNAL = '#7dffcf';
 const INK = '#cfe3ee', DIM = 'rgba(160,190,208,.6)', ICE = '#7fd0ff', AMBER = '#ffc072', RED = '#ff6f55';
 const COLOURS = { nav: AMBER, hostile: RED, civil: ICE, unknown: INK, mission: MISSION, signal: SIGNAL };
+const PRIORITY = { hostile: 5, mission: 4, unknown: 3, signal: 2, civil: 1, nav: 0 };
 const FONT = 'Bahnschrift, "DIN Alternate", "Roboto Condensed", "Arial Narrow", sans-serif';
 
 export interface Marker { name: string; pos: THREE.Vector3; kind: 'nav' | 'hostile' | 'civil' | 'unknown' | 'mission' | 'signal'; selected: boolean }
@@ -19,6 +22,8 @@ export interface HudState {
   jumps: number;
   credits: number;
   speed: number;
+  lane: ReturnType<typeof laneProgress> | null;
+  charging: number;
   mode: string;
   throttle: number;
   hull: number;
@@ -45,6 +50,9 @@ export class Hud {
   private promptEl = document.createElement('div');
   private objectiveEl = document.createElement('div');
   private bannerEl = document.createElement('div');
+  private layout = new MarkerLayout();
+  private projected = new THREE.Vector3();
+  private attitudeAngles = new THREE.Euler();
   private w = 0;
   private h = 0;
 
@@ -190,7 +198,7 @@ export class Hud {
     g.fillStyle = INK;
     g.beginPath(); g.moveTo(0,-5); g.lineTo(4,4); g.lineTo(0,2); g.lineTo(-4,4); g.fill();
     const q = camera.quaternion.clone().invert();
-    const p = new THREE.Vector3();
+    const p = this.projected;
     for (const m of s.markers) {
       p.subVectors(m.pos, from).applyQuaternion(q);
       if (!m.selected && (m.kind === 'nav' || p.lengthSq() > 5000**2)) continue;
@@ -209,7 +217,7 @@ export class Hud {
    * ladder and the heading tape follows yaw around world +Y. */
   private attitude(cam: THREE.PerspectiveCamera, compact: boolean) {
     const { g, w, h } = this;
-    const angles = new THREE.Euler().setFromQuaternion(cam.quaternion, 'YXZ');
+    const angles = this.attitudeAngles.setFromQuaternion(cam.quaternion, 'YXZ');
     const pitch = THREE.MathUtils.radToDeg(angles.x);
     const heading = (360 - THREE.MathUtils.radToDeg(angles.y)) % 360;
     const k = Math.min(w,h);
@@ -253,18 +261,47 @@ export class Hud {
     g.restore();
   }
 
+  /** Back the label with dark glass so it stays legible against a star. */
+  private contact(name: string, range: string, x: number, y: number, r: number, color: string, compact: boolean, primary: boolean) {
+    const g = this.g;
+    const size = compact || !primary ? 12 : 14;
+    g.font = `${primary ? 600 : 400} ${size}px ${FONT}`;
+    const width = Math.ceil(Math.max(g.measureText(name).width, range ? 54 : 0)) + 14;
+    const height = size + (range ? 23 : 10);
+    const tag = this.layout.place(x, y, r, width, height, this.w, this.h);
+    if (!tag) return;
+    const left = Math.round(tag.x - tag.halfW), top = Math.round(tag.y - tag.halfH);
+    const side = Math.sign(tag.x - x), vertical = Math.sign(tag.y - y);
+    const edge = side > 0 ? left : left + width;
+    g.beginPath();
+    g.moveTo(x + (r + 2) * side * .73, y + (r + 2) * vertical * .73);
+    g.lineTo(edge - side * 5, tag.y);
+    g.lineTo(edge, tag.y);
+    g.strokeStyle = color;
+    g.lineWidth = 1;
+    g.stroke();
+    g.fillStyle = primary ? '#04101edf' : '#04101eb5';
+    g.fillRect(left, top, width, height);
+    g.fillStyle = color;
+    g.fillRect(side > 0 ? left : edge - 2, top, 2, height);
+    g.textAlign = 'left';
+    g.fillText(name, left + 7, top + size + 3);
+    if (range) this.text(range, left + 7, top + height - 5, 11, INK);
+  }
+
   private hitAt = -1;
   private scanAt = -1;
   hit() { this.hitAt = performance.now(); }
   pulse() { this.scanAt = performance.now(); }
 
-  draw(s: HudState, camera: THREE.PerspectiveCamera, from: THREE.Vector3, mx: number, my: number): void {
-    this.instruments.update(s);
+  draw(s: HudState | Pick<HudState, 'touch' | 'cockpit' | 'calm' | 'markers' | 'leadPoint' | 'aiming' | 'mouseFlight'>,
+       camera: THREE.PerspectiveCamera, from: THREE.Vector3, mx: number, my: number): void {
+    if ('system' in s) this.instruments.update(s);
     const { g, w, h } = this, midX = w/2, midY = h/2;
     const compact = s.touch || w < 800 || h < 530;
     g.clearRect(0, 0, w, h);
     g.shadowColor = '#020914';
-    g.shadowBlur = compact ? 2 : 4;
+    g.shadowBlur = compact ? 0 : 3;
     if (s.cockpit) this.attitude(camera, compact);
     const now = performance.now();
     if (this.scanAt > 0 && now - this.scanAt < 1080 && !s.calm) {
@@ -276,64 +313,99 @@ export class Hud {
       g.stroke();
     }
     const project = (p: THREE.Vector3) => {
-      const v = p.clone().applyMatrix4(camera.matrixWorldInverse);
+      const v = this.projected.copy(p).applyMatrix4(camera.matrixWorldInverse);
       const behind = v.z >= 0;
       if (Math.abs(v.z) < .001) v.z = behind ? .001 : -.001;
       v.applyMatrix4(camera.projectionMatrix);
-      return { x: (v.x + 1) * midX, y: (1-v.y) * midY, behind };
+      v.set((v.x + 1) * midX, (1 - v.y) * midY, behind ? 1 : 0);
+      return v;
     };
-    const used: { x: number; y: number; w: number }[] = [];
-    // Reserve space for selected contacts first. Never pile names up over the reticle.
-    const tag = (str: string, x: number, y: number, c: string, priority: boolean) => {
-      const size = compact ? 11 : 13;
-      const width = Math.min(w-36, str.length * size * .59 + 10);
-      x = Math.max(width/2 + 10, Math.min(w - width/2 - 10, x));
-      if (y < 25 || y > h-20 || used.some(m => Math.abs(m.x-x) < (m.w+width)/2 && Math.abs(m.y-y) < 17)) return;
-      used.push({ x, y, w: width });
-      this.text(str, x, y, size, c, 'center', priority ? 600 : 400);
-    };
-    for (const m of s.markers.slice().sort((a,b) => Number(b.selected)-Number(a.selected))) {
-      const dist = m.pos.distanceTo(from);
+    const cx = (mx + 1)*midX, cy = (1 - my)*midY;
+    const layout = this.layout;
+    layout.reset();
+    layout.reserve(midX, midY, 30);
+    layout.reserve(cx, cy, 19);
+    if (s.touch) {
+      const upright = h >= w;
+      layout.reserve(midX, 0, midX, upright ? 138 : 54);
+      layout.reserve(midX, h, midX, upright ? Math.min(230, h * .29) : 64);
+      if (!upright) {
+        layout.reserve(0, h, 175, 143);
+        layout.reserve(w, h, 149, 143);
+      }
+    }
+    if (s.leadPoint) {
+      const lead = project(s.leadPoint);
+      if (!lead.z) layout.reserve(lead.x, lead.y, 10);
+    }
+    // Draw the selected course and combat target first. A cluster of distant
+    // landmarks should read as one contact. Never hide an approaching threat.
+    s.markers.sort((a,b) => Number(b.selected) - Number(a.selected) || PRIORITY[b.kind] - PRIORITY[a.kind]);
+    for (const m of s.markers) {
       const p = project(m.pos);
       const c = COLOURS[m.kind];
       const nav = m.kind === 'nav' || m.kind === 'mission' || m.kind === 'signal';
       const margin = compact ? 18 : 24;
-      const inside = !p.behind && p.x > margin && p.x < w - margin && p.y > margin && p.y < h - margin;
-      g.strokeStyle = c;
-      g.lineWidth = m.selected ? 1.8 : 1.25;
+      const inside = !p.z && p.x > margin && p.x < w - margin && p.y > margin && p.y < h - margin;
       if (inside) {
-        g.globalAlpha = m.selected ? 1 : m.kind === 'nav' ? .46 : .8;
-        const size = nav ? m.selected ? 11 : 5 : THREE.MathUtils.clamp(7800 / dist, 8, compact ? 24 : 42);
+        const dist = m.pos.distanceTo(from);
+        const centred = Math.hypot(cx - p.x, cy - p.y) < 23;
+        const size = nav ? m.selected ? 10 : 5 : THREE.MathUtils.clamp(7800 / dist, centred ? 19 : 8, compact ? 24 : 42);
+        if (!m.selected && m.kind !== 'hostile' && layout.blocked(p.x, p.y, size + 5)) continue;
+        layout.reserve(p.x, p.y, size + 2);
+        g.globalAlpha = m.selected ? 1 : m.kind === 'nav' ? .54 : .85;
+        g.strokeStyle = c;
+        g.lineWidth = m.selected ? 1.8 : 1.25;
         if (nav) {
-          g.beginPath();
-          g.moveTo(p.x, p.y - size); g.lineTo(p.x + size, p.y); g.lineTo(p.x, p.y + size); g.lineTo(p.x - size, p.y);
-          g.closePath(); g.stroke();
+          if (centred) {
+            // A tiny pip when the course is already under the gunsight.
+            g.fillStyle = c;
+            g.fillRect(p.x - 2, p.y - 2, 4, 4);
+          } else {
+            g.beginPath();
+            g.moveTo(p.x, p.y - size); g.lineTo(p.x + size, p.y); g.lineTo(p.x, p.y + size); g.lineTo(p.x - size, p.y);
+            g.closePath();
+            if (m.selected) {
+              g.lineWidth = 4;
+              g.strokeStyle = '#0a1125bf';
+              g.stroke();
+              g.lineWidth = 1.8;
+              g.strokeStyle = c;
+            }
+            g.stroke();
+          }
         } else this.corners(p.x, p.y, size);
-        if (m.selected || (!compact && m.kind !== 'nav' && (dist < 2800 || m.kind !== 'civil'))) {
-          const r = Math.max(size + 9, 24);
-          tag(m.name, p.x, p.y-r, c, m.selected);
-          if (!compact || !nav) tag(distanceText(dist), p.x, p.y+r+8, c, m.selected);
+        if (m.name && (m.selected || (!compact && m.kind !== 'nav' && (dist < 2800 || m.kind !== 'civil')))) {
+          const r = centred ? Math.max(size, 20) : size;
+          const name = m.name.replace(/^[◆▸✦] +/, '');
+          this.contact(name, compact && nav ? '' : distanceText(dist), p.x, p.y, r, c, compact, m.selected);
         }
         g.globalAlpha = 1;
       } else if (m.selected || m.kind === 'hostile' || m.kind === 'mission') {
         let dx = p.x-midX, dy = p.y-midY;
-        if (p.behind) { dx = -dx; dy = -dy; }
+        if (p.z) { dx = -dx; dy = -dy; }
         const a = Math.atan2(dy, dx), R = Math.min(w,h) * (compact ? .245 : .285);
         const ax = midX + Math.cos(a)*R, ay = midY + Math.sin(a)*R;
+        if (!m.selected && m.kind !== 'hostile' && layout.blocked(ax, ay, 9)) continue;
+        layout.reserve(ax, ay, 10);
         g.save();
         g.translate(ax, ay);
         g.rotate(a);
-        g.globalAlpha = m.selected ? 1 : .66;
+        g.globalAlpha = m.selected ? 1 : .75;
         g.fillStyle = c;
         g.beginPath();
         g.moveTo(9, 0); g.lineTo(-6, -6); g.lineTo(-3,0); g.lineTo(-6, 6);
+        g.closePath();
+        g.strokeStyle = '#0a1125bf';
+        g.lineWidth = 2;
+        g.stroke();
         g.fill(); g.restore();
-        if (m.selected && !compact) tag(m.name, ax, ay + 22, c, true);
+        if (m.name && m.selected && !compact) this.contact(m.name, '', ax, ay, 9, c, false, true);
       }
     }
     if (s.leadPoint) {
       const p = project(s.leadPoint);
-      if (!p.behind) {
+      if (!p.z) {
         g.strokeStyle = RED;
         g.lineWidth = 1.5;
         g.beginPath();
@@ -343,7 +415,6 @@ export class Hud {
         g.stroke();
       }
     }
-    const cx = (mx + 1)*midX, cy = (1 - my)*midY;
     if (!s.touch && s.mouseFlight && Math.hypot(cx-midX,cy-midY) > 46) {
       g.strokeStyle = '#a0dff75c'; g.lineWidth = 1;
       g.beginPath(); g.moveTo(midX,midY); g.lineTo(cx,cy); g.stroke();
@@ -366,7 +437,7 @@ export class Hud {
       }
       g.stroke();
     }
-    if (!compact) this.radar(s, camera, from);
+    if (!compact && 'system' in s) this.radar(s, camera, from);
     g.shadowBlur = 0;
   }
 }

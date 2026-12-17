@@ -102,14 +102,21 @@ const upMat = new THREE.ShaderMaterial({
   depthTest: false,
   depthWrite: false,
   transparent: true,
-  uniforms: { tSrc: { value: null }, texel: { value: new THREE.Vector2() }, radius: { value: 1 } },
+  uniforms: { tSrc: { value: null }, texel: { value: new THREE.Vector2() } },
   fragmentShader: /* glsl */ `
-    varying vec2 vUv; uniform sampler2D tSrc; uniform vec2 texel; uniform float radius;
-    vec3 s(vec2 o){ return texture2D(tSrc, vUv + o*texel*radius).rgb; }
+    varying vec2 vUv; uniform sampler2D tSrc; uniform vec2 texel;
     void main(){
-      vec3 c = s(vec2(0))*4. + (s(vec2(-1, 0)) + s(vec2(1, 0)) + s(vec2(0, -1)) + s(vec2(0, 1)))*2.
-             + s(vec2(-1, -1)) + s(vec2(1, -1)) + s(vec2(-1, 1)) + s(vec2(1, 1));
-      gl_FragColor = vec4(c/16., 1.);
+      // At subpixel offset f the [1 2 1] tent covers four texels per
+      // axis with weights [1-f, 2-f, 1+f, f]/4. Pair adjacent weights
+      // using linear filtering, even when one of the mip sizes is odd.
+      vec2 x = vUv/texel - .5;
+      vec2 f = fract(x), center = floor(x) + .5;
+      vec2 weight = .25 + .5*f;
+      vec2 lo = (center - (1.-f)/(4.-4.*weight))*texel;
+      vec2 hi = (center + 1. + f/(4.*weight))*texel;
+      vec3 a = mix(texture2D(tSrc,lo).rgb, texture2D(tSrc,vec2(hi.x,lo.y)).rgb, weight.x);
+      vec3 b = mix(texture2D(tSrc,vec2(lo.x,hi.y)).rgb, texture2D(tSrc,hi).rgb, weight.x);
+      gl_FragColor = vec4(mix(a,b,weight.y), 1.);
     }`,
 });
 

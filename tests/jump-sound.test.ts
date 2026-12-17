@@ -61,7 +61,7 @@ describe('trade lane audio', () => {
     }));
     for (const mix of [entry, fast, ...manual]) {
       expect(mix).toMatchObject({
-        roarGain: 0, crackleGain: 0, rumbleGain: 0, rcsGain: 0, whineGain: 0, shimmerGain: 0,
+        roarGain: 0, crackleGain: 0, rumbleGain: 0, rcsGain: 0, whineGain: 0, shimmerGain: 0, motorGain: 0,
       });
       expect(mix.cruiseGain).toBeGreaterThan(0);
     }

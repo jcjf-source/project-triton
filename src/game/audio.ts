@@ -1,7 +1,12 @@
 import type { EngineVoice } from '../sim/hulls';
+import type { SiteKind } from '../sim/exploration';
 import { engineMix, laneMix, VOICES, type EngineMix, type EngineState } from './engine-voice';
 import { fieldMix, JumpSound } from './jump-sound';
 import { crackle, noise } from './sound-samples';
+import { PanelSound, type PanelCue } from './panel-sound';
+import { AfterburnerSound } from './afterburner-sound';
+import { motorBuffer, prepareMotor } from './motor';
+import { checkpointPitch, signalPitch, Score, type ScoreScene } from './score';
 import { WeaponSound, type GunKind } from './weapon-sound';
 
 export type { GunKind } from './weapon-sound';
@@ -14,6 +19,19 @@ const NPC_VOICES = 3;
 /** Most spatial one-shots alive at once. Big fights drop the farthest extras instead of choking the mixer. */
 const MAX_SPATIAL = 18;
 
+// A target keeps gliding on the audio thread until it is changed. Only use
+// this helper for continuous parameters that have no other automation.
+const targets = new WeakMap<AudioParam, { value: number; glide: number }>();
+function follow(param: AudioParam, value: number, t: number, glide: number) {
+  const last = targets.get(param);
+  if (last) {
+    if (last.glide === glide && Math.abs(last.value - value) <= Math.abs(value) * .0001) return;
+    last.value = value;
+    last.glide = glide;
+  } else targets.set(param, { value, glide });
+  param.setTargetAtTime(value, t, glide);
+}
+
 /** A full engine: hum, turbine whine, exhaust, afterburner, cruise drive and thrusters. */
 class EngineSynth {
   readonly out: GainNode;
@@ -25,6 +43,8 @@ class EngineSynth {
   private sub: OscillatorNode;
   private humFilter: BiquadFilterNode;
   private humGain: GainNode;
+  private motor?: AudioBufferSourceNode;
+  private motorGain?: GainNode;
   private whine: OscillatorNode[];
   private whineGain: GainNode;
   private rumbleFilter: BiquadFilterNode;
@@ -97,6 +117,10 @@ class EngineSynth {
     this.cruise = [];
     if (lite) return;
 
+    this.motor = this.loop(motorBuffer(voice));
+    this.motorGain = new GainNode(ctx, { gain: 0 });
+    this.motor.connect(this.motorGain).connect(am);
+
     this.loop(crackle).connect(new BiquadFilterNode(ctx, { type: 'highpass', frequency: 1800 })).connect(this.crackleGain).connect(this.mix);
 
     // Cruise stays tonal. Slight detuning gives the coils a slow beat.
@@ -112,7 +136,7 @@ class EngineSynth {
     [31, 37.3, 44.1].forEach((r, i) => this.osc('sine', p.base * r).connect(new StereoPannerNode(ctx, { pan: i - 1 })).connect(this.shimmerGain));
     this.shimmerGain.connect(this.mix);
 
-    this.loop(noise, 0.41).connect(new BiquadFilterNode(ctx, { type: 'bandpass', frequency: 1700, Q: 0.7 })).connect(this.rcsGain).connect(this.mix);
+    this.loop(noise, 0.41).connect(new BiquadFilterNode(ctx, { type: 'bandpass', frequency: 410, Q: 1.5 })).connect(this.rcsGain).connect(this.mix);
   }
 
   private osc(type: OscillatorType, frequency: number): OscillatorNode {
@@ -132,13 +156,18 @@ class EngineSynth {
   /** `pitch` scales every frequency, for doppler on other ships. */
   set(m: EngineMix, pitch = 1, glide = 0.12): void {
     const t = this.ctx.currentTime;
-    const to = (param: AudioParam, v: number, k = glide) => param.setTargetAtTime(v, t, k);
+    const to = (param: AudioParam, v: number, k = glide) => follow(param, v, t, k);
     to(this.hum.frequency, m.humFreq * pitch, 0.25);
     to(this.sub.frequency, (m.humFreq / 2) * pitch, 0.25);
     to(this.humFilter.frequency, m.humCutoff, 0.2);
-    to(this.humGain.gain, m.humGain);
+    const normal = !!this.motor && m.motorGain > 0;
+    if (this.motor && this.motorGain) {
+      to(this.motor.playbackRate, m.motorRate, .29);
+      to(this.motorGain.gain, m.motorGain);
+    }
+    to(this.humGain.gain, m.humGain * (normal ? .26 : 1));
     for (const o of this.whine) to(o.frequency, m.whineFreq * pitch, 0.3);
-    to(this.whineGain.gain, m.whineGain, 0.2);
+    to(this.whineGain.gain, m.whineGain * (normal ? .42 : 1), 0.2);
     to(this.rumbleFilter.frequency, m.rumbleCutoff, 0.2);
     to(this.rumbleGain.gain, m.rumbleGain);
     to(this.roarFilter.frequency, m.roarCutoff, 0.15);
@@ -146,9 +175,9 @@ class EngineSynth {
     to(this.crackleGain.gain, m.crackleGain, 0.08);
     this.cruise.forEach((o, i) => to(o.frequency, m.cruiseFreq * [1, 1.5, 2][i] * pitch, 0.4));
     to(this.cruiseGain.gain, m.cruiseGain, 0.3);
-    to(this.shimmerGain.gain, m.shimmerGain, 0.3);
+    to(this.shimmerGain.gain, m.shimmerGain * (normal ? .3 : 1), 0.3);
     to(this.chug.frequency, m.chugRate, 0.3);
-    to(this.chugDepth.gain, m.chugDepth, 0.3);
+    to(this.chugDepth.gain, m.chugDepth * (normal ? .53 : 1), 0.3);
     to(this.rcsGain.gain, m.rcsGain, 0.06);
   }
 
@@ -200,6 +229,8 @@ export class Sound {
   private engine: EngineSynth | null = null;
   private jump?: JumpSound;
   private weapons!: WeaponSound;
+  private panel!: PanelSound;
+  private burner!: AfterburnerSound;
   /** The player's engine runs through this: open in the chase view, muffled and boomy from the cockpit. */
   private cabin!: BiquadFilterNode;
   private npcEngines: { synth: EngineSynth; panner: PannerNode; id: object | null; closing: number }[] = [];
@@ -211,11 +242,31 @@ export class Sound {
   private engineVoice: EngineVoice = 'turbine';
   muted = false;
   private volume = .7;
+  private music = .45;
+  private track?: Score;
 
-  mix(volume: number, muted: boolean) {
+  mix(volume: number, muted: boolean, music = this.music) {
     this.volume = volume;
     this.muted = muted;
+    this.music = music;
+    this.track?.volume(music);
     if (this.ctx) this.master.gain.setTargetAtTime(muted ? 0 : volume * .7, this.ctx.currentTime, .04);
+  }
+
+  score(system: string, scene: ScoreScene) {
+    if (!this.ctx) return;
+    if (scene === 'silent' || this.muted || !this.music || !this.volume) {
+      this.track?.tick(system, 'silent');
+      return;
+    }
+    this.track ??= new Score(this.ctx, this.master, this.verb, this.music);
+    this.track.tick(system, scene);
+  }
+
+  park(seep: number) {
+    this.drive = 'off';
+    this.ambience(0, seep * .6);
+    this.gate(0, 0);
   }
 
   /**
@@ -241,6 +292,8 @@ export class Sound {
     this.sfx.connect(this.master);
     this.jump = new JumpSound(ctx, this.sfx, this.verb);
     this.weapons = new WeaponSound(ctx);
+    this.panel = new PanelSound(ctx);
+    this.burner = new AfterburnerSound(ctx);
 
     this.cabin = new BiquadFilterNode(ctx, { type: 'lowpass', frequency: 20000, Q: 0.7 });
     this.cabin.connect(this.master);
@@ -296,11 +349,11 @@ export class Sound {
   gate(near: number, seep: number, glide = .4): void {
     if (!this.ctx || !this.gateHum) return;
     const t = this.ctx.currentTime, h = this.gateHum;
-    h.gain.gain.setTargetAtTime(near * near * 0.14, t, glide);
-    h.sour.frequency.setTargetAtTime(123.6 * (1 - seep * 0.045), t, 2);
+    follow(h.gain.gain, near * near * 0.14, t, glide);
+    follow(h.sour.frequency, 123.6 * (1 - seep * 0.045), t, 2);
     const w = Math.max(0, seep - 0.15) * 0.9;
-    h.whisper.gain.setTargetAtTime(w * 0.5, t, 1);
-    h.breath.gain.setTargetAtTime(w * 0.5, t, 1);
+    follow(h.whisper.gain, w * 0.5, t, 1);
+    follow(h.breath.gain, w * 0.5, t, 1);
   }
 
   enterGate(seep: number) {
@@ -324,6 +377,7 @@ export class Sound {
 
   laneFlight(speed: number, drone: number) {
     this.drive = 'lane';
+    this.burner?.stop();
     this.ambience(null, drone);
     this.engine?.set(laneMix(this.engineVoice, speed));
   }
@@ -380,8 +434,9 @@ export class Sound {
   /** Swap the player's engine voice, for example after buying a ship. */
   setEngine(voice: EngineVoice): void {
     this.engineVoice = voice;
-    if (!this.ctx) return;
+    if (!this.ctx) return prepareMotor(voice);
     if (this.engine?.kind === voice) return;
+    this.burner.stop();
     this.engine?.stop();
     this.engine = new EngineSynth(this.ctx, voice, this.noise, this.crackle);
     this.engine.muffle(this.muffle);
@@ -430,6 +485,7 @@ export class Sound {
     if (!this.ctx) return;
     const t = this.ctx.currentTime;
     if (engine !== null) {
+      this.burner.stop();
       // A silent pause must not re-trigger cruise lock on resume.
       if (engine > 0) this.drive = 'off';
       this.engine?.set(engineMix(this.engineVoice, {
@@ -437,12 +493,21 @@ export class Sound {
       }));
       this.quietNpcs();
     }
-    this.drone.gain.gain.setTargetAtTime(drone * 0.16, t, 1);
+    follow(this.drone.gain.gain, drone * 0.16, t, 1);
   }
 
   /** Drive the player's engine from the flight model. Call every frame while flying. */
   flight(state: EngineState): void {
     if (!this.ctx || !this.engine) return;
+    if (state.boost && state.cruise === 'off' && state.alive && !state.drift) {
+      if (!this.burner.lit) {
+        const attack = this.bus(undefined, 0, .36);
+        this.burner.ignite(attack.node, attack.t, this.engineVoice);
+      }
+    } else if (this.burner.lit) {
+      if (state.alive && state.cruise === 'off') this.burner.stop(this.bus(undefined, 0, .23).node, this.engineVoice);
+      else this.burner.stop();
+    }
     // Listen to the drive itself, so touch, keyboard and autopilot agree.
     if (state.alive && state.cruise !== this.drive) {
       if (state.cruise === 'on') this.jump?.cruiseLock(VOICES[this.engineVoice].cruiseNote);
@@ -479,6 +544,7 @@ export class Sound {
    */
   traffic(ships: { id: object; voice: EngineVoice; pos: Point; vel: Point; throttle: number; boost: boolean }[], ear: Point, earVel: Point): void {
     if (!this.ctx) return;
+    if (!ships.length) return this.quietNpcs();
     const near = ships.slice(0, NPC_VOICES);
     const free = this.npcEngines.filter((v) => !near.some((s) => s.id === v.id));
     for (const s of near) {
@@ -509,14 +575,12 @@ export class Sound {
       mix.roarGain *= .74;
       v.synth.set(mix, pitch, 0.08);
     }
-    for (const v of free) {
-      v.id = null;
-      v.synth.set(engineMix(v.synth.kind, { throttle: 0, speed: 0, boost: false, cruise: 'off', charge: 0, turn: 0, drift: false, alive: false }));
-    }
+    this.quietNpcs(free);
   }
 
-  private quietNpcs(): void {
-    for (const v of this.npcEngines) {
+  private quietNpcs(voices = this.npcEngines): void {
+    for (const v of voices) {
+      if (v.id === null) continue;
       v.id = null;
       v.synth.set(engineMix(v.synth.kind, { throttle: 0, speed: 0, boost: false, cruise: 'off', charge: 0, turn: 0, drift: false, alive: false }));
     }
@@ -525,9 +589,9 @@ export class Sound {
   private place(p: PannerNode, at: Point): void {
     const t = this.ctx!.currentTime;
     if (p.positionX) {
-      p.positionX.setTargetAtTime(at.x, t, 0.02);
-      p.positionY.setTargetAtTime(at.y, t, 0.02);
-      p.positionZ.setTargetAtTime(at.z, t, 0.02);
+      follow(p.positionX, at.x, t, 0.02);
+      follow(p.positionY, at.y, t, 0.02);
+      follow(p.positionZ, at.z, t, 0.02);
     } else p.setPosition(at.x, at.y, at.z);
   }
 
@@ -706,20 +770,42 @@ export class Sound {
     this.voice(b.node, b.t, 'sine', 112, 34, .82, .39, .089);
   }
 
-  /** Afterburner lights. */
-  ignite() {
+  click(cue: PanelCue = 'select') {
     if (!this.ctx) return;
-    const b = this.bus(undefined, 0, 0.2);
-    this.burst(b.node, b.t, 'lowpass', 570, 160, .45, .53, 1.2, .012);
-    this.voice(b.node, b.t, 'triangle', 168, 63, .48, .25, .007);
-    this.voice(b.node, b.t, 'sine', 55, 126, .72, .4, .018);
+    const b = this.bus(undefined, 0, cue === 'select' ? .045 : .21);
+    this.panel.press(b.node, b.t, cue);
   }
 
-  click() { this.tone('sine', 1250, 900, 0.05, 0.08); }
-  comm() { this.tone('sine', 760, 740, 0.07, 0.09); this.tone('sine', 1010, 990, 0.09, 0.08, 0.08); }
-  alarm() { for (let i = 0; i < 3; i++) this.tone('square', 520, 420, 0.16, 0.1, i * 0.22); }
-  surge() { this.hiss(200, 5000, 1.1, 0.35); this.tone('sawtooth', 50, 260, 1.1, 0.12); }
-  release() { this.hiss(5000, 120, 1.2, 0.4); }
+  comm() {
+    if (!this.ctx) return;
+    const b = this.bus(undefined, 0, .15);
+    this.panel.comm(b.node, b.t);
+  }
+
+  alarm() {
+    if (!this.ctx) return;
+    const b = this.bus(undefined, 0, .29);
+    this.panel.alert(b.node, b.t);
+  }
+
+  scanPulse(found = 0) {
+    if (!this.ctx) return;
+    const b = this.bus(undefined, 0, .73);
+    this.panel.pulse(b.node, b.t, found);
+  }
+
+  discovery(kind: SiteKind, system: string) {
+    if (!this.ctx) return;
+    const b = this.bus(undefined, 0, .71);
+    this.panel.discovery(b.node, b.t, kind, signalPitch(system));
+  }
+
+  checkpoint(system: string, index: number, finish: boolean) {
+    if (!this.ctx) return;
+    const b = this.bus(undefined, 0, .33);
+    this.panel.checkpoint(b.node, b.t, checkpointPitch(system, index, finish), finish);
+  }
+
   knock() { this.tone('sine', 95, 42, 0.16, 0.9); this.hiss(380, 80, 0.1, 0.4); }
 
   /** Your shield just gave out: a falling electrical whine and a crackle. */
@@ -748,23 +834,16 @@ export class Sound {
     this.voice(b.node, b.t + 0.15, 'triangle', 660, 660, 0.16, 0.3, 0.005);
   }
 
-  /** Target lock: three rising pips, sharper for a hostile. */
   lock(hostile = true) {
     if (!this.ctx) return;
-    const b = this.bus(undefined, 0, 0, 0.7);
-    const base = hostile ? 1320 : 990;
-    for (let i = 0; i < 3; i++) this.voice(b.node, b.t + i * 0.045, hostile ? 'square' : 'sine', base * (1 + i * 0.12), base * (1 + i * 0.12), 0.035, 0.14);
+    const b = this.bus(undefined, 0, .12);
+    this.panel.lock(b.node, b.t, hostile);
   }
 
-  /** Docking clamps: a heavy clunk, a ratchet and air hiss. Undocking runs it backwards-ish. */
   clamp(undock = false) {
     if (!this.ctx) return;
-    const b = this.bus(undefined, 0, 0.35);
-    const t = b.t + (undock ? 0.25 : 0);
-    this.voice(b.node, t, 'sine', 70, 35, 0.35, 0.7, 0.003);
-    for (const [r, g] of [[1, 0.1], [2.3, 0.06], [3.9, 0.04]]) this.voice(b.node, t, 'sine', 190 * r, 185 * r, 0.4, g);
-    for (let i = 0; i < 5; i++) this.burst(b.node, b.t + (undock ? 0 : 0.3) + i * 0.05, 'bandpass', 2500, 2200, 0.02, 0.12, 5);
-    this.burst(b.node, b.t + (undock ? 0 : 0.5), 'highpass', 3000, 6000, 0.6, 0.12, 0.7, 0.05);
+    const b = this.bus(undefined, 0, .54);
+    this.panel.clamp(b.node, b.t, undock);
   }
 
   /** Scraped or rammed something. `strength` 0..1. */

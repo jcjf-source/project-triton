@@ -400,6 +400,7 @@ export class World {
     this.addPlanets();
     for (const p of def.planets) this.solids.push({ pos: v3(p.pos), r: p.radius });
     this.dust = driftParticles(look.dust);
+    scene.add(this.dust);
     if (backdrop) {
       // A gentle reflected glow from the planet across the painted panels.
       const rim = new THREE.PointLight('#e3edff', 1.65, 180, 0);
@@ -408,7 +409,6 @@ export class World {
       scene.add(rim);
       return;
     }
-    scene.add(this.dust);
     for (const s of def.stations) {
       this.animate(buildStation(s));
       this.solids.push({ pos: v3(s.pos), r: 95 });
@@ -527,6 +527,11 @@ export class World {
     this.shadowSweep = 0;
   }
 
+  /** Finish preparing the sky and planet textures even behind a held frame. */
+  prepareMaps() {
+    if (!pumpBakes(this.renderer)) pumpSkies(this.renderer);
+  }
+
   update(t: number, cam: THREE.Vector3, velocity?: THREE.Vector3) {
     // Camera speed, smoothed, for the post stack's speed blur.
     const dt = t - this.lastT;
@@ -538,7 +543,7 @@ export class World {
     this.lastT = t;
     this.lastCam.copy(cam);
     this.scene.userData.camSpeed = this.camSpeed;
-    if (!pumpBakes(this.renderer)) pumpSkies(this.renderer);
+    this.prepareMaps();
     for (const o of this.animated) o.userData.update?.(t, cam);
     for (const s of this.suns) s.update(t, cam);
     for (const p of this.planets) p.update(t);
@@ -563,7 +568,6 @@ export class World {
     this.stars.position.copy(cam);
     if (this.backdrop) {
       this.scene.userData.rim.position.copy(cam).add(new THREE.Vector3(30, 55, 20));
-      return;
     }
     this.dust.position.copy(cam);
     this.dust.visible = !!velocity && !this.scene.userData.calm;

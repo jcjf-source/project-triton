@@ -56,6 +56,9 @@ async function check() {
     await render();
     assert.equal(await text('.port h2'),'Low Harbor');
     assert.match(await text('.brief'), /Buy 10 rations/);
+    assert.equal(await page.locator('.story .portrait').count(),1);
+    assert.equal(await page.locator('.story blockquote p').count(),2);
+    assert.equal(await text('.venue h3'),'The Long Way Home');
     assert.equal(await page.evaluate(() => window.triton.pilot.paint),'#2f9c95');
 
     for (const [width,height] of sizes) {
@@ -72,10 +75,26 @@ async function check() {
     }
     console.log('Station services fit six viewports');
     await layout(390,844);
+    await tab('dealer');
+    const model = page.locator('.hangar-view');
+    await model.focus();
+    await page.keyboard.press('ArrowRight');
+    assert.equal(await page.locator('.spin').getAttribute('aria-label'), 'Rotate ship');
+    await tap('.spin');
+    assert.equal(await page.locator('.spin').getAttribute('aria-label'), 'Pause rotation');
+    const turntable = await model.boundingBox();
+    await page.mouse.move(turntable.x + 60, turntable.y + 50);
+    await page.mouse.down();
+    await page.mouse.move(turntable.x + 135, turntable.y + 50);
+    await page.mouse.up();
+    assert.equal(await page.locator('.spin').getAttribute('aria-label'), 'Rotate ship');
     await tab('trade');
+    assert.equal(await page.locator('.prices .inventory').count(), 10);
+    assert.match(await text('.buy small'), /784 cr/);
     await tap('[aria-label="One more"]');
     await tap('.buy');
     assert.equal(await page.evaluate(() => window.triton.pilot.cargo.rations),2);
+    assert.match(await text('.ticket .margin'), /loss/);
     await tap('.sellall');
     await tap('dialog .row button');
     await tab('journal');
@@ -94,6 +113,7 @@ async function check() {
     await tap('.back-flight');
     await step(1);
     assert.match(await text('.destination'),/Cutter/);
+    assert.match(await text('.orders .objective'),/10 rations → Cutter/);
     console.log('Trade, delivery cargo and plotted gate priority verified');
 
     const cdp = await page.context().newCDPSession(page);
@@ -137,6 +157,8 @@ async function check() {
     await key('KeyB');
     await render();
     assert(await page.evaluate(() => window.triton.canopy.frame.visible));
+    assert.equal(await page.locator('[data-key="Pulse"]').isDisabled(), true);
+    assert.match(await text('[data-key="Pulse"]'), /5 s/);
     await key('More');
     await key('KeyZ');
     assert(await page.evaluate(() => window.triton.player.body.drift));
@@ -151,44 +173,75 @@ async function check() {
     await key('More');
     await key('KeyP');
     await tap('.pause [aria-label="Settings"]');
+    const music = page.getByLabel('Music', { exact: true });
+    await music.focus();
+    await page.keyboard.press('ArrowLeft');
+    assert.equal(await page.evaluate(() => window.triton.options.music), .4);
+    assert.equal(await page.evaluate(() => window.triton.options.volume), .7);
     await tap('dialog input[type=checkbox]');
+    await page.getByLabel('Touch stick on the right').check();
     await tap('dialog [aria-label=Close]');
     await tap('.pause .main');
     assert(await page.evaluate(() => window.triton.options.muted && !window.triton.paused));
+    const rightStick = await point('.stick',1,.75,.25), leftFire = await point('[data-key=Fire]',2);
+    assert(rightStick.x > leftFire.x);
+    await touch('touchStart',[rightStick,leftFire]);
+    assert(await page.evaluate(() => window.triton.input.stickX > .2 && window.triton.input.firing));
+    await touch('touchEnd');
     console.log('Simultaneous steering, guns, boost, touch cancel, rotation, throttle, ordnance, scan, views, drift, cruise, roll, strafe and pause verified');
 
     await key('KeyL');
+    const destinations = page.getByRole('navigation', { name: 'Destinations' });
+    await destinations.getByText('Gates').tap();
+    assert.equal(await page.locator('.route:visible').count(), 3);
+    assert.equal(await page.locator('.route.on:visible').count(), 0);
+    await destinations.getByText('Ports').tap();
+    assert.equal(await page.locator('.route:visible').count(), 3);
+    assert.match(await page.locator('.route.on:visible').innerText(), /via Yard Spur/);
     await tap('.route.on .fly');
     assert(await page.evaluate(() => window.triton.autopilot));
     const trip = await page.evaluate(() => {
       const g = window.triton;
       const lanes = new Set();
+      const counts = new Set();
       const ring = g.sound.laneRing;
       let clunks = 0;
       g.sound.laneRing = speed => { clunks++; ring.call(g.sound, speed); };
       for (let i=0; i<3000 && g.autopilot; i++) {
         g.time += 1/30;
         g.frameFlight(1/30);
-        if (g.laneRide) lanes.add(g.laneRide.lane.def.id);
+        if (g.laneRide) {
+          lanes.add(g.laneRide.lane.def.id);
+          counts.add(document.querySelector('.lane-count').textContent);
+        }
       }
       g.sound.laneRing = ring;
-      return [[...lanes],g.mode,g.findUse()?.label,g.player.hull,clunks];
+      return [[...lanes],g.mode,g.findUse()?.label,g.player.hull,clunks,counts.size];
     });
     // The eight-ring spur has six interior clunks and its own entry and release.
-    assert.deepEqual(trip,[['yard-spur'],'flying',"F  Dock at Cutter's Yard",100,6]);
+    assert.deepEqual(trip,[['yard-spur'],'flying',"F  Dock at Cutter's Yard",100,6,7]);
+    assert(await page.locator('.lane-progress').isHidden());
     await render();
     await key('KeyF');
     assert.equal(await text('.port h2'),"Cutter's Yard");
     assert.match(await text('.station .body'),/Rations for the Yard complete/);
     assert.match(await text('.station .body'),/400 cr/);
     await load();
-    assert(await page.evaluate(() => window.triton.options.muted));
+    assert(await page.evaluate(() => window.triton.options.muted && window.triton.options.swapHelm));
     await tap('.saved .play');
     assert.equal(await text('.port h2'),"Cutter's Yard");
     assert.equal(await text('.station footer strong'),'Eclipse');
     assert.match(await text('.brief'),/hull alloy/);
     console.log('Yard Spur, reward, saved pilot and next mission verified');
     await tab('jobs');
+    await page.selectOption('.board-tools select', 'reward');
+    const posted = await page.locator('.board .job .pay > span').allTextContents();
+    const rewards = posted.map(s => Number(s.replace(/\D/g, '')));
+    assert.deepEqual(rewards, [...rewards].sort((a,b) => b-a));
+    await tap('.board-tools label');
+    for (const meta of await page.locator('.board .meta').allTextContents()) assert.match(meta, /Local/);
+    await tap('.board-tools label');
+    await page.selectOption('.board-tools select', 'posted');
     await tap('.job .main:enabled');
     await tap('.job-actions [aria-pressed=false]');
     const pinned = await page.evaluate(() => window.triton.pilot.career.tracked);
@@ -273,6 +326,39 @@ async function check() {
     assert.equal(speeds.length, 1);
     assert(speeds[0] > .1 && speeds[0] < .2);
     console.log('Single manual crossing and all guided lane clunks verified');
+    const signal = await page.evaluate(() => {
+      const g = window.triton, b = g.player.body;
+      const [id, prop] = [...g.career.props][0];
+      b.pos.copy(prop.position);
+      b.dropCruise();
+      b.vel.setScalar(0);
+      b.throttle = 0;
+      return id;
+    });
+    await step(1);
+    await key('KeyV');
+    await step(10);
+    assert.match(await text('.scan-label'), /Scanning/);
+    await step(220);
+    assert(await page.evaluate(id => {
+      const g = window.triton;
+      return g.pilot.career.found.includes(id) && !g.career.signals().known.some(site => site.id === id);
+    }, signal));
+    await key('KeyP');
+    await tap('.survey-log summary');
+    const report = await text('.survey-log article p');
+    assert(report.length > 20);
+    assert.equal(await page.locator('.survey-ending').count(), 0);
+    await page.evaluate(() => {
+      const g = window.triton;
+      g.resume();
+      g.dock(g.world.def.stations[0]);
+    });
+    await tab('carto');
+    await tap('.survey-sale button');
+    assert.equal(await text('.reports article p'), report);
+    assert.equal(await page.locator('.survey-sale').count(), 0);
+    console.log('Scanner cooldown, discovery, radio log and survey log after data sale verified');
     assert.deepEqual(errors,[]);
   } finally {
     await browser.close();

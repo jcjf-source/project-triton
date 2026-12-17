@@ -54,9 +54,49 @@ button.play, button.launch { display: flex; justify-content: space-between; alig
 .sheet h3 { font-size: 16px; margin: 6px 0 -8px; color: var(--amber); }
 .sheet summary { font-weight: 600; color: var(--ice); }
 .sheet .setting, .range { display: flex; align-items: center; justify-content: space-between; gap: 10px; min-height: 40px; color: var(--ink); }
-.sheet .setting { flex-wrap: wrap; }
-.sheet .range input { padding: 0; width: clamp(90px, 32vw, 170px); height: 30px; }
-.range output { min-width: 4ch; font: 14px var(--mono); }
+.settings { max-width: calc(100vw - 20px - var(--left) - var(--right)); }
+.settings .sheet-body { gap: 1px; padding-block: 10px 16px; }
+.settings h3 {
+  display: flex; align-items: center; gap: 9px; color: var(--ice); margin: 12px 0 2px;
+  font: 600 13px/1.4 var(--mono); letter-spacing: .12em; text-transform: uppercase;
+}
+.settings h3:first-child { margin-top: 4px; }
+.settings h3::after { content: ''; flex: 1; height: 1px; background: var(--line); }
+.settings h3 .icon { width: 18px; }
+.settings .setting { min-height: 46px; cursor: pointer; }
+.settings select { border-radius: 4px; font-size: 16px; min-height: 44px; }
+.settings .sheet-body > button, .settings p { margin-top: 9px; }
+.settings .range { flex: 1 1 0; min-width: 0; max-width: 224px; }
+.settings .range output { min-width: 4ch; text-align: right; font: 14px var(--mono); color: #ffca7c; }
+.settings .range input {
+  appearance: none; height: 44px; width: 100%; padding: 0; margin: 0; border: 0; cursor: pointer;
+  background: linear-gradient(to right, var(--amber) var(--fill), #37556d var(--fill)) center / 100% 5px no-repeat;
+}
+.settings .range input::-webkit-slider-thumb {
+  appearance: none; width: 21px; height: 21px; border-radius: 50%; background: #ffbc62; border: 3px solid #ffe4bc;
+}
+.settings .range input::-moz-range-thumb {
+  width: 15px; height: 15px; border-radius: 50%; background: #ffbc62; border: 3px solid #ffe4bc;
+}
+.settings input[type=checkbox] {
+  appearance: none; display: grid; align-items: center; flex: none; margin: 0;
+  width: 46px; height: 26px; padding: 3px; border: 1px solid #53748f; border-radius: 20px; cursor: pointer;
+}
+.settings input[type=checkbox]::after { content: ''; width: 18px; height: 18px; border-radius: 50%; background: #bed2e1; }
+.settings input[type=checkbox]:checked { background: #ffb44b; border-color: #ffce87; }
+.settings input[type=checkbox]:checked::after { transform: translateX(20px); background: #221a0d; }
+@media (prefers-reduced-motion: no-preference) {
+  .settings input[type=checkbox]::after { transition: transform .14s; }
+}
+@media (forced-colors: active) {
+  .settings .range input, .settings input[type=checkbox] { appearance: auto; }
+  .settings input[type=checkbox]::after { display: none; }
+}
+@media (max-width: 410px), (max-height: 500px) {
+  .settings .sheet-body, .settings header { padding: 8px 14px; }
+  .settings .setting { font-size: 14px; gap: 6px; }
+  .settings .range { gap: 7px; max-width: min(224px,100% - 106px); }
+}
 .sheet-body > button { min-height: 46px; }
 .pilot-info { display: grid; gap: 12px; overflow-wrap: anywhere; }
 .pilot-info:empty { display: none; }

@@ -6,6 +6,13 @@ import type { Lane, Solid } from './world';
 export { LANE_SPEED };
 export const ARRIVAL_RANGE = 380;
 
+/** Count from the entrance the pilot used, including rejoining mid-lane. */
+export function laneProgress({ lane, s, sign }: { lane: Lane; s: number; sign: number }) {
+  const fraction = Math.max(0, Math.min(1, (sign > 0 ? s : lane.length - s) / lane.length));
+  const { rings, name } = lane.def;
+  return { name, fraction, rings, ring: Math.floor(fraction * (rings - 1) + 1e-8) + 1 };
+}
+
 /** The two mouths have their own latch. Count each interior ring once,
  * including a frame that ends exactly on the plane, in either direction. */
 export function crossedRing(before: number, after: number, length: number, rings: number): boolean {

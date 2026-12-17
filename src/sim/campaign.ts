@@ -10,7 +10,7 @@
  */
 import type { Pilot } from './pilot';
 import { SYSTEMS } from './systems';
-import { baseMult } from './trade';
+import { baseMult, GOODS } from './trade';
 import type { GateDef, GoodId, StationDef, SystemDef, Vec3 } from './types';
 import { dread, type Wrong } from './seepage';
 
@@ -735,12 +735,22 @@ export function fill(p: Pilot, text: string): string {
   return text.replaceAll('{callsign}', p.callsign).replaceAll('{jumps}', String(p.jumps.length));
 }
 
-/** Words for the HUD, with the progress of a fight or a wait. */
+/** The full directions stay in Pause. Keep just the next task in the flight view. */
+export function flightObjective(p: Pilot, here: string): string {
+  const o = currentObjective(p);
+  if (o?.kind !== 'deliver') return objectiveText(p);
+  const have = p.cargo[o.good] ?? 0;
+  const name = GOODS[o.good].name;
+  if (have >= o.qty) return `${o.qty} ${name.toLowerCase()} → ${resolveStation(o.station)!.station.name}`;
+  const source = cheapestNear(o.good, here);
+  return `${name} ${have}/${o.qty}` + (source ? ` · Buy at ${source.station.name}` : '');
+}
+
 /**
  * Words for the HUD, with the progress of a fight or a delivery. Given the
  * system you're in, it also says how far away the objective is.
  */
-export function objectiveText(p: Pilot, here?: string): string {
+export function objectiveText(p: Pilot, here?: string, includeCargo = true): string {
   const o = currentObjective(p);
   if (!o) return '';
   const s = storyOf(p);
@@ -752,11 +762,11 @@ export function objectiveText(p: Pilot, here?: string): string {
   }
   if (o.kind === 'deliver') {
     const have = p.cargo[o.good] ?? 0;
-    text += ` (${have}/${o.qty} aboard)`;
+    if (includeCargo) text += ` ${have}/${o.qty} aboard.`;
     const buy = have < o.qty && here ? cheapestNear(o.good, here) : null;
     if (buy) {
       const where = buy.jumps ? `${buy.station.name}, ${buy.jumps} jump${buy.jumps === 1 ? '' : 's'}` : buy.station.name;
-      text += ` Cheap at ${where}.`;
+      text += ` Buy at ${where}.`;
       return text;
     }
   }

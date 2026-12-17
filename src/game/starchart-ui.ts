@@ -5,6 +5,7 @@ import { jumpRoute } from '../sim/route';
 import { SYSTEMS } from '../sim/systems';
 import { ECONOMIES, economyOf } from '../sim/trade';
 import { h } from './elements';
+import { insignia } from './icons';
 
 const SVG = 'http://www.w3.org/2000/svg';
 const W = 82, H = 56;
@@ -105,7 +106,7 @@ export function starChart(o: ChartOptions): HTMLElement {
       h('div', { className: 'destination-picker' }, picker,
         sys.id === o.here ? null : plotted === sys.id ? h('button', { onclick: plot(null) }, 'Clear route')
           : h('button', { className: 'main', onclick: plot(sys.id) }, 'Plot route')),
-      h('p', { className: 'faction' }, faction?.name ?? 'Unclaimed'),
+      h('p', { className: 'faction' }, insignia(faction), faction?.name ?? 'Unclaimed'),
       h('p', { className: 'note' }, `${dangerLabel(danger(sys))} \u00B7 ${trafficLabel(sys.traffic ?? 0.5)}`),
       h('p', { className: 'note' }, sys.id === o.here ? 'You are here.' : `${jumps} jump${jumps === 1 ? '' : 's'} away${o.visited.has(sys.id) ? '' : ', never visited'}.`),
       route.length > 1 && plotted === sys.id ? h('p', { className: 'note' }, `Route: ${route.map((id) => SYSTEMS[id].name).join(' \u203A ')}`) : null,

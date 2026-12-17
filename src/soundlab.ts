@@ -4,6 +4,7 @@ import './soundlab.css';
 import { Sound, type GunKind } from './game/audio';
 import type { EngineState } from './game/engine-voice';
 import { JUMP_SECONDS } from './game/jump-sound';
+import { THEMES, type ScoreScene } from './game/score';
 import { CRUISE_CHARGE, HULLS, LANE_SPEED, SHIP_IDS, type ShipId } from './sim/hulls';
 
 const sound = new Sound();
@@ -177,10 +178,58 @@ const range = el('label', 'Throttle');
 range.className = 'range';
 range.append(throttle);
 
+const system = el('select');
+system.ariaLabel = 'Star system';
+for (const id of Object.keys(THEMES)) system.append(new Option(id[0].toUpperCase() + id.slice(1), id));
+const scene = el('select');
+scene.ariaLabel = 'Flight situation';
+for (const [id, label] of Object.entries({ dock: 'Docked', flight: 'Flight', lane: 'Lane ride', combat: 'Combat' })) {
+  scene.append(new Option(label, id));
+}
+let music = false;
+const play = el('button', 'Play music', () => {
+  music = !music;
+  play.textContent = music ? 'Stop music' : 'Play music';
+  play.classList.toggle('main', music);
+  play.ariaPressed = String(music);
+});
+play.ariaPressed = 'false';
+const musicRow = row(system, scene, play);
+musicRow.classList.add('score-select');
+let split = 0;
+system.onchange = () => { split = 0; };
+
 lab.append(
   header,
   el('p', 'Compare manual cruise with a guided lane ride or jump to another system.'),
   travelRow, status,
+  el('h2', 'System music'), musicRow,
+  row(
+    el('button', 'Checkpoint', () => sound.checkpoint(system.value, split++, false)),
+    el('button', 'Finish line', () => { sound.checkpoint(system.value, split, true); split = 0; }),
+  ),
+  el('h2', 'Survey signals'),
+  row(
+    el('button', 'Derelict', () => sound.discovery('derelict', system.value)),
+    el('button', 'Cache', () => sound.discovery('cache', system.value)),
+    el('button', 'Beacon', () => sound.discovery('beacon', system.value)),
+    el('button', 'Anomaly', () => sound.discovery('anomaly', system.value)),
+    el('button', 'Ion wake', () => sound.discovery('wake', system.value)),
+  ),
+  el('h2', 'Docking and instruments'),
+  row(
+    el('button', 'Dock clamps', () => sound.clamp()),
+    el('button', 'Undock', () => sound.clamp(true)),
+    el('button', 'Scanner pulse', () => sound.scanPulse(2)),
+    el('button', 'Radio', () => sound.comm()),
+    el('button', 'Alarm', () => sound.alarm()),
+  ),
+  row(
+    el('button', 'Buy', () => sound.click('buy')),
+    el('button', 'Sell', () => sound.click('sell')),
+    el('button', 'Take job', () => sound.click('contract')),
+    el('button', 'Reward', () => sound.click('reward')),
+  ),
   el('h2', 'Weapons'),
   mounts,
   row(
@@ -192,7 +241,6 @@ lab.append(
   row(
     hold('Hold to boost', (v) => {
       if (v && (preview || state.cruise !== 'off')) return;
-      if (v && !state.boost) sound.ignite();
       state.boost = v;
       if (state.cruise === 'off') state.speed = v ? HULLS[ship].flight.boost / HULLS[ship].flight.speed : state.throttle;
     }),
@@ -213,8 +261,6 @@ lab.append(
     el('button', 'Shield up', () => sound.shieldUp()),
     el('button', 'Hull klaxon', () => sound.warning()),
     el('button', 'Target lock', () => sound.lock(true)),
-    el('button', 'Dock clamps', () => sound.clamp()),
-    el('button', 'Undock', () => sound.clamp(true)),
     el('button', 'Collision', () => sound.bump(0.8)),
     el('button', 'Missile lock', () => { sound.lockTick(); setTimeout(() => sound.lockTick(), 200); setTimeout(() => sound.lockSolid(), 400); }),
     el('button', 'Missile warning', () => sound.missileWarn()),
@@ -233,6 +279,8 @@ const tick = (now: number) => {
   const dt = Math.max(0, Math.min(.1, (now - last) / 1000));
   last = now;
   requestAnimationFrame(tick);
+  sound.score(system.value, !music || preview?.kind === 'gate' ? 'silent'
+    : preview?.kind === 'lane' ? 'lane' : scene.value as ScoreScene);
   if (preview) return playTravel(preview, dt);
   if (state.cruise === 'charging' && (charging += dt) >= CRUISE_CHARGE) {
     state.cruise = 'on';

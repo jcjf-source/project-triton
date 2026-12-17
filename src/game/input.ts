@@ -29,6 +29,10 @@ export class Input {
       if (e.ctrlKey || e.metaKey || e.altKey || e.target instanceof HTMLInputElement ||
           e.target instanceof HTMLSelectElement || document.querySelector('dialog[open]')) return;
       if (this.active && ['Tab', 'Space', 'F1'].includes(e.code)) e.preventDefault();
+      if (this.active && e.code.startsWith('Arrow')) {
+        e.preventDefault();
+        this.x = this.y = 0;
+      }
       if (this.active) this.held.add(e.code);
       if (!e.repeat) this.onKey(e.code);
     });

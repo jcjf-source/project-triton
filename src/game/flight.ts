@@ -20,6 +20,18 @@ export interface FlightStats {
 }
 export const PLAYER_FLIGHT: FlightStats = { speed: 90, boost: 210, cruise: 420, turn: 1.5, accel: 2.2 };
 
+/** Holding boost through an empty cell used to light the burner every other
+ * frame. Give it a useful burst of charge before firing again. */
+export class Afterburner {
+  charging = false;
+
+  request(held: boolean, energy: number): boolean {
+    if (!held || energy >= .26) this.charging = false;
+    else if (energy <= .02) this.charging = true;
+    return held && !this.charging;
+  }
+}
+
 const UP = new Vector3(0, 1, 0);
 const clamp = (v: number, a: number, b: number) => Math.min(b, Math.max(a, v));
 

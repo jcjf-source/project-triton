@@ -95,3 +95,32 @@ export function steelStrike() {
 
 /** One shared impact for the ship's structure, locks and armatures. */
 export const steel = monoSample(steelStrike, STEEL_RATE);
+
+/** Pitch and gain keyframes use the audio clock, independent of frame rate.
+ * The reference frequency permits a pitched recording in place of an oscillator. */
+export type Bend = [seconds: number, hz: number, gain: number];
+
+export function bend(out: AudioNode, at: number, wave: PeriodicWave | AudioBuffer | null, points: Bend[], reference = 1) {
+  const ctx = out.context;
+  const osc = wave instanceof AudioBuffer
+    ? new AudioBufferSourceNode(ctx, { buffer: wave })
+    : new OscillatorNode(ctx, wave ? { periodicWave: wave } : {});
+  const pitch = osc instanceof OscillatorNode ? osc.frequency : osc.playbackRate;
+  const unit = osc instanceof OscillatorNode ? 1 : reference;
+  const level = new GainNode(ctx, { gain: 0 });
+  osc.connect(level).connect(out);
+  pitch.setValueAtTime(points[0][1] / unit, at);
+  level.gain.setValueAtTime(0, at);
+  for (const [dt, hz, volume] of points) {
+    pitch.exponentialRampToValueAtTime(hz / unit, at + dt);
+    level.gain.linearRampToValueAtTime(volume, at + dt);
+  }
+  osc.start(at);
+  osc.stop(at + points[points.length - 1][0]);
+}
+
+export function strike(out: AudioNode, at: number, rate: number, level: number) {
+  const bolt = new AudioBufferSourceNode(out.context, { buffer: steel(), playbackRate: rate });
+  bolt.connect(new GainNode(out.context, { gain: level })).connect(out);
+  bolt.start(at);
+}

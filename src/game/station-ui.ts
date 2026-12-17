@@ -4,7 +4,11 @@ import { cargoUsed, GUN_DAMAGE, HOLD_SIZE, holdSize, HULL_MAX, SHIELD_MAX, type 
 import type { Rumor } from '../sim/rumors';
 import { buy, buyShip, GOODS, quoteTrade, repair, repairCost, REPAINT_COST, repaint, shipRefusal, upgrade, UPGRADES, buyMissiles, MISSILE_PRICE } from '../sim/trade';
 import { findStation } from '../sim/systems';
-import { icon, type Icon } from './icons';
+import { icon, insignia, type Icon } from './icons';
+import { FACTIONS } from '../sim/factions';
+import { barView, dialogue } from './contacts';
+import { inventory } from './inventory';
+import type { PanelCue } from './panel-sound';
 import { hangar } from './hangar';
 import { cartographyTab, marketTab, missionsTab, newsItems, type Confirm } from './career-ui';
 import { h, tool, PAINTS } from './elements';
@@ -13,11 +17,12 @@ import type { GoodId, Loadout, StationDef, Tier } from '../sim/types';
 interface StationHooks {
   changed: () => void;
   launch: () => void;
-  click: () => void;
+  click: (cue?: PanelCue) => void;
   menu: () => void;
   chart: () => HTMLElement;
   confirm: Confirm;
   touch: () => boolean;
+  calm: () => boolean;
   saved: () => boolean;
 }
 
@@ -74,6 +79,7 @@ export function stationPanel(st: StationDef, p: Pilot, rumors: Rumor[], hooks: S
   const here = findStation(st.id)!.system;
   const current = currentObjective(p);
   const order = { good: (current?.kind === 'deliver' ? current.good : 'rations') as GoodId, qty: 1 };
+  const board = { order: 'posted', local: false };
   const body = h('div', { className: 'body', tabIndex: 0 });
   const status = h('div', { className: 'status' });
   const receipt = h('small', { className: 'receipt', role: 'status' });
@@ -91,12 +97,12 @@ export function stationPanel(st: StationDef, p: Pilot, rumors: Rumor[], hooks: S
     button.dataset.tab = id;
     return button;
   });
-  const act = (fn: () => unknown) => () => {
+  const act = (fn: () => unknown, cue?: PanelCue) => () => {
     const credits = p.credits;
     const message = fn();
     const diff = p.credits - credits;
     const cost = diff ? (diff > 0 ? '+' : '−') + Math.abs(diff).toLocaleString('en') + ' cr' : '';
-    hooks.click();
+    hooks.click(cue ?? (diff < 0 ? 'buy' : diff > 0 ? 'sell' : 'select'));
     hooks.changed();
     setReceipt([typeof message === 'string' ? message : '', cost].filter(Boolean).join(' · '));
     render();
@@ -106,9 +112,15 @@ export function stationPanel(st: StationDef, p: Pilot, rumors: Rumor[], hooks: S
     const o = currentObjective(p);
     if (!o) return null;
     let action: HTMLElement | null = null;
+    let cargo: HTMLElement | null = null;
     let hint = '';
     if (o.kind === 'deliver') {
       const needed = o.qty - (p.cargo[o.good] ?? 0);
+      const loaded = Math.min(o.qty, o.qty - needed);
+      const progress = h('span', { ariaHidden: 'true' });
+      progress.style.setProperty('--filled', `${100 * loaded / o.qty}%`);
+      progress.style.setProperty('--units', String(o.qty));
+      cargo = h('span', { className: 'manifest' + (needed <= 0 ? ' ready' : '') }, progress, `${loaded}/${o.qty} aboard`);
       if (needed > 0) {
         const { units, total } = quoteTrade(p, st, o.good, needed, 'buy');
         if (units) action = h('button', { className: 'supply', onclick: act(() => {
@@ -123,8 +135,8 @@ export function stationPanel(st: StationDef, p: Pilot, rumors: Rumor[], hooks: S
       }
     }
     return h('article', { className: 'brief' },
-      h('div', {}, h('h3', {}, icon('nav'), 'Current objective'),
-        h('p', {}, objectiveText(p, here.id)), hint ? h('p', { className: 'note' }, hint) : null), action);
+      h('div', {}, h('div', { className: 'task' }, h('h3', {}, icon('nav'), 'Current objective'), cargo),
+        h('p', {}, objectiveText(p, here.id, false)), hint ? h('p', { className: 'note' }, hint) : null), action);
   };
 
   const render = (reset = false) => {
@@ -137,20 +149,14 @@ export function stationPanel(st: StationDef, p: Pilot, rumors: Rumor[], hooks: S
       h('span', {}, 'Hold ', h('b', {}, `${cargoUsed(p)}/${holdSize(p)}`)),
       h('span', {}, 'Hull ', h('b', { className: p.hull < 40 ? 'damage' : '' }, Math.round(p.hull) + '%')));
     if (tab === 'bar') {
-      const quote = (r: Rumor) => h('blockquote', {}, h('cite', {}, r.who), h('p', {}, r.text));
       const card = brief();
       body.replaceChildren(
         ...story.notices.map(text => h('p', { className: 'dock-note' }, text)),
         ...(card ? [card] : []),
-        ...story.scenes.map(sc => h('div', { className: 'story' }, h('h3', {}, sc.title),
-          ...sc.lines.map(l => {
-            const q = quote(l);
-            if (l.fx) q.classList.add('eerie');
-            return q;
-          }))),
-        h('h3', {}, st.bar),
+        ...story.scenes.map(sc => h('div', { className: 'story' }, h('h3', {}, sc.title), ...dialogue(sc.lines))),
+        barView(st),
         h('p', { className: 'blurb' }, st.blurb),
-        ...rumors.map(quote),
+        ...dialogue(rumors),
         ...newsItems(p, st));
     } else if (tab === 'journal') {
       body.replaceChildren(h('div', { className: 'journal' },
@@ -162,30 +168,38 @@ export function stationPanel(st: StationDef, p: Pilot, rumors: Rumor[], hooks: S
         ...(story.shown.length ? [h('h3', {}, 'What the gates have shown you'), h('ul', {}, ...story.shown.map((x) => h('li', {}, x)))] : []),
         ...(story.history.length ? [h('h3', {}, 'The story so far'), ...story.history.map((sc) => h('details', {},
           h('summary', {}, sc.title),
-          ...sc.lines.map((l) => h('blockquote', {}, h('cite', {}, l.who), h('p', {}, l.text)))))] : [])));
+          ...dialogue(sc.lines)))] : [])));
     } else if (tab === 'map') {
       body.replaceChildren(hooks.chart());
     } else if (tab === 'trade') {
       body.replaceChildren(...marketTab(st, p, act, hooks.confirm, order));
     } else if (tab === 'jobs') {
-      body.replaceChildren(...missionsTab(st, p, act, hooks.confirm));
+      body.replaceChildren(...missionsTab(st, p, act, hooks.confirm, board, hooks.click));
     } else if (tab === 'carto') {
       body.replaceChildren(...cartographyTab(st, p, act));
     } else if (tab === 'ship') {
-      const cost = repairCost(p);
+      const cost = repairCost(p), hull = hullOf(p.ship);
+      const value = (slot: keyof Loadout, tier: Tier) => {
+        if (slot === 'gun') return Math.round(dps(hull, GUN_DAMAGE[tier])) + ' DPS';
+        if (slot === 'shield') return Math.round(SHIELD_MAX[tier] * hull.shield) + ' shield';
+        return Math.round(HOLD_SIZE[tier] * hull.hold) + ' units';
+      };
       body.replaceChildren(
-        h('div', { className: 'item' }, h('div', {}, h('strong', {}, 'Hull'), h('span', {}, `${Math.round(p.hull)} of ${HULL_MAX}`)),
+        h('div', { className: 'item' }, inventory('hull'), h('div', {}, h('strong', {}, 'Hull'), h('span', {}, `${Math.round(p.hull)} of ${HULL_MAX}`)),
           h('button', { disabled: !cost || !p.credits, onclick: act(() => repair(p)) }, cost ? `Repair · ${Math.min(p.credits, cost)} cr` : 'No damage')),
         (() => {
           const cap = hullOf(p.ship).missiles, have = missilesOf(p), need = cap - have;
-          return h('div', { className: 'item' }, h('div', {}, h('strong', {}, 'Missiles'), h('span', {}, `${have} of ${cap} in the rack, ${MISSILE_PRICE} cr each`)),
+          return h('div', { className: 'item' }, inventory('missiles'), h('div', {}, h('strong', {}, 'Missiles'), h('span', {}, `${have} of ${cap} in the rack, ${MISSILE_PRICE} cr each`)),
             h('button', { disabled: !need || p.credits < MISSILE_PRICE, onclick: act(() => buyMissiles(p)) }, need ? `Restock · ${(Math.min(need, Math.floor(p.credits / MISSILE_PRICE)) * MISSILE_PRICE).toLocaleString('en')} cr` : 'Rack full'));
         })(),
         ...(Object.keys(UPGRADES) as (keyof Loadout)[]).map((slot) => {
           const u = UPGRADES[slot], now = p.loadout[slot], next = (now + 1) as Tier;
-          return h('div', { className: 'item' }, h('div', {}, h('strong', {}, u.name), h('span', {}, u.tiers[now])),
+          return h('div', { className: 'item' }, inventory(slot), h('div', {}, h('strong', {}, u.name),
+            slot !== 'hold' && h('span', {}, u.tiers[now]),
+            h('small', { className: 'part-stats' }, value(slot, now), now < 3 && h('b', {}, ' → ' + value(slot, next)))),
             now === 3 ? h('span', { className: 'note' }, 'Best available')
-              : h('button', { disabled: p.credits < u.cost[next], onclick: act(() => upgrade(p, slot)) }, `${u.tiers[next]}, ${u.cost[next].toLocaleString('en')} cr`));
+              : h('button', { disabled: p.credits < u.cost[next], onclick: act(() => upgrade(p, slot)) },
+                slot === 'hold' ? 'Expand hold' : u.tiers[next], h('small', {}, u.cost[next].toLocaleString('en') + ' cr')));
         }));
     } else if (tab === 'dealer') {
       const view = h('div', { className: 'hangar' });
@@ -205,7 +219,7 @@ export function stationPanel(st: StationDef, p: Pilot, rumors: Rumor[], hooks: S
         h('div', { className: 'repaint' }, h('span', { className: 'note' }, `Repaint your ${hullOf(p.ship).name}, ${REPAINT_COST} cr`), swatches),
         h('p', { className: 'blurb' }, 'Your guns, shield and hold upgrades move to the new hull. The dealer takes your old one in part exchange. Select a name to inspect a ship.'),
         ...SHIP_IDS.map((id) => hullCard(p, id, () => hooks.confirm('Trade for the ' + HULLS[id].name + '?', 'Your ' + hullOf(p.ship).name + ' goes to the dealer. Your upgrades transfer to the new hull.', 'Trade ships', act(() => { if (buyShip(p, id)) inspect = id; })), () => { inspect = id; hooks.click(); render(true); }, id === inspect)));
-      hangar.mount(view, shown.model, p.paint);
+      hangar.mount(view, shown.model, p.paint, hooks.calm());
     }
     body.scrollTop = scroll;
   };
@@ -213,6 +227,7 @@ export function stationPanel(st: StationDef, p: Pilot, rumors: Rumor[], hooks: S
   setReceipt();
   return h('section', { className: 'station', ariaLabel: st.name },
     h('header', {},
+      insignia(FACTIONS[st.faction ?? here.faction]),
       h('div', { className: 'port' }, h('small', {}, icon('dock'), here.name, ' / Docked'), h('h2', {}, st.name)),
       status, tool('settings', 'Station menu', hooks.menu)),
     h('nav', { ariaLabel: 'Station services' }, ...tabs),

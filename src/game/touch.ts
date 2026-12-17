@@ -11,6 +11,7 @@ interface TouchState {
   cockpit: boolean;
   use: string;
   scan: string;
+  pulseCooldown: number;
   missiles: number;
   flares: number;
   locked: boolean;
@@ -165,17 +166,16 @@ export class TouchDeck {
     const get = (k: string) => this.actions.get(k)!;
     label(this.destination, s.destination);
     label(this.range, 'Nav · ' + s.range);
-    get('KeyF').hidden = !s.use;
-    get('KeyV').hidden = !s.scan;
+    if (get('KeyF').hidden === !!s.use) get('KeyF').hidden = !s.use;
+    if (get('KeyV').hidden === !!s.scan) get('KeyV').hidden = !s.scan;
     label(this.use, s.use.replace(/^F\s+/, ''));
     if (get('KeyF').ariaLabel !== this.use.textContent) get('KeyF').ariaLabel = this.use.textContent;
     label(this.scan, s.scan.replace(/^V\s+/, '').replace('(V to cancel)', '· Cancel'));
-    const pct = Math.round(s.throttle * 100);
-    if (pct !== this.lastThrottle) {
-      this.lastThrottle = pct;
-      this.throttle.style.setProperty('--thrust', pct + '%');
-      this.throttle.dataset.value = String(pct);
-    }
+    const pulse = get('Pulse'), wait = s.scan ? 0 : s.pulseCooldown;
+    const caption = wait ? wait + ' s' : 'Scan';
+    if (pulse.disabled !== !!wait) pulse.disabled = !!wait;
+    label(pulse.lastElementChild as HTMLElement, caption);
+    this.helm(s.throttle, s.drift, s.cockpit);
     get('KeyG').classList.toggle('on', s.auto);
     const auto = s.auto ? 'Disengage autopilot' : 'Engage autopilot';
     if (get('KeyG').ariaLabel !== auto) {
@@ -184,11 +184,20 @@ export class TouchDeck {
       label(get('KeyG').lastElementChild as HTMLElement, s.auto ? 'Stop' : 'Auto');
     }
     get('KeyC').classList.toggle('on', s.cruise);
-    get('KeyZ').classList.toggle('on', s.drift);
-    get('KeyB').classList.toggle('on', s.cockpit);
     get('KeyR').classList.toggle('locked', s.locked);
     get('KeyX').classList.toggle('urgent', s.incoming);
     label(get('KeyR').lastElementChild as HTMLElement, '×' + s.missiles);
     label(get('KeyX').lastElementChild as HTMLElement, '×' + s.flares);
+  }
+
+  helm(throttle: number, drift: boolean, cockpit: boolean) {
+    const pct = Math.round(throttle * 100);
+    if (pct !== this.lastThrottle) {
+      this.lastThrottle = pct;
+      this.throttle.style.setProperty('--thrust', pct + '%');
+      this.throttle.dataset.value = String(pct);
+    }
+    this.actions.get('KeyZ')!.classList.toggle('on', drift);
+    this.actions.get('KeyB')!.classList.toggle('on', cockpit);
   }
 }

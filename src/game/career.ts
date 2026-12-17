@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { career, changeRep, repLabel, repWith, type Mission } from '../sim/career';
 import {
   completeChart, clearSpot, explored, knownSignals, landmarkSurveys, pulse, SCAN_RANGE, scanSite, scannerOf, sitesIn, surveyPlanet, surveyRange, surveysIn,
-  type Site, type Survey,
+  surveyLog, type Site, type Survey,
 } from '../sim/exploration';
 import { danger } from '../sim/regions';
 import { FACTIONS } from '../sim/factions';
@@ -83,6 +83,7 @@ export interface CareerHooks {
   sound: Sound;
   pilot: () => Pilot;
   addNpc: (n: Npc) => void;
+  salvage: () => void;
 }
 
 export class CareerControl {
@@ -98,6 +99,8 @@ export class CareerControl {
   /** Seconds of flight until the next distress call may come in. */
   private nextDistress = 200 + Math.random() * 200;
   private scan: Scan | null = null;
+  private scanTargets: Omit<Scan, 't'>[] = [];
+  private signalCache: { found: number; revealed: number; known: Site[]; share: number } | null = null;
   private wave: { mesh: THREE.Mesh; t: number; range: number } | null = null;
   private cool = 0;
   private time = 0;
@@ -129,11 +132,19 @@ export class CareerControl {
     this.scan = null;
     this.wave = null;
     this.wrecks.clear();
+    this.scanTargets = [];
+    this.signalCache = null;
     for (const s of sitesIn(world.def)) {
       const o = buildProp(s);
       world.scene.add(o);
       this.props.set(s.id, o);
+      this.scanTargets.push({ id: s.id, name: s.name, at: v3(s.pos), range: SCAN_RANGE, finish: () => this.finishSite(s) });
     }
+    for (const s of [...surveysIn(world.def), ...landmarkSurveys(world.def)]) {
+      this.scanTargets.push({ id: s.id, name: s.name, at: v3(s.pos), range: surveyRange(s), finish: () => this.finishSurvey(s) });
+    }
+    // Resolve small contacts before planets whose survey radii contain them.
+    this.scanTargets.sort((a, b) => a.range - b.range);
     this.spawnBounties();
   }
 
@@ -296,54 +307,69 @@ export class CareerControl {
       return true;
     }
     this.cool = PULSE_COOLDOWN;
-    this.hooks.sound.surge();
     this.startWave(at);
     this.hooks.hud.pulse();
     const fresh = pulse(this.p, this.system, [at.x, at.y, at.z]);
-    const known = knownSignals(this.p, this.system).length;
+    this.hooks.sound.scanPulse(fresh.length);
+    const known = this.signals().known.length;
     if (fresh.length) this.say(`Scanner: ${fresh.length} new signal${fresh.length > 1 ? 's' : ''} marked.`, 'good');
     else this.say(known ? `Scanner: nothing new. ${known} signal${known > 1 ? 's' : ''} still unscanned.` : `Scanner: nothing within ${Math.round(scannerOf(this.p).range / 1000)} km.`);
     return true;
   }
 
-  /** The nearest thing a scan would read right now. */
+  /** The mission list can change in flight. All other targets and ranges
+   * are fixed for this visit, even as signals are revealed and collected. */
   private scannable(at: THREE.Vector3): Scan | null {
     const c = career(this.p);
-    const opts: Scan[] = [];
     for (const m of c.missions) {
       if (m.kind !== 'recover' || m.got || m.system !== this.system || !m.pos) continue;
-      opts.push({ id: m.id, name: m.placeName ?? 'wreck', at: v3(m.pos), range: MARK_RANGE, t: 0, finish: () => {
+      const pos = v3(m.pos);
+      if (pos.distanceToSquared(at) >= MARK_RANGE ** 2) continue;
+      return { id: m.id, name: m.placeName ?? 'wreck', at: pos, range: MARK_RANGE, t: 0, finish: () => {
         if (!c.missions.includes(m)) return;
         if (pickUp(this.p, m)) this.say(`Got the ${m.cargoName}. Bring it back to ${findStation(m.to!)?.station.name}.`, 'good');
         else this.say(`No room in the hold for the ${m.cargoName}. Make one unit of space and scan again.`, 'warn');
-      } });
+      } };
     }
     for (const m of c.missions) {
       if (m.kind !== 'survey' || m.system !== this.system || !m.pos) continue;
-      opts.push({ id: m.id, name: m.placeName ?? 'survey mark', at: v3(m.pos), range: MARK_RANGE, t: 0, finish: () => {
+      const pos = v3(m.pos);
+      if (pos.distanceToSquared(at) >= MARK_RANGE ** 2) continue;
+      return { id: m.id, name: m.placeName ?? 'survey mark', at: pos, range: MARK_RANGE, t: 0, finish: () => {
         if (!c.missions.includes(m)) return;
         complete(this.p, m);
         this.say(`Survey uploaded: ${m.placeName}. Paid ${m.reward.toLocaleString('en')} cr.`, 'good');
-      } });
+      } };
     }
-    for (const s of sitesIn(SYSTEMS[this.system])) {
-      if (c.found.includes(s.id)) continue;
-      opts.push({ id: s.id, name: c.revealed.includes(s.id) ? 'signal' : s.name, at: v3(s.pos), range: SCAN_RANGE, t: 0, finish: () => this.finishSite(s) });
+    for (const target of this.scanTargets) {
+      if (target.at.distanceToSquared(at) >= target.range ** 2 || c.found.includes(target.id)) continue;
+      return { ...target, t: 0, name: c.revealed.includes(target.id) ? 'signal' : target.name };
     }
-    for (const s of [...surveysIn(SYSTEMS[this.system]), ...landmarkSurveys(SYSTEMS[this.system])]) {
-      if (c.found.includes(s.id)) continue;
-      opts.push({ id: s.id, name: s.name, at: v3(s.pos), range: surveyRange(s), t: 0, finish: () => this.finishSurvey(s) });
-    }
-    // Small things first: a planet survey should not block scanning the wreck in its shadow.
-    return opts.filter((o) => o.at.distanceTo(at) < o.range).sort((a, b) => a.range - b.range)[0] ?? null;
+    return null;
   }
+
+  /** Discoveries only accumulate. Revealed contacts leave the list upon
+   * discovery, so a change in either count invalidates the readout. */
+  private signals() {
+    const { found, revealed } = career(this.p);
+    if (this.signalCache?.found !== found.length || this.signalCache.revealed !== revealed.length) {
+      this.signalCache = { found: found.length, revealed: revealed.length,
+        known: knownSignals(this.p, this.system), share: explored(this.p, this.system) };
+    }
+    return this.signalCache;
+  }
+
+  get pulseCooldown() { return Math.ceil(this.cool); }
 
   private finishSite(s: Site): void {
     const res = scanSite(this.p, s);
+    if (s.salvage) this.hooks.salvage();
     this.say(`${s.name}: ${res.lines[0]}`);
     for (const l of res.lines.slice(1)) this.say(l, 'good');
-    this.say(`Survey data logged, worth about ${s.value} cr at any station.`, 'good');
-    this.hooks.sound.comm();
+    const log = surveyLog(this.p, this.system);
+    const progress = log.ending ? 'Ending unlocked' : log.sites.length + '/' + log.count + ' signals';
+    this.say(`Survey log · ${progress} · ${s.value} cr locally`, 'good');
+    this.hooks.sound.discovery(s.kind, this.system);
     const o = this.props.get(s.id);
     if (o) o.userData.scanned = true;
     this.checkComplete();
@@ -357,7 +383,7 @@ export class CareerControl {
   private finishSurvey(s: Survey): void {
     const d = surveyPlanet(this.p, s);
     this.say(`${s.radius ? 'Planetary survey' : 'Survey'} of ${s.name} complete. Data worth about ${d.value} cr.`, 'good');
-    this.hooks.sound.comm();
+    this.hooks.sound.click('reward');
     this.checkComplete();
   }
 
@@ -525,7 +551,7 @@ export class CareerControl {
   }
 
   markers(): Marker[] {
-    const out: Marker[] = knownSignals(this.p, this.system).map((s) => ({ name: 'Unknown signal', pos: v3(s.pos), kind: 'signal' as const, selected: false }));
+    const out: Marker[] = this.signals().known.map((s) => ({ name: 'Unknown signal', pos: v3(s.pos), kind: 'signal' as const, selected: false }));
     for (const m of career(this.p).missions) {
       const t = missionTarget(m);
       if (t && t.system === this.system && m.pos) out.push({ name: t.name, pos: v3(t.pos), kind: 'mission', selected: false });
@@ -546,14 +572,14 @@ export class CareerControl {
       out.push({ job: m.id, name: '✦ ' + dest, pos: v3(gate?.pos ?? t.pos) });
     }
     if (this.distress) out.push({ name: `Distress: ${this.distress.npc.name}`, pos: this.distress.at });
-    knownSignals(this.p, this.system).forEach((s, i) => out.push({ name: `Signal ${i + 1}`, pos: v3(s.pos) }));
+    this.signals().known.forEach((s, i) => out.push({ name: `Signal ${i + 1}`, pos: v3(s.pos) }));
     return out;
   }
 
   /** Changes whenever the list from navs() would. */
   navsKey(): string {
     const jobs = career(this.p).missions.map(m => m.id + (m.got ? '+' : '')).join(',');
-    return `${this.system}|${jobs}|${knownSignals(this.p, this.system).map(s => s.id).join(',')}|${!!this.escort}|${!!this.distress}`;
+    return `${this.system}|${jobs}|${this.signals().known.map(s => s.id).join(',')}|${!!this.escort}|${!!this.distress}`;
   }
 
   /** True once after navs() changes. */
@@ -609,8 +635,8 @@ export class CareerControl {
     const lines = c.missions.filter(m => !excludePinned || m.id !== c.tracked).map(m => this.objective(m));
     if (this.distress) lines.unshift(`Distress: the ${this.distress.npc.name}  hull ${Math.round((this.distress.npc.hull / this.distress.npc.hullMax) * 100)}%  ~${this.distress.reward} cr`);
     if (c.found.length && this.world) {
-      const left = knownSignals(p, this.system).length;
-      lines.push(`${this.world.def.name} charted ${Math.round(explored(p, this.system) * 100)}%${left ? `, ${left} signal${left > 1 ? 's' : ''} unscanned` : ''}`);
+      const left = this.signals().known.length;
+      lines.push(`${this.world.def.name} charted ${Math.round(this.signals().share * 100)}%${left ? `, ${left} signal${left > 1 ? 's' : ''} unscanned` : ''}`);
     }
     if (c.data.length) lines.push(`Survey data: ${c.data.length} finding${c.data.length > 1 ? 's' : ''}, ~${c.data.reduce((a, d) => a + d.value, 0).toLocaleString('en')} cr`);
     return lines;
