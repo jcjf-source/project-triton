@@ -6,6 +6,7 @@ import './flight.css';
 import './station.css';
 import './photo.css';
 import './trials.css';
+import './docking.css';
 import { Game } from './game/game';
 import { enableOffline } from './game/offline';
 

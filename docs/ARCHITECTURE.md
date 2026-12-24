@@ -40,9 +40,11 @@ src/sim/            The rules. No three.js, no DOM. Fully unit-testable.
   backup.ts         Extra validation for imported pilot files
   rng.ts            mulberry32 step(), makeRng(), string hash()
 src/game/           Everything you see and hear
-  game.ts           Game: the state machine and frame loop (title, docked, flying, lane, transit, dead)
+  game.ts           Game: the state machine and frame loop (title, docked, flying, lane, transit, dead, cutscene)
   world.ts          World: builds one system's scene (sky, sun, planets, stations, gates, lanes, rock fields)
   stations.ts       Station shapes other than the classic ring (StationDef.style)
+  berth.ts          The hangar bay hung from every station, its doors, clamps and lights
+  docking.ts        Docking and launch scenes: shots, timing, letterbox and skip
   hazards.ts        The glowing cloud that marks a hazard zone
   landmarks.ts      Landmark meshes (SystemDef.landmarks): wrecks, buoys, mirror arrays, rigs, dead rings
   starchart-ui.ts   The star chart (J in flight, a tab when docked) and route plotting
@@ -98,7 +100,9 @@ tests/              Simulation, rendering settings, flight controls, navigation 
 
 **One system is loaded at a time.** `Game.enterSystem(id)` disposes the old `World` and builds a new one from `SYSTEMS[id]`, then rebuilds the player ship, NPCs, pirate zones and the nav list. Shared effects (`Shots`, `Sparks`) are recreated with each scene.
 
-**Game modes.** `title → docked ⇄ flying ⇄ lane`, `flying → transit → flying` (gates), `flying → dead → docked`. `Game.frame()` dispatches on the mode. `F` runs whatever `findUse()` found nearby: dock (650 m), gate (750 m) or lane (450 m).
+**Game modes.** `title → docked ⇄ flying ⇄ lane`, `flying → transit → flying` (gates), `flying → dead → docked`. Docking and launching pass through `cutscene` unless the pilot turned scenes off. `Game.frame()` dispatches on the mode. `F` runs whatever `findUse()` found nearby: dock (650 m), gate (750 m) or lane (450 m).
+
+**Docking scenes.** `approach()` plays a scene and calls `dock()` when it ends, so deliveries, story events and the save all wait until the ship is on the pad. `launch()` saves and plots the course first, then plays its scene, then hands over the helm and fires the story's launch beat. A `DockingScene` only answers where the ship and camera are at a given time; `Game.frameCutscene()` applies it. Nothing can hit the player meanwhile. Shots are written in bay space (see `berth.ts`), so they work at every station. Give a new station style a `DROP` there that clears its lowest wide parts.
 
 **Gates.** `enterGate()` records a `JumpRecord`, asks `afterJump()` what goes wrong (if anything), saves, then builds the destination behind the white flash while the `Tunnel` shader plays. `arrive()` puts you 420 m in front of the paired gate facing the system's first station, then applies the gate event.
 

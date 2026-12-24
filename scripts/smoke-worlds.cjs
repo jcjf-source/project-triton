@@ -38,6 +38,7 @@ async function check() {
         g.enterSystem(id);
         const port = g.world.def.stations[0];
         g.dock(port,true);
+        g.options.scenes = 'off'; // smoke-docking covers the scenes.
         g.launch(port);
         g.frame(.04);
         const { pumpBakes } = await import('/src/game/render/planet.ts');

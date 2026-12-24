@@ -846,6 +846,24 @@ export class Sound {
     this.panel.clamp(b.node, b.t, undock);
   }
 
+  /** Hangar doors: a heavy motor takes the load, runs, and stops against the frame. */
+  hangarDoors() {
+    if (!this.ctx) return;
+    const b = this.bus(undefined, 0, .5, .8);
+    this.voice(b.node, b.t, 'triangle', 38, 62, 1.9, .34, .25);
+    this.voice(b.node, b.t, 'sine', 118, 141, 1.8, .08, .3);
+    this.burst(b.node, b.t, 'lowpass', 260, 420, 1.9, .3, .9, .3);
+    this.voice(b.node, b.t + 1.85, 'sine', 74, 34, .5, .5);
+  }
+
+  /** Air and coolant let go around a ship on the pad. */
+  vent() {
+    if (!this.ctx) return;
+    const b = this.bus(undefined, 0, .4, .7);
+    this.burst(b.node, b.t, 'bandpass', 3400, 1300, 1.1, .16, .7, .05);
+    this.burst(b.node, b.t + .12, 'highpass', 5200, 3000, .7, .06, .7, .08);
+  }
+
   /** Scraped or rammed something. `strength` 0..1. */
   bump(strength: number) {
     if (!this.ctx) return;

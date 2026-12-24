@@ -74,7 +74,7 @@ export class Ui {
     const keys = (list: [string,string][]) => h('dl', { className: 'keymap' }, ...list.flatMap(([k,v]) => [h('dt', {}, k), h('dd', {}, v)]));
     this.modal('Flight manual',
       h('h3', {}, 'First run'),
-      h('p', {}, "Buy 10 rations at Low Harbor. Launch and follow the amber marker to Cutter’s Yard. Autopilot will slow down at the docks. Choose Dock to hand over the freight."),
+      h('p', {}, "Marta Quell sends you on your first jump. Launch from Low Harbor and follow the amber marker to the Verge Gate. Autopilot will take the lane for you. Use the gate, then come home and dock for your reward."),
       h('h3', {}, 'Getting around'),
       h('p', {}, 'Choose a destination in Nav and engage Auto, or steer by hand. Enter a marked lane for a faster ride. Plot interstellar routes on the star chart, then fly to the marked gate.'),
       h('h3', {}, 'Flight trials'),
@@ -116,6 +116,10 @@ export class Ui {
     const controls = h('select', {}, ...[['auto','Automatic'],['touch','Touch'],['mouse','Mouse and keys']].map(([value,label]) => h('option', { value }, label)));
     controls.value = o.controls;
     controls.onchange = () => { o.controls = controls.value as Preferences['controls']; apply(); };
+    const scenes = h('select', {}, ...[['auto','Automatic'],['full','Full'],['short','Short'],['off','Off']].map(([value,label]) => h('option', { value }, label)));
+    scenes.title = 'Automatic plays the full scene on your first visit to a station, then a short one.';
+    scenes.value = o.scenes;
+    scenes.onchange = () => { o.scenes = scenes.value as Preferences['scenes']; apply(); };
     const { choice, tier } = quality();
     const gfx = h('select', {}, ...['auto','low','medium','high'].map(value => h('option', { value },
       value === 'auto' && choice === 'auto' ? 'Auto (' + tier + ')' : value[0].toUpperCase() + value.slice(1))));
@@ -134,7 +138,7 @@ export class Ui {
       toggle('Touch stick on the right', 'swapHelm'),
       toggle('Invert pitch', 'invert'), toggle('Aim assistance', 'assist'),
       h('h3', {}, icon('eye'), 'Display'),
-      toggle('Reduce camera motion', 'calm'),
+      toggle('Reduce camera motion', 'calm'), field('Docking scenes', scenes),
       this.panel?.classList.contains('title') ? field('Graphics', gfx) : h('p', { className: 'note' }, 'Graphics on ' + tier + '. Change quality on the title screen.'),
       restart, h('button', { onclick: () => dialog.close() }, 'Done'));
     dialog.classList.add('settings');

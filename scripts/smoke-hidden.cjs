@@ -24,6 +24,7 @@ async function check() {
     const gates = await page.evaluate(async () => {
       const g = window.triton;
       g.renderer.setAnimationLoop(null);
+      g.options.scenes = 'off';
       // Run the game for a while and draw only the last frame. Software WebGL is slow.
       window.run = (n, go = () => true) => {
         const draw = g.post.draw;
@@ -110,12 +111,15 @@ async function check() {
       const back = await page.evaluate(async () => {
         const g = window.triton;
         const docked = [];
-        for (const st of g.world.def.stations) { g.dock(st, true); docked.push(g.mode); g.launch(st); g.frame(.05); }
+        // Leave each port through its hangar, scene and all.
+        g.options.scenes = 'full';
+        for (const st of g.world.def.stations) { g.dock(st, true); docked.push(g.mode); g.launch(st); run(120, () => g.cutscene); docked.push(g.mode); }
+        g.options.scenes = 'off';
         g.enterGate([...g.gateNavs.values()][0]);
         run(350, () => g.mode === 'transit');
         return { docked, system: g.world.def.id, gates: [...g.gateNavs.values()].map(x => x.id), mode: g.mode };
       });
-      assert(back.docked.every(m => m === 'docked'));
+      assert(back.docked.every((m, i) => m === (i % 2 ? 'flying' : 'docked')), back.docked.join());
       assert.equal(back.system, id.split('-')[0]);
       assert(back.gates.includes(id), 'The gate went back to sleep');
       assert.deepEqual(errors, []);

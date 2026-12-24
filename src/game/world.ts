@@ -16,6 +16,7 @@ import { driftParticles } from './trails';
 import { buildHazard } from './hazards';
 import { buildLandmark, LANDMARK_RADIUS } from './landmarks';
 import { buildStyledStation } from './stations';
+import { bayLamps, Berth } from './berth';
 
 export const v3 = (p: Vec3) => new THREE.Vector3(...p);
 
@@ -325,6 +326,8 @@ export class World {
   solids: Solid[] = [];
   rocks: Solid[] = [];
   lanes: Lane[] = [];
+  /** Each station's hangar, by station id. */
+  readonly berths = new Map<string, Berth>();
   readonly look: SystemLook;
   private animated: THREE.Object3D[] = [];
   /** How wrong this system's gates look. Set every frame from the pilot's seepage. */
@@ -423,8 +426,15 @@ export class World {
       scene.add(rim);
       return;
     }
+    const lamps = bayLamps();
+    scene.add(...lamps);
+    const mouths = def.lanes.flatMap(l => [l.from, l.to]);
+    const traffic = mouths.length ? mouths : def.gates.map(g => g.pos);
     for (const s of def.stations) {
       this.animate(buildStation(s));
+      const berth = new Berth(s, traffic, lamps);
+      this.berths.set(s.id, berth);
+      this.animate(berth.root);
       this.solids.push({ pos: v3(s.pos), r: 95 });
     }
     for (const h of def.hazards ?? []) this.animate(buildHazard(h));
