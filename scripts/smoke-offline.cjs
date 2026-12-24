@@ -65,6 +65,7 @@ async function check() {
     await page.tap('[data-tab=bar]');
     await page.tap('.supply');
     await page.tap('.launch');
+    await page.tap('.cutscene .skip');
     await page.tap('[data-key=KeyP]');
     await page.waitForSelector('.pause');
     await page.reload({ waitUntil: 'commit' });

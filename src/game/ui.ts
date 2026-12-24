@@ -116,6 +116,10 @@ export class Ui {
     const controls = h('select', {}, ...[['auto','Automatic'],['touch','Touch'],['mouse','Mouse and keys']].map(([value,label]) => h('option', { value }, label)));
     controls.value = o.controls;
     controls.onchange = () => { o.controls = controls.value as Preferences['controls']; apply(); };
+    const scenes = h('select', {}, ...[['auto','Automatic'],['full','Full'],['short','Short'],['off','Off']].map(([value,label]) => h('option', { value }, label)));
+    scenes.title = 'Automatic plays the full scene on your first visit to a station, then a short one.';
+    scenes.value = o.scenes;
+    scenes.onchange = () => { o.scenes = scenes.value as Preferences['scenes']; apply(); };
     const { choice, tier } = quality();
     const gfx = h('select', {}, ...['auto','low','medium','high'].map(value => h('option', { value },
       value === 'auto' && choice === 'auto' ? 'Auto (' + tier + ')' : value[0].toUpperCase() + value.slice(1))));
@@ -134,7 +138,7 @@ export class Ui {
       toggle('Touch stick on the right', 'swapHelm'),
       toggle('Invert pitch', 'invert'), toggle('Aim assistance', 'assist'),
       h('h3', {}, icon('eye'), 'Display'),
-      toggle('Reduce camera motion', 'calm'),
+      toggle('Reduce camera motion', 'calm'), field('Docking scenes', scenes),
       this.panel?.classList.contains('title') ? field('Graphics', gfx) : h('p', { className: 'note' }, 'Graphics on ' + tier + '. Change quality on the title screen.'),
       restart, h('button', { onclick: () => dialog.close() }, 'Done'));
     dialog.classList.add('settings');

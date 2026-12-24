@@ -21,6 +21,7 @@ import { Sound, type GunKind } from './audio';
 import { CareerControl } from './career';
 import { h } from './elements';
 import { BOLTS, MISSILE_DAMAGE, Missiles, Follower, Hauler, Passerby, Pirate, Ship, Shots, SHOT_SPEED, Sparks, Witness, type Npc } from './combat';
+import { DockingScene, SceneFrame, sceneLength, stance, type SceneKind } from './docking';
 import { Afterburner, CRUISE_CHARGE, IDLE, lead, type Controls } from './flight';
 import { localRoutes, type Nav } from './destinations';
 import { crossedFreeRing, crossedRing, fastestLane, followCourse, laneProgress, LANE_SPEED, plotCourse, remaining, type Course } from './navigation';
@@ -45,7 +46,7 @@ import { SystemCard } from './system-card';
 import { Ui } from './ui';
 import { v3, World, type Lane } from './world';
 
-type Mode = 'title' | 'docked' | 'flying' | 'lane' | 'transit' | 'dead';
+type Mode = 'title' | 'docked' | 'flying' | 'lane' | 'transit' | 'dead' | 'cutscene';
 interface Use { label: string; go: () => void }
 
 /** Flares per sortie; the station restocks them free when you dock. */
@@ -56,6 +57,8 @@ const LOCK_CONE = 0.42;
 const GUN_SOUND: Record<number, GunKind> = { 1: 'tack', 2: 'longnail', 3: 'sawtooth' };
 const GIMBAL = 0.55;
 const RESPAWN = 100;
+/** How far from the station a launch scene hands over the helm: past the hangar and its guide lights. */
+const LAUNCH_RANGE = 470;
 
 export class Game {
   private renderer: THREE.WebGLRenderer;
@@ -133,6 +136,11 @@ export class Game {
   private deadT = 0;
   private laneRide: { lane: Lane; s: number; sign: number; speed: number; ambush: number } | null = null;
   private transit: { gate: GateDef; t: number; length: number; wrong: Wrong | null; knocks: number; seep: number } | null = null;
+  /** The docking or launch scene on screen, and what happens once it ends. */
+  private cutscene: { scene: DockingScene; then: () => void } | null = null;
+  private sceneFrame: SceneFrame;
+  /** Scenes already played in full this session. */
+  private watched = new Set<string>();
   private counterSlip = 0;
   /** Returned copies still flying, and which jump each one is. */
   private copies = new Map<Npc, number>();
@@ -176,6 +184,7 @@ export class Game {
     apply();
     this.ui = new Ui(uiRoot, this.options, () => { apply(); storeOptions(this.options); });
     this.card = new SystemCard(uiRoot);
+    this.sceneFrame = new SceneFrame(uiRoot, () => this.cutscene?.scene.skip());
     this.career = new CareerControl({
       hud: this.hud, sound: this.sound, pilot: () => this.pilot, addNpc: n => this.addNpc(n),
       salvage: () => { this.storyLine = flightObjective(this.pilot, this.world.def.id); },
@@ -268,6 +277,7 @@ export class Game {
 
   private setMode(m: Mode): void {
     this.mode = m;
+    if (m !== 'cutscene') this.endCutscene();
     if (m !== 'flying') this.combatUntil = 0;
     this.redraw = true;
     this.world.scene.userData.menu = m === 'title' || m === 'docked';
@@ -277,7 +287,7 @@ export class Game {
     this.input.release();
     this.use = null;
     if (m !== 'flying' && m !== 'lane' && this.canopy) this.canopy.frame.visible = false;
-    this.canvas.classList.toggle('flying', !['title', 'docked'].includes(m));
+    this.canvas.classList.toggle('flying', !['title', 'docked', 'cutscene'].includes(m));
   }
 
   // ---------------------------------------------------------------- title, saving, pausing
@@ -510,6 +520,7 @@ export class Game {
       if (k === 'KeyP' || k === 'Escape' || k === 'KeyH' || k === 'KeyJ' || k === 'KeyL') this.resume();
       return;
     }
+    if (this.cutscene && ['KeyF', 'Space', 'Enter', 'Escape'].includes(k)) return this.cutscene.scene.skip();
     if (this.mode !== 'flying' && this.mode !== 'lane') return;
     if (k === 'KeyP' || k === 'Escape' || k === 'KeyH') return this.pause();
     if (this.trial && !['KeyB', 'Space', 'KeyZ'].includes(k)) return;
@@ -800,16 +811,30 @@ export class Game {
     }
   }
 
-  private dock(st: StationDef, quiet = false, notice?: string): void {
+  /** The pilot asked to dock. Everything that docking changes waits until the ship is on the pad. */
+  private approach(st: StationDef): void {
+    this.disengage();
     this.arrivalStart = this.hud.sequence;
+    this.clearance(st);
+    if (!this.playScene('dock', st, () => this.dock(st, false, undefined, true))) {
+      this.sound.clamp();
+      this.dock(st, false, undefined, true);
+    }
+  }
+
+  private clearance(st: StationDef): void {
+    const p = this.pilot;
+    this.hud.say(takeArmed(p, 'dock') ? wrongClearance(p, st.name) : `${st.name}: ${p.callsign}, cleared for bay ${1 + Math.floor(Math.random() * 12)}.`);
+    this.sound.comm();
+  }
+
+  /** `landed` when a scene, or the lack of one, has already covered the clearance and the clamps. */
+  private dock(st: StationDef, quiet = false, notice?: string, landed = false): void {
+    if (!landed) this.arrivalStart = this.hud.sequence;
     if (notice) this.hud.say(notice, 'warn');
     if (this.world.backdrop) this.enterSystem(this.world.def.id);
     const p = this.pilot;
-    if (!quiet) {
-      const line = takeArmed(p, 'dock') ? wrongClearance(p, st.name) : `${st.name}: ${p.callsign}, cleared for bay ${1 + Math.floor(Math.random() * 12)}.`;
-      this.hud.say(line);
-      this.sound.comm();
-    }
+    if (!quiet && !landed) this.clearance(st);
     const rumors = [...rumorsAt(st.id)];
     if (!quiet && takeArmed(p, 'bar')) rumors.unshift(wrongRumor(p));
     const log = quiet ? null : dockLog(p);
@@ -821,7 +846,7 @@ export class Game {
     if (!quiet) this.career.docked(st);
     rumors.unshift(...storyTalk(p, st.id));
     this.save();
-    if (!quiet) this.sound.clamp();
+    if (!quiet && !landed) this.sound.clamp();
     this.setMode('docked');
     this.sound.park(seepOf(p, this.world.def.id));
     this.disengage();
@@ -901,11 +926,108 @@ export class Game {
     b.dropCruise();
     s.mesh.visible = true;
     this.camQuat.copy(b.quat);
-    this.setMode('flying');
-    this.sound.clamp(true);
     this.hud.say(`${st.name}: Clear skies, ${this.pilot.callsign}.`);
-    const beat = storyBeat(this.pilot, 'launch', this.world.def.id);
-    if (beat.length) this.tell(beat);
+    const away = () => {
+      this.setMode('flying');
+      const beat = storyBeat(this.pilot, 'launch', this.world.def.id);
+      if (beat.length) this.tell(beat);
+    };
+    if (this.playScene('launch', st, away)) return;
+    this.sound.clamp(true);
+    away();
+  }
+
+  // ---------------------------------------------------------------- docking scenes
+
+  /** Starts a docking or launch scene. False when the pilot has them turned off. */
+  private playScene(kind: SceneKind, st: StationDef, then: () => void): boolean {
+    const berth = this.world.berths.get(st.id), key = `${kind}:${st.id}`;
+    const length = sceneLength(this.options.scenes, this.watched.has(key));
+    if (!berth || !length) return false;
+    if (length === 'full') this.watched.add(key);
+    const s = this.player, b = s.body;
+    this.setMode('cutscene');
+    // Nothing can reach the ship from here on, so clear away whatever was already in the air.
+    this.shots.clear();
+    this.missiles.clear();
+    for (const t of this.trails.values()) t.dispose();
+    this.trails.clear();
+    this.hud.clear();
+    b.drift = false;
+    b.dropCruise();
+    b.ang.set(0, 0, 0);
+    s.mesh.traverse(o => o.layers.set(0));
+    let handover;
+    if (kind === 'launch') {
+      const forward = b.forward(), speed = b.stats.speed * b.throttle;
+      b.pos.copy(v3(st.pos)).addScaledVector(forward, LAUNCH_RANGE);
+      b.vel.copy(forward).multiplyScalar(speed);
+      this.chase();
+      handover = {
+        pos: b.pos.clone(), quat: b.quat.clone(), speed,
+        view: { pos: this.camera.position.clone(), quat: this.camera.quaternion.clone(), fov: this.chaseFov() },
+      };
+    }
+    const scene = new DockingScene(berth, { kind, short: length === 'short', calm: this.calm, aspect: this.camera.aspect, handover, ...stance(s.mesh) });
+    this.cutscene = { scene, then };
+    this.sceneFrame.show(kind === 'dock' ? 'Docking' : 'Departing', st.name);
+    return true;
+  }
+
+  private endCutscene(): void {
+    if (!this.cutscene) return;
+    this.cutscene.scene.close();
+    this.cutscene = null;
+    this.sceneFrame.lift();
+  }
+
+  private frameCutscene(dt: number): void {
+    const { scene, then } = this.cutscene!, s = this.player, b = s.body, cam = this.camera;
+    this.pilot.playSeconds += dt;
+    for (const cue of scene.step(dt)) {
+      if (cue === 'clamp') this.sound.clamp();
+      if (cue === 'release') this.sound.clamp(true);
+      if (cue === 'doors') this.sound.hangarDoors();
+      if (cue === 'field') this.sound.whoosh(b.pos, .35);
+      if (cue === 'vent') {
+        this.sound.vent();
+        for (let i = 0; i < 14; i++) {
+          const a = i / 14 * Math.PI * 2, out = new THREE.Vector3(Math.cos(a), 0, Math.sin(a));
+          this.sparks.steam(b.pos.clone().addScaledVector(out, s.radius * .5).add(new THREE.Vector3(0, -3.5, 0)), out.multiplyScalar(9), 7);
+        }
+      }
+    }
+    const ship = scene.ship(), vel = scene.velocity();
+    b.pos.copy(ship.pos);
+    b.quat.copy(ship.quat);
+    b.vel.copy(vel);
+    s.syncMesh(dt);
+    // Civilian traffic keeps to its rounds. Anyone with guns waits for the pilot to have the helm.
+    for (const n of this.npcs) if (n instanceof Hauler) {
+      n.think(dt);
+      n.syncMesh(dt);
+    }
+    const view = scene.view();
+    cam.position.copy(view.pos);
+    cam.quaternion.copy(view.quat);
+    cam.fov = view.fov;
+    cam.updateProjectionMatrix();
+    cam.updateMatrixWorld();
+    scene.dress();
+    this.engineSound(false, vel.length(), true, seepOf(this.pilot, this.world.def.id));
+    this.sceneFrame.curtain(scene.curtain);
+    if (!scene.done) return;
+    // A skipped launch still ends where the full one does.
+    if (scene.kind === 'launch') {
+      const end = scene.finish();
+      b.pos.copy(end.pos);
+      b.quat.copy(end.quat);
+      b.vel.copy(b.forward()).multiplyScalar(b.stats.speed * b.throttle);
+      cam.fov = this.chaseFov();
+      this.chase();
+      s.syncMesh(0);
+    }
+    then();
   }
 
   private enterGate(gate: GateDef): void {
@@ -1445,7 +1567,7 @@ export class Game {
 
   private findUse(): Use | null {
     const at = this.player.body.pos, def = this.world.def;
-    for (const st of def.stations) if (v3(st.pos).distanceTo(at) < 650) return { label: `F  Dock at ${st.name}`, go: () => this.dock(st) };
+    for (const st of def.stations) if (v3(st.pos).distanceTo(at) < 650) return { label: `F  Dock at ${st.name}`, go: () => this.approach(st) };
     if (this.time - this.arrivedAt >= 2) {
       for (const g of def.gates) if (v3(g.pos).distanceTo(at) < 750) return { label: gatePrompt(this.pilot, g.id, SYSTEMS[g.to].name), go: () => this.enterGate(g) };
     }
@@ -1560,14 +1682,15 @@ export class Game {
     lens.hurt.value = this.hurt;
     this.storyFx = Math.max(0, this.storyFx - dt * 0.7);
     lens.wrong.value = Math.max(seep * 0.6, this.storyFx * 0.8) * (this.calm ? .24 : 1);
-    if (this.mode !== 'title') this.playRadio(dt);
+    if (this.mode !== 'title' && !this.cutscene) this.playRadio(dt);
     this.world.gateSeep.value = seep;
-    this.sound.score(this.world.def.id, this.mode === 'docked' ? 'dock' : this.mode === 'lane' ? 'lane'
-      : this.mode === 'flying' ? this.time < this.combatUntil ? 'combat' : 'flight' : 'silent');
+    this.sound.score(this.world.def.id, this.mode === 'docked' || this.cutscene?.scene.kind === 'dock' ? 'dock' : this.mode === 'lane' ? 'lane'
+      : this.mode === 'flying' ? this.time < this.combatUntil ? 'combat' : 'flight' : this.cutscene ? 'flight' : 'silent');
     if (held) return this.world.prepareMaps();
 
     if (this.mode === 'transit') return this.frameTransit(dt);
     if (this.mode === 'title' || this.mode === 'docked') this.frameOrbit();
+    else if (this.cutscene) this.frameCutscene(dt);
     else {
       const steps = Math.ceil(dt / .05);
       for (let i = 0; i < steps; i++) {
@@ -1838,17 +1961,26 @@ export class Game {
       this.canopy!.align(cam, b.ang, this.player.hull < 35, this.autopilot, this.calm);
       return;
     }
-    const rush = THREE.MathUtils.clamp(b.vel.length() / 420, 0, 1), lane = this.mode === 'lane' ? 1 : 0;
     this.camQuat.slerp(b.quat, 1 - Math.exp(-5.5 * dt));
-    const back = this.hullDef.camera * Math.max(1.16, 1.08 / cam.aspect);
-    cam.position.set(0, back * (cam.aspect < 1 ? .166 : .215), back + rush * 5).applyQuaternion(this.camQuat).add(b.pos);
-    cam.quaternion.copy(this.camQuat);
+    this.chase();
     if (!this.calm && this.hurt > 0.05) cam.position.add(new THREE.Vector3().randomDirection().multiplyScalar(this.hurt * 0.35));
     this.kick = Math.max(0, this.kick - dt * 6);
     if (!this.calm && this.kick > 0) cam.position.add(new THREE.Vector3(0, 0, this.kick * 0.6).applyQuaternion(this.camQuat));
-    const fov = this.calm ? 65 : 62 + rush * 8 + lane * 16;
-    cam.fov += (fov - cam.fov) * (1 - Math.exp(-3 * dt));
+    cam.fov += (this.chaseFov() - cam.fov) * (1 - Math.exp(-3 * dt));
     cam.updateProjectionMatrix();
     cam.updateMatrixWorld();
+  }
+
+  private get rush() { return THREE.MathUtils.clamp(this.player.body.vel.length() / 420, 0, 1); }
+
+  private chaseFov(): number {
+    return this.calm ? 65 : 62 + this.rush * 8 + (this.mode === 'lane' ? 16 : 0);
+  }
+
+  /** Sits the camera behind the ship. */
+  private chase(): void {
+    const cam = this.camera, back = this.hullDef.camera * Math.max(1.16, 1.08 / cam.aspect);
+    cam.position.set(0, back * (cam.aspect < 1 ? .166 : .215), back + this.rush * 5).applyQuaternion(this.camQuat).add(this.player.body.pos);
+    cam.quaternion.copy(this.camQuat);
   }
 }

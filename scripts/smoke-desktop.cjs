@@ -25,6 +25,11 @@ async function check() {
     await page.waitForFunction(() => window.triton?.world);
     await page.evaluate(() => window.triton.renderer.setAnimationLoop(null));
     const render = () => page.evaluate(() => window.triton.frame(.05));
+    // Leave a docking or launch scene by its own button, then let the fade finish.
+    const skip = async () => {
+      await page.locator('.cutscene .skip').click();
+      await page.evaluate(() => { for (let i = 0; i < 12 && window.triton.cutscene; i++) window.triton.frame(.05); });
+    };
     const key = k => page.keyboard.press(k);
     const click = selector => page.locator(selector).click();
     await page.fill('#callsign','Orbit');
@@ -39,6 +44,7 @@ async function check() {
     await page.waitForFunction(() => !window.triton.photo);
     await click('.supply');
     await click('.launch');
+    await skip();
     await render();
     assert(await page.isHidden('.deck'));
     await key('g');

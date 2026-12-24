@@ -20,6 +20,11 @@ async function check() {
     };
     const tap = selector => page.locator(selector).tap();
     const action = label => page.locator('.trial-actions').getByRole('button', { name: label }).tap();
+    // Leave a docking or launch scene by its own button, then let the fade finish.
+    const skip = async () => {
+      await page.locator('.cutscene .skip').tap();
+      await page.evaluate(() => { for (let i = 0; i < 12 && window.triton.cutscene; i++) window.triton.frame(.05); });
+    };
     const render = () => page.evaluate(() => window.triton.frame(.05));
     const save = () => page.evaluate(() => localStorage.getItem('project-triton.pilot'));
     await load();
@@ -119,6 +124,7 @@ async function check() {
     await tap('.course-sheet .tool');
     await tap('.saved .play');
     await tap('.launch');
+    await skip();
     await render();
     assert(await page.evaluate(() => window.triton.pilot.callsign === 'Longbow' && window.triton.hullDef.id === 'wren'));
     assert(await page.locator('[data-key=Fire]').isVisible());

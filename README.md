@@ -58,6 +58,10 @@ Choose **Flight trials** on the title screen for a timed run without risking you
 
 Use **Pause → Retry** or press **R** for a fresh start. Beat the gold, silver or bronze times or race your own splits. Best times are local to the browser and stored separately from career backups.
 
+### Docking scenes
+
+Docking and launching play a short scene through the station's hangar. You see it in full the first time you visit a station each session, then a shorter cut. Press **F**, **Space**, **Enter** or **Esc**, or tap **Skip**, to go straight to the station or the helm. **Settings → Docking scenes** can always play the full or short cut, or turn them off. With camera motion reduced, the camera holds still and shots fade into each other.
+
 ### Your pilot
 
 The game saves locally when you dock, launch, trade or jump. Continue returns to your last station. If the browser denies storage, a station warning tells you that your progress lasts only for this tab. Use **Station menu → Download pilot backup** before leaving. To move your pilot between devices, open **Pilot files** on the title screen and choose the JSON file. You can review the pilot and download the previous save before confirming a replacement.
@@ -122,7 +126,7 @@ The browser checks use Playwright with software WebGL. Run `npx playwright insta
 
 | Server | Checks |
 |---|---|
-| `npm run dev -- --port 5199 --strictPort` | `npm run smoke:desktop`, `npm run smoke:mobile`, `npm run smoke:gates`, `npm run smoke:sound`, `npm run smoke:worlds`, `npm run smoke:trials` |
+| `npm run dev -- --port 5199 --strictPort` | `npm run smoke:desktop`, `npm run smoke:mobile`, `npm run smoke:gates`, `npm run smoke:docking`, `npm run smoke:sound`, `npm run smoke:worlds`, `npm run smoke:trials` |
 | `npm run preview -- --port 5198 --strictPort` after building | `npm run smoke:offline` |
 
 Set `TRITON_URL` to override the server address, including a trailing slash. The default build URL for offline checks is `http://localhost:5198/project-triton/`. Set `TRITON_SHOTS` to a directory to capture each system during the worlds check. These tests emulate touch and graphics resets. Frame rates, thermal behaviour and platform-specific gestures still need checking on actual phones.

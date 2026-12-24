@@ -29,6 +29,11 @@ async function check() {
     const text = selector => page.locator(selector).innerText();
     const key = code => tap(`[data-key="${code}"]`);
     const tab = id => tap(`[data-tab="${id}"]`);
+    // Leave a docking or launch scene by its own button, then let the fade finish.
+    const skip = async () => {
+      await page.locator('.cutscene .skip').tap();
+      await page.evaluate(() => { for (let i = 0; i < 12 && window.triton.cutscene; i++) window.triton.frame(.05); });
+    };
     const render = () => page.evaluate(() => window.triton.frame(1/30));
     const step = n => page.evaluate(n => {
       const g = window.triton;
@@ -106,6 +111,7 @@ async function check() {
     await page.selectOption('.destination-picker select','hearth');
     await tap('.destination-picker button');
     await tap('.launch');
+    await skip();
     await render();
     assert.match(await text('.destination'),/Hearth Gate/);
     await key('KeyJ');
@@ -223,6 +229,7 @@ async function check() {
     assert(await page.locator('.lane-progress').isHidden());
     await render();
     await key('KeyF');
+    await skip();
     assert.equal(await text('.port h2'),"Cutter's Yard");
     assert.match(await text('.station .body'),/Rations for the Yard complete/);
     assert.match(await text('.station .body'),/400 cr/);
@@ -249,6 +256,7 @@ async function check() {
     await load();
     await tap('.saved .play');
     await tap('.launch');
+    await skip();
     await render();
     assert.equal(await page.evaluate(() => {
       const g = window.triton;

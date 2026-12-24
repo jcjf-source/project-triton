@@ -20,6 +20,7 @@ const URL = process.env.TRITON_URL ?? 'http://localhost:5199/';
     const out = {};
     const step = (n) => { for (let i = 0; i < n; i++) { try { g.frame(0.05); } catch (e) { return e.message; } } return null; };
     g.sound.start();
+    g.options.scenes = 'off'; // smoke-docking covers the scenes.
     const st = g.world.def.stations[0];
     g.dock(st, true); g.launch(st);
     g.pilot.cargo = { rations: 3 };
