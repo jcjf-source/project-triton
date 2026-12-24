@@ -49,7 +49,7 @@ export const FIELD_NOTES: Record<string, FieldNotes> = {
       ['cache', 'Sheets of pressure plate cut to fit a small cylinder. A welder has scratched a twelfth name into each one.'],
       ['derelict', 'An ore tug with its tow hook torn clean off. The strain gauge went past the red mark and stayed there for nine minutes.'],
       ['cache', 'A spare air pump and a child’s lunch tin full of bolts. A note on the lid reads “Bring Dad back the tin.”'],
-      ['wake', 'A tow ran from Rig Seven to the free clinic at Grindstone. The driver kept the load in the tug’s shadow the entire way.'],
+      ['wake', 'A tow ran from Rig Seven to the infirmary at Corvane Deep. The driver kept the load in the tug’s shadow the entire way.'],
     ],
     ending: 'Eleven miners signed the salvage claim for one damaged pressure vessel. The twelfth signed the receipt for a lunch tin.',
   },

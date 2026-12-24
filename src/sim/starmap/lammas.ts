@@ -55,7 +55,7 @@ export const lammas: SystemDef = {
     },
   ],
   lanes: [
-    { id: 'lammas-old-road', name: 'The Old Road', from: [-1500, 100, -1400], to: [-18300, 1100, -17400], rings: 10 },
+    { id: 'lammas-old-road', name: 'The Warden\'s Walk', from: [-1500, 100, -1400], to: [-18300, 1100, -17400], rings: 10 },
     { id: 'cider-run', name: 'Cider Run', from: [1700, -100, -1200], to: [13000, -800, -9400], rings: 7 },
   ],
   gates: [{ id: 'lammas-halden', name: 'Halden Gate', pos: [-20000, 1200, -19000], to: 'halden', toGate: 'halden-lammas' }],

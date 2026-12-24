@@ -21,8 +21,8 @@ export const isolde: SystemDef = {
       bar: 'The Mezzanine',
       blurb: 'Glass, marble and quiet carpets. The Combine\'s tower, where gate tolls turn into money.',
       pos: [0, 0, 0],
-      prices: { rations: 1.35, alloy: 1.2, coolant: 1.15, medicine: 0.75 },
-      economy: 'tourism',
+      prices: { rations: 1.35, alloy: 1.2, coolant: 1.15, medicine: 0.75, luxuries: 0.95 },
+      economy: 'capital',
       style: 'spire',
       rumors: [
         { who: 'Actuary', text: 'Gate insurance is the most profitable policy we write. Ships never go missing in a gate. Officially.' },
@@ -36,7 +36,7 @@ export const isolde: SystemDef = {
       bar: 'The Orangery',
       blurb: 'Orbital estates over a garden world, growing food for people who never ask what it costs.',
       pos: [-17000, 2000, -8500],
-      prices: { rations: 0.7, alloy: 1.3, coolant: 1.35, medicine: 1.15, luxuries: 0.75 },
+      prices: { rations: 0.7, alloy: 1.3, coolant: 1.35, medicine: 1.15 },
       economy: 'agri',
       rumors: [
         { who: 'Gardener', text: 'Two suns means two shadows. You stop noticing. Then one day you see three.' },
@@ -74,5 +74,8 @@ export const isolde: SystemDef = {
   fields: [],
   pirates: [{ pos: [12000, 800, 7500], count: 2 }],
   traffic: 0.9,
-  landmarks: [{ id: 'isolde-concord-mirror', name: 'Concord Mirror', kind: 'array', pos: [-4000, 7000, 14000], blurb: 'The Combine\'s orbital mirror, aimed so the Spire is never in shadow. It cost more than most systems.' }],
+  landmarks: [
+    { id: 'isolde-concord-mirror', name: 'Concord Mirror', kind: 'array', pos: [-4000, 7000, 14000], blurb: 'The Combine\'s orbital mirror, aimed so the Spire is never in shadow. It cost more than most systems.' },
+    { id: 'isolde-toll-arch', name: 'The Toll Arch', kind: 'ring', pos: [-11000, -2500, 13500], blurb: 'A gilded Combine toll ring beside the Hearth Lane. It bills every passing hull by the gram, and has never once refunded a gram.' },
+  ],
 };

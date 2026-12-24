@@ -69,5 +69,8 @@ export const undertow: SystemDef = {
   fields: [{ name: 'The Leavings', pos: [6000, -600, 13000], radius: 3000, count: 260 }],
   pirates: [{ pos: [11000, 300, 4000], count: 2 }],
   traffic: 0.35,
-  landmarks: [{ id: 'undertow-roll-call', name: 'Roll Call', kind: 'buoys', pos: [-9000, 3500, 7000], blurb: 'Twelve buoys, each reading out names. Everyone on the list is safe at home somewhere. That is why they are on the list.' }],
+  landmarks: [
+    { id: 'undertow-roll-call', name: 'Roll Call', kind: 'buoys', pos: [-9000, 3500, 7000], blurb: 'Twelve buoys, each reading out names. Everyone on the list is safe at home somewhere. That is why they are on the list.' },
+    { id: 'undertow-first-ferry', name: 'The First Ferry', kind: 'wreck', pos: [-2000, -2000, -16000], blurb: 'The ferry that brought the first spares, cut in two on purpose so nobody could fly it back. Both halves carry the same name.' },
+  ],
 };

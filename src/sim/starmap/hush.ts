@@ -23,7 +23,7 @@ export const hush: SystemDef = {
       bar: 'The Waiting Room',
       blurb: 'A beacon station, staffed by people who arrived and did not leave. They keep the lamps lit for whoever comes through next.',
       pos: [0, 0, 0],
-      prices: { rations: 1.5, alloy: 0.6, coolant: 1.3, medicine: 1.45 },
+      prices: { rations: 1.5, alloy: 0.6, coolant: 1.3, medicine: 1.45, machinery: 0.75, electronics: 0.8 },
       economy: 'frontier',
       style: 'beacon',
       rumors: [

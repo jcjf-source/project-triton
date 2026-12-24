@@ -928,8 +928,10 @@ export const BEATS: Beat[] = [
   { id: 'lm-rig-seven', on: 'landmark', at: 'corvane-rig-seven', minAct: 2, lines: [{ who: 'Rig Seven, automated', text: 'Shift change. Crew of nine reporting. Crew of nine reporting. Crew of nine reporting. Crew of nine.' }] },
   { id: 'lm-sunfarm', on: 'landmark', at: 'hearth-sunfarm', minAct: 3, lines: [{ who: 'Sunfarm keeper', text: 'Panel eleven casts two shadows when a ship goes through the Halden gate. We just farm round it.' }] },
   { id: 'lm-mirror', on: 'landmark', at: 'isolde-concord-mirror', minAct: 3, lines: [{ who: 'Concord Mirror', text: 'Billing event. Pattern {callsign}, entries {jumps}. Storage renewed. Thank you for travelling with Concourse.' }] },
+  { id: 'lm-toll-arch', on: 'landmark', at: 'isolde-toll-arch', minAct: 3, lines: [{ who: 'Toll Arch', text: 'Hull {callsign}, jump {jumps}: billed by the gram. Mass short of the last reading. Difference charged to storage.' }] },
   { id: 'lm-mothball', on: 'landmark', at: 'aurelian-mothball', minAct: 3, lines: [{ who: 'Mothballed cruiser', text: 'Crew aboard: zero. Crew aboard: forty. Crew aboard: zero. Crew aboard: forty.' }] },
   { id: 'lm-breakers', on: 'landmark', at: 'sol-proteus-breakers', minAct: 3, lines: [{ who: 'Shipbreaker', text: "That hull on the end? Your registry. Came out of the Triton Gate last week, nobody in it. We won't cut it. You want it back?" }] },
+  { id: 'lm-triton-taps', on: 'landmark', at: 'sol-triton-taps', minAct: 2, lines: [{ who: 'Tap foreman', text: "Every plume on Triton leans the same way, toward the gate. Been that way since the gate went quiet. We just angle the collectors." }] },
   { id: 'lm-dead-buoys', on: 'landmark', at: 'hush-dead-buoys', lines: [{ who: VOICE, text: '...thirty-nine. Forty. Forty-one. Forty-one. Forty-one.' }] },
 ];
 

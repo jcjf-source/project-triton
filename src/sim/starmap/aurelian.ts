@@ -61,5 +61,5 @@ export const aurelian: SystemDef = {
   pirates: [],
   traffic: 0.7,
   hazards: [{ id: 'aurelian-corona-wash', name: 'Corona Wash', kind: 'radiation', pos: [-8500, -2000, 12500], radius: 4000 }],
-  landmarks: [{ id: 'aurelian-mothball', name: 'Mothball Line', kind: 'wreck', pos: [-6000, -3000, -9000], blurb: 'A cruiser stripped for parts and left in parking orbit. The yards take another plate off every month.' }],
+  landmarks: [{ id: 'aurelian-mothball', name: 'Mothball Line', kind: 'wreck', pos: [-6000, -3000, -9000], blurb: 'Retired warships in parking orbit, rails dark. The yards strip a plate off every hull on the line each month, except the Vigil. Nobody is cleared to board the Vigil.' }],
 };
