@@ -1,6 +1,6 @@
 # Campaign: The Ledger
 
-**Spoilers, all of them.** The story data lives in `src/sim/campaign.ts`.
+**Spoilers, all of them.** The story rules live in `src/sim/campaign.ts`, and the chapters act by act in `src/sim/story/`. The campaign is being expanded to about 12 hours; `tests/playtime.test.ts` models how long it takes.
 
 ## The truth, in one paragraph
 
@@ -12,7 +12,7 @@ Each act moves the gates from "odd" to "personal" to "everyone".
 
 | Act | Feeling | What you learn |
 |---|---|---|
-| I. Freight | Ordinary hauling, small oddities | The inner ring wears out. Farrow logs more hails than ships. Your own hail came out of the gate while you were arriving somewhere else. |
+| I. Freight | Ordinary hauling, small oddities | Gate control logs your first jump twice. A Free Captain saw you on a lane before you flew it. The inner ring wears out, and Farrow logs more hails than ships. A Sunfarm panel casts a shadow toward the sun. A recorder from next week. A thrown-away ring piece hums your name. |
 | II. The Echo | It's about you | The gates show you yourself. Saint Brannoc's ward six holds pilots who arrived twice. One of them has your callsign, and it escapes in your old paint. |
 | III. The Company | Someone knows | Ada Wren explains what a gate does. Concourse Transit sends auditors after you. A gate inspector traces every gate's carrier signal to Triton. The Project files say "We are counting." |
 | IV. Triton | It's everyone | The recorder buoy has the crew's voices. Hask is alive at the test site. Your past selves come out of the Triton Gate to meet you. |
@@ -20,22 +20,35 @@ Each act moves the gates from "odd" to "personal" to "everyone".
 
 ## Missions
 
-1. **Rations for the Yard** (Low Harbor, Cutter's Yard): the tutorial run, with Marta Quell and the foreman Dace.
-2. **The Inner Ring**: alloy for Concourse at Farrow Relay. Ines Varga logs your hail twice.
-3. **More Hails Than Ships**: park near the Halden Gate so Ines can record it, jump, come back. She plays you your own hail.
-4. **Something in the Gap**: keep jumping until the gates show you something (or 8 jumps pass). Ines sends you to Saint Brannoc.
-5. **Frequent Traveller**: coolant for ward six. Dr. Moraine explains the second arrivals. A patient has your name. Ward six opens.
-6. **Ward Six**: destroy the escaped copy of you (flies your old ship, paint and loadout). Its recorder matches yours.
-7. **Weighing Ghosts** (Glasswing): Dr. Okon at the Parallax Observatory weighs ships by how the ice rings. Every ship leaves a gate 0.4 g lighter. A reading at the Hush Gate picks up the counting voice through her instruments.
-8. **Eleven Years**: medicine for Ada Wren, who explains what a gate really does.
-9. **Company Business**: Mr. Teller from Concourse offers 3,000 cr to stop asking. Take it or refuse; the auditors come either way, and Ines, Director Vey and Hask all remember which you chose.
-10. **The Plaque**: Pell the gate inspector traces the carrier signal to Triton. The road to Sol runs through Isolde.
-11. **The Floor With No Button** (Isolde): Director Vey shows you the gate records department in Concord Spire and explains the storage billing. Combine enforcers at the Aurelian Gate. Then on to Sol and the archive at Meridian Ring.
-12. **Day One**: the recorder buoy above Earth. Hask's log: forty went through, forty-one came back.
-13. **Halvorsen Memorial**: Triton Station, then the old test site, where Hask, the forty-first, is waiting.
-14. **The First Gate**: fly to the Triton Gate. Six of your past selves come out of it in three waves, the oldest last.
-15. **The Lantern**: go through to Hush. Meet the you from your first jump, and Nadia Halvorsen, the test pilot.
-16. **The Ledger**: the choice.
+### Act I: Freight
+
+1. **First Light** (Halden, Verge): Marta won't give freight to a pilot with zero jumps. Ride the Main Lane, take the Verge Gate and come straight back. Verge control sees you arrive twice; Halden control says the ring has to get to know you.
+2. **Rations for the Yard** (Low Harbor, Cutter's Yard): ten crates for Dace. The rocks round the Yard ring every time a ship jumps.
+3. **Lane Thieves** (escort): fly with Marta's convoy, Patient Margaret, up the Main Lane while Free Captains attack in two waves. Sorrel Vane hails you mid-fight and says you flew this lane yesterday. Marta has your fuel receipt from the bar.
+4. **The Inner Ring**: alloy for Concourse at Farrow Relay. Ines Varga logs your hail twice.
+5. **More Hails Than Ships** (hold): hold by the Halden Gate for 40 seconds while Ines records the empty ring, then jump. She plays you your own hail.
+6. **Harvest Run** (timed, Hearth): twelve coolant to Haymarket inside eight minutes of flying, or the crop spoils and you try again with the north bays. Hollis Penn shows you panel eleven of the Sunfarm, which casts a second shadow toward the sun whenever a ship uses the Halden gate.
+7. **Sorrel's Offer** (collect, choice, Brackwater): salvage six canisters from the Leviathan with Sorrel. One holds her flight recorder, dated next week. Give it to her or keep it.
+8. **Dace's Ring** (collect): pick up eight thrown-away ring pieces by the Verge Gate. They're warm, worn like old stairs, and one of them hums your callsign and jump count.
+
+### Act II: The Echo
+
+9. **Something in the Gap**: keep jumping until the gates show you something (or 8 jumps pass). Ines sends you to Saint Brannoc.
+10. **Frequent Traveller**: coolant for ward six. Dr. Moraine explains the second arrivals. A patient has your name. Ward six opens.
+11. **Ward Six**: destroy the escaped copy of you (flies your old ship, paint and loadout). Its recorder matches yours.
+12. **Weighing Ghosts** (Glasswing): Dr. Okon at the Parallax Observatory weighs ships by how the ice rings. Every ship leaves a gate 0.4 g lighter. A reading at the Hush Gate picks up the counting voice through her instruments.
+
+### Acts III to V (being expanded next)
+
+13. **Eleven Years**: medicine for Ada Wren, who explains what a gate really does.
+14. **Company Business**: Mr. Teller from Concourse offers 3,000 cr to stop asking. Take it or refuse; the auditors come either way, and Ines, Director Vey and Hask all remember which you chose.
+15. **The Plaque**: Pell the gate inspector traces the carrier signal to Triton. The road to Sol runs through Isolde.
+16. **The Floor With No Button** (Isolde): Director Vey shows you the gate records department in Concord Spire and explains the storage billing. Combine enforcers at the Aurelian Gate. Then on to Sol and the archive at Meridian Ring.
+17. **Day One**: the recorder buoy above Earth. Hask's log: forty went through, forty-one came back.
+18. **Halvorsen Memorial**: Triton Station, then the old test site, where Hask, the forty-first, is waiting.
+19. **The First Gate**: fly to the Triton Gate. Six of your past selves come out of it in three waves, the oldest last.
+20. **The Lantern**: go through to Hush. Meet the you from your first jump, and Nadia Halvorsen, the test pilot.
+21. **The Ledger**: the choice.
 
 ## Endings
 
@@ -53,11 +66,11 @@ Each ending gets a short epilogue chapter, so the choice lands somewhere you can
 
 ## Again
 
-After an ending, the Journal offers **Go through again**. The story restarts from Marta's ration run, but your journal and the anomalies you've seen are kept. People half remember you: Marta thinks she knows you, Ines has had this conversation before, your chart is already in Moraine's desk, the first-day you at the Lantern has company, and Hask has watched you stand there before.
+After an ending, the Journal offers **Go through again**. The story restarts from your first jump, but your journal and the anomalies you've seen are kept. People half remember you: Marta thinks she knows you, Ines has had this conversation before, your chart is already in Moraine's desk, the first-day you at the Lantern has company, and Hask has watched you stand there before.
 
 ## Between missions
 
-`BEATS` are one-off moments that keep the dread building while you're off doing other things. They include a voice that says "one" after your very first jump, gate control seeing you inbound twice, and a bartender who saw you an hour ago. There are teasers if you reach the Memorial, Hush or the Lantern before the story sends you there. Every landmark on the map also has something to say once you're in Act II or later: the Verge survey beacons are awaiting collection of a ship with your callsign, and the Proteus shipbreakers have a hull with your registry that came out of the Triton Gate empty.
+`BEATS` are one-off moments that keep the dread building while you're off doing other things. They include gate control seeing you inbound twice, and a bartender who saw you an hour ago. There are teasers if you reach the Memorial, Hush or the Lantern before the story sends you there. Every landmark on the map also has something to say once you're in Act II or later: the Verge survey beacons are awaiting collection of a ship with your callsign, and the Proteus shipbreakers have a hull with your registry that came out of the Triton Gate empty.
 
 ## How it works in code
 
