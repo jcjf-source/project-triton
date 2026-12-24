@@ -13,10 +13,11 @@ import { SYSTEMS } from './systems';
 import { baseMult, GOODS } from './trade';
 import type { GateDef, GoodId, StationDef, SystemDef, Vec3 } from './types';
 import { dread, type Wrong } from './seepage';
-import { ADA, ASTRO, CLERK, DACE, HASK, INES, MARTA, MORAINE, NADIA, VOICE } from './story/cast';
+import { ADA, ASTRO, DACE, HASK, INES, MARTA, MORAINE, NADIA, VOICE } from './story/cast';
 import { ACT_1 } from './story/act1';
 import { ACT_2 } from './story/act2';
 import { ACT_3 } from './story/act3';
+import { ACT_4 } from './story/act4';
 export { VOICE };
 
 // ---------------------------------------------------------------- data shapes
@@ -226,100 +227,7 @@ export const CAMPAIGN: Mission[] = [
 
   ...ACT_3,
 
-  // ================================================================ ACT IV: TRITON
-  {
-    id: 'sealed',
-    act: 4,
-    title: 'Sealed for a Hundred Years',
-    reward: 1500,
-    secret: "The Project Triton test log is one page long. Its last line reads: 'We are counting. If we stop counting we lose track of which one is us.'",
-    objectives: [
-      {
-        kind: 'deliver', station: 'meridian-ring', good: 'coolant', qty: 8, hint: 'Bribe the archive clerk at Meridian Ring, in Earth orbit, with 8 coolant.',
-        say: [
-          { who: CLERK, text: "The Triton box. Forty crew, Directorate and civilian. Lead was a Dr. Oren Hask, pilot was a Nadia Halvorsen. The test log is one page long." },
-          { who: CLERK, text: "Gate test, day one: the crew went through and back four thousand one hundred and thirteen times. In one day. Then the log stops." },
-          { who: CLERK, text: "Last line, handwritten: 'We are counting. If we stop counting we lose track of which one is us.'" },
-          { who: CLERK, text: "There's a recorder buoy from the Project still parked in high orbit. The Company never collected it. I'd want to know what it heard." },
-        ],
-      },
-    ],
-  },
-  {
-    id: 'buoy',
-    act: 4,
-    title: 'Day One',
-    reward: 2500,
-    secret: 'Forty crew went through the first gate 4,113 times in one day, and forty-one came back. Their voices are still on the carrier signal, counting.',
-    objectives: [
-      {
-        kind: 'reach', system: 'sol', spot: { anchor: 'meridian-ring', offset: [3200, 1800, -2600] }, label: 'Triton recorder buoy', radius: 400,
-        hint: 'Find the old Project Triton recorder buoy above Earth.',
-        say: [
-          { who: 'Recorder, Dr. Hask', text: "Jump one hundred and six. Everyone reports nominal. Everyone reports feeling exactly like themselves." },
-          { who: 'Recorder, Dr. Hask', text: "Jump two thousand and nine. Nadia says there's someone else on the ring channel. She says it's her. We've started numbering ourselves." },
-          { who: 'Recorder, Dr. Hask', text: "Jump four thousand one hundred and thirteen. Forty of us went through. Forty-one came back. Nobody can agree which one is extra. We can hear all of us now. Somebody has to stay and keep count." },
-          { who: VOICE, text: '...{jumps}. {callsign}, {jumps}. We have you.' },
-        ],
-      },
-      {
-        kind: 'dock', station: 'meridian-ring', hint: 'Return to Meridian Ring.',
-        say: [
-          { who: CLERK, text: "You look terrible. The test site is still out by Neptune. Halvorsen Memorial, after the pilot. Forty-one names on the wall. Nobody visits. Nobody's meant to." },
-          { who: CLERK, text: "One more thing from the box. Hask's personnel file was updated last year. By Hask." },
-        ],
-      },
-    ],
-  },
-  {
-    id: 'memorial',
-    act: 4,
-    title: 'Halvorsen Memorial',
-    reward: 2500,
-    secret: 'Oren Hask is still alive at the old test site. He has been counting every jump anyone has ever made.',
-    objectives: [
-      {
-        kind: 'dock', station: 'triton-station', hint: 'Fly out to Triton Station, beside Neptune.',
-        say: [
-          { who: 'Triton Station control', text: "{callsign}, you're cleared. Memorial traffic? We don't get memorial traffic. Mind the Triton Gate on your way. Don't fly through it. Nobody flies through it." },
-        ],
-      },
-      {
-        kind: 'dock', station: 'halvorsen-memorial', hint: 'Dock at Halvorsen Memorial, the old Project Triton test site.',
-        say: [
-          { who: HASK, text: "A visitor. And one who counts, I can hear it on you. Sit down, {callsign}." },
-          { who: HASK, text: "I'm Hask. Number four thousand one hundred and thirteen. Forty went through on day one and forty-one came back. I'm the forty-first. The spare. So I stayed out here to keep the ledger." },
-          { who: HASK, text: "The Directorate knows. That's why the gates sit out past Neptune. They told everyone it was gravity." },
-          { who: HASK, text: "Every jump in the network passes through the first gate. That one, out the window. A ship goes in, a ship comes out, and the old one stays in the gap, awake. That's the seep. The gap is full. It's leaking." },
-          { who: HASK, text: "You've jumped {jumps} times. That's {jumps} of you in there. Some of them want out. Some of them are coming for you right now. Go and look at the Triton Gate. Take your guns.", fx: 'knock' },
-          { who: HASK, text: "Better guns than those, if you can. They come in waves, and they'll be flying whatever you flew when they were made.", if: 'weak-guns' },
-        ],
-      },
-    ],
-  },
-  {
-    id: 'first-gate',
-    act: 4,
-    title: 'The First Gate',
-    reward: 5000,
-    secret: "The pilot who left Low Harbor on your first day never arrived anywhere. Everyone who flies is somebody's copy.",
-    objectives: [
-      {
-        kind: 'reach', system: 'sol', spot: { anchor: 'sol-hush', offset: [0, 400, 1600] }, label: 'The Triton Gate', radius: 600,
-        hint: 'Fly to the Triton Gate, the first gate ever built.',
-        say: [{ who: VOICE, text: "One. Two. Three. Four. Five. Six. Seven. ...{jumps}. Hello, {callsign}. We've been waiting for the rest of us." }],
-      },
-      {
-        kind: 'destroy', system: 'sol', spot: { anchor: 'sol-hush', offset: [900, 400, 2400] }, label: 'Your past selves', name: '{callsign}', count: 6, mirror: true, waves: 3,
-        between: [
-          { who: VOICE, text: "That was jump {jumps}. Or near enough. There are more of us. There are always more of us." },
-          { who: HASK, text: "Hold on. The last ones are the oldest. They remember the least, and they want it most." },
-        ],
-        hint: 'Survive your past selves.',
-        say: [{ who: HASK, text: "They'll be back. They've nowhere else to be. If you want to see where they live, go through. I'll meet you at the Lantern. I've been once." }],
-      },
-    ],
-  },
+  ...ACT_4,
 
   // ================================================================ ACT V: THE GAP
   {
@@ -858,6 +766,9 @@ export function storySoFar(p: Pilot): { title: string; lines: Line[] }[] {
     const said: Line[] = [];
     m.objectives.forEach((o, j) => {
       if (i === s.mission && j >= s.step) return;
+      // What was said along the way, then what was said at the end.
+      if ('during' in o) said.push(...(o.during ?? []));
+      if ('between' in o) said.push(...(o.between ?? []));
       said.push(...(o.say ?? []));
       if (o.kind === 'choose') {
         const picked = o.options.find((c) => s.flags.includes(c.flag));

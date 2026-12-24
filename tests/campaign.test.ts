@@ -50,7 +50,7 @@ describe('campaign data', () => {
     const ledger = CAMPAIGN.find((m) => m.id === 'ledger')!;
     const choice = ledger.objectives.at(-1)!;
     if (choice.kind !== 'choose') throw new Error('the ledger should end on a choice');
-    const codas = CAMPAIGN.filter((m) => m.requires);
+    const codas = CAMPAIGN.filter((m) => m.requires?.startsWith('ending-'));
     expect(codas.map((m) => m.requires).sort()).toEqual(choice.options.map((c) => c.flag).sort());
     expect(CAMPAIGN.indexOf(ledger)).toBe(CAMPAIGN.length - codas.length - 1);
     for (const m of CAMPAIGN.slice(1)) if (m !== ledger) expect(m.secret, m.id).toBeTruthy();
@@ -120,8 +120,8 @@ describe('playing the campaign', () => {
       const before = p.credits;
       const notes = playThrough(p, ending);
       expect(storyDone(p)).toBe(true);
-      expect(storyOf(p).flags).toEqual(['gave-recorder', 'tomas-home', 'refused-teller', 'sided-brandt', `ending-${ending}`]);
-      const played = CAMPAIGN.filter((m) => !m.requires || m.requires === `ending-${ending}`);
+      expect(storyOf(p).flags).toEqual(['gave-recorder', 'tomas-home', 'refused-teller', 'sided-brandt', 'escort-charge', `ending-${ending}`]);
+      const played = CAMPAIGN.filter((m) => !m.requires || storyOf(p).flags.includes(m.requires));
       expect(p.credits).toBe(before + played.reduce((a, m) => a + m.reward, 0));
       expect(journal(p)).toHaveLength(played.filter((m) => m.secret).length + 1);
       // Templates are filled in, and the pilot is addressed by name.
@@ -148,6 +148,12 @@ describe('playing the campaign', () => {
     expect(said('keep-logs')).toContain("You're on a Combine list");
     expect(said('refuse')).toContain('This is me paying it back');
     expect(said('keep-recorder')).not.toContain('This is me paying it back');
+    // Act IV: each choice has its own chapters.
+    expect(said('keep-logs')).toContain('Patrol two, sweep complete');
+    expect(said('refuse')).not.toContain('Patrol two, sweep complete');
+    expect(said('defend-memorial')).toContain("They're shooting at the names");
+    expect(said('defend-memorial')).not.toContain('Get to the Memorial');
+    expect(said('refuse')).toContain('Get to the Memorial');
   });
 
   it('changes how loud the gates are depending on the ending', () => {
@@ -319,7 +325,7 @@ describe('helping you along', () => {
     expect(storySoFar(p)).toEqual([]);
     playThrough(p, 'open');
     const so = storySoFar(p);
-    expect(so.map((s) => s.title)).toEqual(CAMPAIGN.filter((m) => (!m.requires || m.requires === 'ending-open') && m.objectives.some((o) => o.say?.length)).map((m) => m.title));
+    expect(so.map((s) => s.title)).toEqual(CAMPAIGN.filter((m) => (!m.requires || storyOf(p).flags.includes(m.requires)) && m.objectives.some((o) => o.say?.length)).map((m) => m.title));
     const ledger = so.find((s) => s.title === 'The Ledger')!;
     expect(ledger.lines.at(-1)!.text).toContain('What did you do?');
     expect(so.at(-1)!.title).toBe('Homecoming');

@@ -51,12 +51,13 @@ function whereIs(o: Objective, here: At): At {
 
 export interface Estimate { total: number; byAct: Record<number, number>; byMission: { id: string; act: number; seconds: number }[] }
 
-/** Seconds for one playthrough ending on `ending`. */
-export function estimate(ending = 'close'): Estimate {
+/** Seconds for one playthrough ending on `ending`, taking the first option of every other choice. */
+export function estimate(ending = 'close', flags = ['sided-brandt', 'escort-charge']): Estimate {
+  const chosen = new Set([...flags, `ending-${ending}`]);
   let here: At = { sys: 'halden', pos: SYSTEMS.halden.stations[0].pos };
   const out: Estimate = { total: 0, byAct: {}, byMission: [] };
   for (const m of CAMPAIGN) {
-    if (m.requires && m.requires !== `ending-${ending}`) continue;
+    if (m.requires && !chosen.has(m.requires)) continue;
     let t = 0;
     for (const o of m.objectives) {
       const to = whereIs(o, here);
@@ -91,7 +92,7 @@ describe('playtime', () => {
   });
 
   it('fills each rebuilt act with varied play, not just hauling', () => {
-    for (const act of [1, 2, 3]) {
+    for (const act of [1, 2, 3, 4]) {
       const kinds = new Set(CAMPAIGN.filter((m) => m.act === act).flatMap((m) => m.objectives.map((o) => (o.limit ? 'timed' : o.kind))));
       expect(kinds.size, `act ${act}: ${[...kinds].join(', ')}`).toBeGreaterThanOrEqual(8);
     }
@@ -99,6 +100,6 @@ describe('playtime', () => {
 
   it('is long enough for every ending', () => {
     // Raised as each act of the long campaign lands; the target is about 12 hours.
-    for (const ending of ['close', 'open', 'stay']) expect(estimate(ending).total / 3600, ending).toBeGreaterThan(4.3);
+    for (const ending of ['close', 'open', 'stay']) expect(estimate(ending).total / 3600, ending).toBeGreaterThan(4.8);
   });
 });
