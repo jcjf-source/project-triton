@@ -13,8 +13,8 @@ Each act moves the gates from "odd" to "personal" to "everyone".
 | Act | Feeling | What you learn |
 |---|---|---|
 | I. Freight | Ordinary hauling, small oddities | Gate control logs your first jump twice. A Free Captain saw you on a lane before you flew it. The inner ring wears out, and Farrow logs more hails than ships. A Sunfarm panel casts a shadow toward the sun. A recorder from next week. A thrown-away ring piece hums your name. |
-| II. The Echo | It's about you | The gates show you yourself. Saint Brannoc's ward six holds pilots who arrived twice. One of them has your callsign, and it escapes in your old paint. |
-| III. The Company | Someone knows | Ada Wren explains what a gate does. Concourse Transit sends auditors after you. A gate inspector traces every gate's carrier signal to Triton. The Project files say "We are counting." |
+| II. The Echo | It's about you | The gates show you yourself. Saint Brannoc's ward six holds pilots who arrived twice, and one of them escapes in your old paint. A miner and a Free Captain each meet their second self. A hull plate comes back from jumps you haven't made. Ada Wren explains what a gate does, and Concourse sends auditors. |
+| III. The Company | Someone knows | A gate inspector traces every gate's carrier signal to Triton. The Project files say "We are counting." |
 | IV. Triton | It's everyone | The recorder buoy has the crew's voices. Hask is alive at the test site. Your past selves come out of the Triton Gate to meet you. |
 | V. The Gap | Choose | Through the Triton Gate is the Lantern, where the kept copies wait. You meet the you from your very first jump. Then you decide what happens to the ledger. |
 
@@ -36,19 +36,23 @@ Each act moves the gates from "odd" to "personal" to "everyone".
 9. **Something in the Gap**: keep jumping until the gates show you something (or 8 jumps pass). Ines sends you to Saint Brannoc.
 10. **Frequent Traveller**: coolant for ward six. Dr. Moraine explains the second arrivals. A patient has your name. Ward six opens.
 11. **Ward Six**: destroy the escaped copy of you (flies your old ship, paint and loadout). Its recorder matches yours.
-12. **Weighing Ghosts** (Glasswing): Dr. Okon at the Parallax Observatory weighs ships by how the ice rings. Every ship leaves a gate 0.4 g lighter. A reading at the Hush Gate picks up the counting voice through her instruments.
+12. **Crew of Nine** (hold, choice, escort, Corvane): Rig Seven reports nine crew and the roster has eight. The ninth is Tomas Reyes, left behind when Tomas went home through a gate. Take him home to his wife Mira and the other Tomas, or to Moraine's ward; claim jumpers hit the shuttle on the way.
+13. **Weighing Ghosts** (hold, Glasswing): Dr. Okon weighs you at the Hush Gate for 45 seconds. Every ship leaves a gate 0.4 g lighter, and the counting voice comes through her instruments.
+14. **Two Sorrels** (fight, tail, Brackwater): a second Sorrel came out of the Brackwater gate and found herself asleep in her own bunk. Drive off her wing, then tail her to Saltmarsh Still without being seen. What the Captains say depends on whether you gave Sorrel her recorder.
+15. **Newer Than It Should Be** (hold, Glasswing): Wick the fence sells salvage from Hush, from ships still flying. One plate has your registry. Lumen's lab finds thirty-one more transit scars on it than your ship has.
+16. **Eleven Years**: medicine for Ada Wren, who explains what a gate really does, and asks you to fetch her old ship's logs.
+17. **The Long Way** (collect, hold, deep Verge): five log cores from Ada's drifting ship, Patience. In eleven years she never jumped, and every gate she passed was counting everyone else. "It's a turnstile."
+18. **Company Business**: Mr. Teller from Concourse offers 3,000 cr to stop asking. Take it or refuse; the auditors come either way, and Ines, Director Vey and Hask all remember which you chose.
 
 ### Acts III to V (being expanded next)
 
-13. **Eleven Years**: medicine for Ada Wren, who explains what a gate really does.
-14. **Company Business**: Mr. Teller from Concourse offers 3,000 cr to stop asking. Take it or refuse; the auditors come either way, and Ines, Director Vey and Hask all remember which you chose.
-15. **The Plaque**: Pell the gate inspector traces the carrier signal to Triton. The road to Sol runs through Isolde.
-16. **The Floor With No Button** (Isolde): Director Vey shows you the gate records department in Concord Spire and explains the storage billing. Combine enforcers at the Aurelian Gate. Then on to Sol and the archive at Meridian Ring.
-17. **Day One**: the recorder buoy above Earth. Hask's log: forty went through, forty-one came back.
-18. **Halvorsen Memorial**: Triton Station, then the old test site, where Hask, the forty-first, is waiting.
-19. **The First Gate**: fly to the Triton Gate. Six of your past selves come out of it in three waves, the oldest last.
-20. **The Lantern**: go through to Hush. Meet the you from your first jump, and Nadia Halvorsen, the test pilot.
-21. **The Ledger**: the choice.
+19. **The Plaque**: Pell the gate inspector traces the carrier signal to Triton. The road to Sol runs through Isolde.
+20. **The Floor With No Button** (Isolde): Director Vey shows you the gate records department in Concord Spire and explains the storage billing. Combine enforcers at the Aurelian Gate. Then on to Sol and the archive at Meridian Ring.
+21. **Day One**: the recorder buoy above Earth. Hask's log: forty went through, forty-one came back.
+22. **Halvorsen Memorial**: Triton Station, then the old test site, where Hask, the forty-first, is waiting.
+23. **The First Gate**: fly to the Triton Gate. Six of your past selves come out of it in three waves, the oldest last.
+24. **The Lantern**: go through to Hush. Meet the you from your first jump, and Nadia Halvorsen, the test pilot.
+25. **The Ledger**: the choice.
 
 ## Endings
 

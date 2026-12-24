@@ -13,8 +13,9 @@ import { SYSTEMS } from './systems';
 import { baseMult, GOODS } from './trade';
 import type { GateDef, GoodId, StationDef, SystemDef, Vec3 } from './types';
 import { dread, type Wrong } from './seepage';
-import { ADA, ASTRO, CLERK, DACE, HASK, INES, INSPECTOR, MARTA, MORAINE, NADIA, TELLER, VEY, VOICE } from './story/cast';
+import { ADA, ASTRO, CLERK, DACE, HASK, INES, INSPECTOR, MARTA, MORAINE, NADIA, VEY, VOICE } from './story/cast';
 import { ACT_1 } from './story/act1';
+import { ACT_2 } from './story/act2';
 export { VOICE };
 
 // ---------------------------------------------------------------- data shapes
@@ -220,180 +221,9 @@ export function route(from: string, to: string): GateDef[] {
 export const CAMPAIGN: Mission[] = [
   ...ACT_1,
 
-  // ================================================================ ACT II: THE ECHO
-  {
-    id: 'logbook',
-    act: 2,
-    title: 'Something in the Gap',
-    reward: 900,
-    secret: 'The gates show you things. Ships that are you. Voices that count your jumps. Ines thinks the ring is keeping something.',
-    objectives: [
-      {
-        kind: 'wrong', patience: 8, hint: 'Keep using the gates. Watch for anything wrong.',
-        say: [{ who: VOICE, text: '...{jumps}...' }],
-      },
-      {
-        kind: 'dock', station: 'farrow-relay', hint: 'Tell Ines what you saw.',
-        say: [
-          { who: INES, text: "You saw it. Don't tell me what it looked like. Let me guess: it looked like you." },
-          { who: INES, text: "Every pilot who goes through enough times sees it eventually. Most stop flying. A few get sent to Saint Brannoc." },
-          { who: INES, text: "Go and see Dr. Moraine on the hospital ship. Take her some coolant, she's always short. Tell her I sent you, and watch her face." },
-        ],
-      },
-    ],
-  },
-  {
-    id: 'frequent-traveller',
-    act: 2,
-    title: 'Frequent Traveller',
-    reward: 1200,
-    secret: 'Saint Brannoc only admits frequent gate travellers. Ward six holds pilots who arrived twice.',
-    objectives: [
-      {
-        kind: 'deliver', station: 'saint-brannoc', good: 'coolant', qty: 10, hint: 'Bring 10 coolant to Dr. Moraine at Saint Brannoc.',
-        say: [
-          { who: MORAINE, text: "Ines sent you. Of course she did. Sit down. How many jumps?" },
-          { who: MORAINE, text: "Your chart's already in my desk. I don't remember writing it. It's my handwriting.", if: 'again' },
-          { who: MORAINE, text: "{jumps}. That's enough. The coolant is for ward six. It has to stay cold in there, or they get confused about which of them is which." },
-          { who: MORAINE, text: "Sometimes a ship comes out of a gate and the pilot is already here. Already docked, already drinking, already asleep in quarters. Same face, same scars, same memories, right up to the jump." },
-          { who: MORAINE, text: "The Company pays us to keep the second one comfortable. And quiet. That's ward six." },
-        ],
-      },
-      {
-        kind: 'dock', station: 'saint-brannoc', hint: 'Dr. Moraine at Saint Brannoc wants you to meet someone.',
-        say: [
-          { who: MORAINE, text: "There's a patient who asked for you by name. Arrived eleven days ago. Wouldn't say from where." },
-          { who: MORAINE, text: "I wasn't going to tell you. But you should see the name on the chart. It says {callsign}." },
-          { who: MORAINE, text: "...Ward six is open. It was closed. Somebody opened it from the inside. There's a ship leaving the hospital bay.", fx: 'knock' },
-        ],
-      },
-    ],
-  },
-  {
-    id: 'ward-six',
-    act: 2,
-    title: 'Ward Six',
-    reward: 1800,
-    secret: "The thing that left ward six flew your ship, in an old paint you'd forgotten, and its flight recorder matched yours up to a jump you made weeks ago.",
-    objectives: [
-      {
-        kind: 'destroy', system: 'verge', spot: { anchor: 'saint-brannoc', offset: [-1800, 300, 1600] }, label: 'Ward six escapee', name: '{callsign}', count: 1, mirror: true,
-        hint: 'Stop the ship that left ward six.',
-        say: [{ who: MORAINE, text: "It's down. I'm sending a tug for the recorder. Come back aboard. Please." }],
-      },
-      {
-        kind: 'dock', station: 'saint-brannoc', hint: 'Return to Saint Brannoc.',
-        say: [
-          { who: MORAINE, text: "The recorder. Its jump log matches yours exactly, every jump, every cargo manifest, until one jump a few weeks back. Then it stops." },
-          { who: MORAINE, text: "It thought it was you. It thought you were the copy." },
-          { who: MORAINE, text: "I don't know which of you was right. I don't think the gates know either." },
-          { who: MORAINE, text: "The Institute in Glasswing has been asking for our arrival records for a year. I always said no. Take them to Dr. Okon at the Parallax Observatory, and ask her what she's been measuring." },
-        ],
-      },
-    ],
-  },
-  {
-    id: 'parallax',
-    act: 2,
-    title: 'Weighing Ghosts',
-    reward: 1800,
-    secret: 'Every ship comes out of a gate a fraction of a gram lighter than it went in. The Glasswing Institute has been weighing what stays behind.',
-    objectives: [
-      {
-        kind: 'dock', station: 'parallax-observatory', hint: "Take Saint Brannoc's arrival records to the Parallax Observatory in Glasswing.",
-        say: [
-          { who: ASTRO, text: "Moraine finally let them go. Thank you. Sit, if you can find a chair under the printouts." },
-          { who: ASTRO, text: "The ice out here rings every time a ship jumps, anywhere in the lanes. We time it. We weigh the ship on the way in by how the ice rings, and again on the way out." },
-          { who: ASTRO, text: "Every ship leaves a gate lighter than it entered. Point four of a gram, give or take. Always." },
-          { who: ASTRO, text: "I need one clean reading with a pilot I can name. Fly out to the Hush Gate and hold still while my mirrors are on you. Don't go through it." },
-        ],
-      },
-      {
-        kind: 'reach', system: 'glasswing', spot: { anchor: 'glasswing-hush', offset: [1800, 600, -1400] }, label: 'Observatory reading point', radius: 450,
-        hint: 'Hold still near the Hush Gate for the Observatory.',
-        say: [
-          { who: ASTRO, text: "Reading. Steady. ...That's odd. The gate is ringing and nobody's in it." },
-          { who: VOICE, text: "...{jumps}... {callsign}... {jumps}..." },
-          { who: ASTRO, text: "Did you hear that? That came out of my instruments, not my radio. Come back in. Now, please." },
-        ],
-      },
-      {
-        kind: 'dock', station: 'parallax-observatory', hint: 'Return to the Parallax Observatory.',
-        say: [
-          { who: ASTRO, text: "Your reading. You've been through the gates {jumps} times. That's {jumps} times point four grams, and that's exactly what's missing from you. It isn't lost. It's somewhere." },
-          { who: ASTRO, text: "The Combine pays for this lab, and they asked me to stop publishing a year ago. Talk to someone they don't pay. Moraine says there's an old pilot at Low Harbor who flew here the long way." },
-        ],
-      },
-    ],
-  },
+  ...ACT_2,
 
   // ================================================================ ACT III: THE COMPANY
-  {
-    id: 'ada-wren',
-    act: 3,
-    title: 'Eleven Years',
-    reward: 1500,
-    secret: 'Gates do not move you. They read you, end you, and build you again on the far side. The record of every jump is kept, forever.',
-    objectives: [
-      {
-        kind: 'deliver', station: 'low-harbor', good: 'medicine', qty: 5, hint: "Bring Ada Wren at Low Harbor 5 medicine. Her lungs never recovered from the trip.",
-        say: [
-          { who: ADA, text: "Moraine's medicine. She remembers. Sit." },
-          { who: ADA, text: "Everyone asks why I flew eleven years sublight. Here's the answer, since you stayed for it." },
-          { who: ADA, text: "A gate doesn't carry you anywhere. It takes a very good look at you, writes it all down, and then you stop. Over there, it builds a fresh one from the notes. That one thinks it's you. Why wouldn't it?" },
-          { who: ADA, text: "The notes are never thrown away. That's what wears the inner ring. Not ships. Notes. Every pilot who ever went through, still in there, all of them sure they're the real one." },
-          { who: ADA, text: "Concourse runs the gates for the Isolde Combine, and the Combine owns everything else. Somebody will come and see you about this conversation. Be polite. Then shoot them." },
-          { who: ADA, text: "And get a proper screen fitted before you do. That civilian thing won't stop a harsh word.", if: 'weak-shield' },
-        ],
-      },
-    ],
-  },
-  {
-    id: 'company-business',
-    act: 3,
-    title: 'Company Business',
-    reward: 2500,
-    secret: "Concourse Transit, the Isolde Combine's gate franchise, knows. It has always known. Its auditors are sent after pilots who start counting.",
-    objectives: [
-      {
-        kind: 'dock', station: 'cutters-yard', hint: "Someone from Concourse is waiting for you at Cutter's Yard.",
-        say: [
-          { who: TELLER, text: "{callsign}. Thank you for coming. Concourse Transit, on behalf of the Isolde Combine, values its independent haulers. You've done {jumps} jumps with us. That's loyalty." },
-          { who: TELLER, text: "There's been some talk. Hospital ships, old women, relay gossip. We'd like it to stop. Three thousand credits, and a lifetime transit pass. All you have to do is stop asking." },
-        ],
-      },
-      {
-        kind: 'choose', station: 'cutters-yard', hint: "Answer Mr. Teller's offer at Cutter's Yard.",
-        say: [],
-        options: [
-          {
-            id: 'refuse', label: 'Refuse', flag: 'refused-teller',
-            say: [{ who: TELLER, text: "No? That's fine. I'll let the auditors know you prefer to fly. Safe travels." }],
-          },
-          {
-            id: 'take', label: 'Take the money (3,000 cr)', flag: 'took-bribe', credits: 3000,
-            say: [
-              { who: TELLER, text: "Wise. Here's the pass. Concourse thanks you for your discretion." },
-              { who: TELLER, text: "Of course, the auditors will still want a word. Purely procedural. Everyone gets audited eventually, {callsign}. Especially people who count." },
-            ],
-          },
-        ],
-      },
-      {
-        kind: 'destroy', system: 'halden', spot: { anchor: 'cutters-yard', offset: [2600, 400, 3000] }, label: 'Concourse auditors', name: 'Concourse Auditor', count: 3,
-        hint: "Deal with the Company auditors waiting outside Cutter's Yard.",
-        say: [{ who: DACE, text: "Saw that from the yard. Their ships carry gate-ring alloy in the hull. Our alloy. Bring me one of their cores sometime." }],
-      },
-      {
-        kind: 'dock', station: 'farrow-relay', hint: 'Lie low at Farrow Relay and tell Ines.',
-        say: [
-          { who: INES, text: "Auditors. They sent auditors. That means we're right." },
-          { who: INES, text: "You took their money? ...Keep it. Buy better guns. You'll need them more than the Company needs its money back.", if: 'took-bribe' },
-          { who: INES, text: "Talk to Pell. He inspects the gates for the Company and he drinks here because nobody else will drink with him." },
-        ],
-      },
-    ],
-  },
   {
     id: 'plaque',
     act: 3,
