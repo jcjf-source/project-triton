@@ -22,7 +22,7 @@ export const SYSTEMS: Record<string, SystemDef> = {
     id: 'halden',
     name: 'Halden',
     faction: 'halden-compact',
-    blurb: 'A warm, busy freight hub. Rations out, alloy in, and gates to three neighbours.',
+    blurb: 'A warm, busy freight hub. Rations from the harbour, plate from the Yard, and gates to three neighbours.',
     chart: [42, 34],
     sun: { pos: [-60000, 14000, -90000], radius: 7000, color: '#ffd9a0' },
     nebula: ['#123a52', '#7a3f1d'],

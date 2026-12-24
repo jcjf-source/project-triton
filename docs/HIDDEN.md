@@ -6,7 +6,7 @@ Each hangs off an ordinary system by a gate that nobody lists. The gates copy ev
 
 | System | Its gate sleeps in | What it is |
 |---|---|---|
-| Lammas | Halden, 34 km out past the Old Lane | The people nobody ever copied. They came by sublight ship over ninety-one years, sent one goat through their new gate, and shut it. |
+| Lammas | Halden, about 37 km out, beyond the Old Lane | The people nobody ever copied. They came by sublight ship over ninety-one years, sent one goat through their new gate, and shut it. |
 | Undertow | Brackwater, high above the lanes | The copies nobody had room for. Twin suns, twin planets, and a harbour of people who came out of a gate to find themselves already home. The quiet ferry from the Brackwater survey log comes here. |
 | Windfall | Glasswing, far behind Parallax | Copies of things that were never alive. The ice has heard so many jumps that it grows the ships. Row nine is all you. |
 

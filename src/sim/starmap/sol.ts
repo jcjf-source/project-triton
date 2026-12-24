@@ -10,7 +10,7 @@ export const sol: SystemDef = {
   id: 'sol',
   name: 'Sol',
   faction: 'sol-directorate',
-  blurb: 'The home system. Ships arrive out at Neptune, where the gates are kept, and take the long lane in.',
+  blurb: 'The home system. The gates are kept out past Triton, every ship clears customs under Neptune, and then it is the long lane in.',
   chart: [30, 8],
   sun: { pos: [-140000, 6000, 160000], radius: 2600, color: '#fff2dc' },
   nebula: ['#0b2a55', '#123c66'],
@@ -25,7 +25,9 @@ export const sol: SystemDef = {
       pos: [0, 0, 0],
       prices: { rations: 1.15, alloy: 1.2, coolant: 0.6, medicine: 1.15, water: 0.55 },
       economy: 'mining',
+      style: 'fortress',
       rumors: [
+        { who: 'Patrol pilot', text: 'Two raiders sit halfway down the Aurelian Lane, inside Directorate space, and they always know when the patrol changes. Somebody tells them.' },
         { who: 'Customs officer', text: 'Nitrogen ice off Triton makes the best coolant there is. That is the official reason the station is here.' },
         { who: 'Pilot in the queue', text: 'Six hours to clear customs. Twelve if you came through the old gate. Nobody comes through the old gate.' },
         { who: 'Station cleaner', text: 'Every shift we lower the flag on the memorial side. Every shift. Nobody remembers who asked.' },
@@ -37,7 +39,7 @@ export const sol: SystemDef = {
       bar: 'Low Earth',
       blurb: 'A city wrapped around the world it left. Old money, new hospitals, and a view people still cry at.',
       pos: [-25000, -1000, 25000],
-      prices: { rations: 1.25, alloy: 1.35, coolant: 1.3, medicine: 0.65, luxuries: 0.8 },
+      prices: { rations: 1.25, alloy: 1.35, coolant: 1.3, medicine: 0.8, luxuries: 0.8 },
       economy: 'medical',
       rumors: [
         { who: 'Doctor', text: 'Earth makes the best medicine in the lanes and charges for it. Out past the gates it is worth three times as much.' },
@@ -67,7 +69,7 @@ export const sol: SystemDef = {
       pos: [1500, 2600, -9800],
       prices: { rations: 1.4, alloy: 0.75, coolant: 1.1, medicine: 1.15 },
       economy: 'tourism',
-      style: 'spire',
+      style: 'beacon',
       rumors: [
         { who: 'Curator', text: 'The scrap we sell is from the original rig. Totally inert. Please do not keep it under your pillow.' },
         { who: 'Monitor tech', text: 'The old gate still draws power. A little more every year. Nobody connected it to anything.' },
@@ -103,8 +105,9 @@ export const sol: SystemDef = {
   fields: [{ name: 'Kuiper Drift', pos: [16000, 3000, 9000], radius: 3500, count: 260 }],
   pirates: [{ pos: [12000, -600, -6800], count: 2 }],
   traffic: 1,
+  hazards: [{ id: 'sol-gate-static', name: 'Gate Static', kind: 'ion', pos: [11000, 4500, -19000], radius: 3000 }],
   landmarks: [
-    { id: 'sol-proteus-breakers', name: 'Proteus Breakers', kind: 'rig', pos: [10000, -2000, 6000], blurb: 'Shipbreakers cutting old hulls into alloy. They will not touch anything that came through the Triton Gate. The yard moved off Proteus when the Directorate cleared Neptune space. The name came with it.' },
-    { id: 'sol-triton-taps', name: 'Triton Geyser Taps', kind: 'array', pos: [-6500, 3500, -4500], blurb: "Coolant rigs straddling Triton's nitrogen geysers, Neptune filling half the sky behind them. Every plume leans toward the old gate." },
+    { id: 'sol-proteus-breakers', name: 'Proteus Breakers', kind: 'wreck', pos: [10000, -2000, 6000], blurb: 'Shipbreakers cutting old hulls into alloy. They will not touch anything that came through the Triton Gate. The yard moved off Proteus when the Directorate cleared Neptune space. The name came with it.' },
+    { id: 'sol-triton-taps', name: 'Triton Geyser Taps', kind: 'rig', pos: [-6500, 3500, -4500], blurb: "Coolant rigs straddling Triton's nitrogen geysers, Neptune looming behind them. Every plume leans toward the old gate." },
   ],
 };

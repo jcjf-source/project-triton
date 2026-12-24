@@ -36,7 +36,7 @@ export const brackwater: SystemDef = {
       bar: 'The Still',
       blurb: 'A cooker tucked low under Bracken\'s haze, brewing stims that pass for medicine and sometimes are.',
       pos: [-12000, -1500, -12000],
-      prices: { rations: 1.4, alloy: 1.25, coolant: 1.2, medicine: 0.7 },
+      prices: { rations: 1.4, alloy: 1.25, coolant: 1.2, medicine: 0.95 },
       economy: 'medical',
       style: 'hulk',
       rumors: [

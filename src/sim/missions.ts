@@ -95,7 +95,7 @@ export function boardAt(p: Pilot, st: StationDef): Mission[] {
         placeName: `Wreck of the ${wreck}`, cargoName: item,
         title: `Recover: the ${wreck}`,
         brief: `The ${wreck} went dark in ${sys.name}. Find the wreck, scan it (V) to pull the ${item}, and bring it back to ${st.name}.${risk > 1 ? ' Scavengers have been seen nearby.' : ''}`,
-        reward: round10((420 + (sys.id === here.id ? 0 : 280) + risk * 160) * (1 + remoteness(sys) * 0.1)),
+        reward: round10((420 + (sys.id === here.id ? 0 : 280) + risk * 160) * (1 + remoteness(sys) * 0.1) * (1 + danger(sys) * 0.35)),
         duration: 2100,
       };
     } else if (roll >= 0.19 && roll < 0.28 && others.length) {
