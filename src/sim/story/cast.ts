@@ -39,3 +39,4 @@ export const OLD_PELL = 'Pell, in the doorway';
 export const CURATOR = 'Curator';
 export const HESTER = 'Hester Brandt, retired';
 export const BREAKER = 'Shipbreaker';
+export const WARD_COPY = 'Your copy, from ward six';

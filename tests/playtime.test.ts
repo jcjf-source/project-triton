@@ -100,6 +100,6 @@ describe('playtime', () => {
 
   it('is long enough for every ending', () => {
     // Raised as each act of the long campaign lands; the target is about 12 hours.
-    for (const ending of ['close', 'open', 'stay']) expect(estimate(ending).total / 3600, ending).toBeGreaterThan(6);
+    for (const ending of ['close', 'open', 'stay']) expect(estimate(ending).total / 3600, ending).toBeGreaterThan(6.3);
   });
 });
