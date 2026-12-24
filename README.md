@@ -13,7 +13,7 @@ npm run dev
 
 Open the address it prints in a browser with WebGL 2 and hardware acceleration. Use a mouse and keyboard, a touchscreen, or choose your control scheme in Settings.
 
-**First flight** — At Low Harbor, buy 10 rations from the Bar briefing. Launch and tap **Auto** or press **G**. Your ship will take the Yard Spur and slow down at Cutter's Yard. Choose **Dock** or press **F** to collect your reward. Check the new briefing before flying back.
+**First flight** — Marta Quell at Low Harbor sends you on your first jump. Launch and tap **Auto** or press **G**. Your ship will ride the Main Lane toward the Verge Gate. At the gate, tap the amber prompt or press **F** to jump, then come back the same way and dock at Low Harbor for your reward and the next job.
 
 ### Touch controls
 
@@ -57,6 +57,10 @@ Both orientations work. In Settings, turn on **Touch stick on the right** to swa
 Choose **Flight trials** on the title screen for a timed run without risking your pilot. Each course lends you a different hull. The first ring starts the clock. Pass through the amber rings in order, boost on straight sections and release before tight turns. You can turn back through a missed ring. Fly too far off course and you return to the last ring with the clock running.
 
 Use **Pause → Retry** or press **R** for a fresh start. Beat the gold, silver or bronze times or race your own splits. Best times are local to the browser and stored separately from career backups.
+
+### Docking scenes
+
+Docking and launching play a short scene through the station's hangar. You see it in full the first time you visit a station each session, then a shorter cut. Press **F**, **Space**, **Enter** or **Esc**, or tap **Skip**, to go straight to the station or the helm. **Settings → Docking scenes** can always play the full or short cut, or turn them off. With camera motion reduced, the camera holds still and shots fade into each other.
 
 ### Your pilot
 
@@ -122,7 +126,7 @@ The browser checks use Playwright with software WebGL. Run `npx playwright insta
 
 | Server | Checks |
 |---|---|
-| `npm run dev -- --port 5199 --strictPort` | `npm run smoke:desktop`, `npm run smoke:mobile`, `npm run smoke:gates`, `npm run smoke:sound`, `npm run smoke:worlds`, `npm run smoke:trials` |
+| `npm run dev -- --port 5199 --strictPort` | `npm run smoke:desktop`, `npm run smoke:mobile`, `npm run smoke:gates`, `npm run smoke:docking`, `npm run smoke:sound`, `npm run smoke:worlds`, `npm run smoke:trials` |
 | `npm run preview -- --port 5198 --strictPort` after building | `npm run smoke:offline` |
 
 Set `TRITON_URL` to override the server address, including a trailing slash. The default build URL for offline checks is `http://localhost:5198/project-triton/`. Set `TRITON_SHOTS` to a directory to capture each system during the worlds check. These tests emulate touch and graphics resets. Frame rates, thermal behaviour and platform-specific gestures still need checking on actual phones.

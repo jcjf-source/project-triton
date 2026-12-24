@@ -279,6 +279,14 @@ export class Sparks {
     this.live.push({ s, vel: new THREE.Vector3().randomDirection().multiplyScalar(3), life: 1.1, max: 1.1, size: 3 });
   }
 
+  /** A soft cloud of cold gas, rolling away from `pos` along `vel`. */
+  steam(pos: THREE.Vector3, vel: THREE.Vector3, size: number): void {
+    const s = glow('#8fa3b5', size, .34);
+    s.position.copy(pos);
+    this.group.add(s);
+    this.live.push({ s, vel: vel.clone(), life: 1.3, max: 1.3, size });
+  }
+
   /** A puff of smoke or a spark from a damaged hull. */
   smoke(pos: THREE.Vector3, vel: THREE.Vector3, size: number): void {
     const spark = Math.random() < 0.25;
