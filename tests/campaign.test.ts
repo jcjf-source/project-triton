@@ -120,7 +120,7 @@ describe('playing the campaign', () => {
       const before = p.credits;
       const notes = playThrough(p, ending);
       expect(storyDone(p)).toBe(true);
-      expect(storyOf(p).flags).toEqual(['gave-recorder', 'refused-teller', `ending-${ending}`]);
+      expect(storyOf(p).flags).toEqual(['gave-recorder', 'tomas-home', 'refused-teller', `ending-${ending}`]);
       const played = CAMPAIGN.filter((m) => !m.requires || m.requires === `ending-${ending}`);
       expect(p.credits).toBe(before + played.reduce((a, m) => a + m.reward, 0));
       expect(journal(p)).toHaveLength(played.filter((m) => m.secret).length + 1);
@@ -134,6 +134,16 @@ describe('playing the campaign', () => {
       expect(objectiveText(p)).toBe('');
     });
   }
+
+  it('remembers where you took Tomas, and what you did with the recorder', () => {
+    const said = (side: string) => storySoFar((() => { const p = newPilot('K', '#fff', 1); playThrough(p, 'close', side); return p; })())
+      .flatMap((sc) => sc.lines.map((l) => l.text)).join('\n');
+    expect(said('tomas-ward')).toContain('Ward six has a new bed');
+    expect(said('tomas-ward')).not.toContain('I always wondered');
+    expect(said('refuse')).toContain("I'll know which one comes home");
+    expect(said('keep-recorder')).toContain('Says you know how this ends');
+    expect(said('refuse')).toContain("She played that recorder");
+  });
 
   it('changes how loud the gates are depending on the ending', () => {
     const open = newPilot('A', '#fff', 1);
