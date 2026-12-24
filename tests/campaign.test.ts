@@ -1,13 +1,21 @@
 import { describe, expect, it } from 'vitest';
 import {
   ACTS, BEATS, storyAgain, storyBeat, CAMPAIGN, currentMission, currentObjective, fill, journal, objectiveGate, objectiveText, resolveSpot, resolveStation, resolveSystem,
-  route, storyChoose, TALK, storyPlace, choiceHere, shown, SHOWN, waveSize, storySoFar, cheapestNear, VOICE, storyDone, storyEvent, storyOf, storyTalk, type Note,
+  route, storyChoose, storyActor, collectPoints, type Objective, type SpaceObjective, type Spot, TALK, storyPlace, choiceHere, shown, SHOWN, waveSize, storySoFar, cheapestNear, VOICE, storyDone, storyEvent, storyOf, storyTalk, type Note,
 } from '../src/sim/campaign';
 import { newPilot, recordJump, type Pilot } from '../src/sim/pilot';
 import { loadPilot, savePilot } from '../src/sim/save';
 import { SYSTEMS } from '../src/sim/systems';
+import type { Vec3 } from '../src/sim/types';
 
 const objectives = CAMPAIGN.flatMap((m) => m.objectives.map((o) => ({ m, o })));
+
+/** Every point in space an objective uses. */
+function spotsOf(o: Objective): Spot[] {
+  if (o.kind === 'escort') return [o.from, o.to];
+  if (o.kind === 'tail') return o.path;
+  return 'spot' in o ? [o.spot] : [];
+}
 
 describe('campaign data', () => {
   it('has unique mission ids', () => {
@@ -18,16 +26,17 @@ describe('campaign data', () => {
     for (const { m, o } of objectives) {
       if ('station' in o) expect(resolveStation(o.station), `${m.id} station ${o.station}`).not.toBeNull();
       if (o.kind === 'jump') expect(resolveSystem(o.to), `${m.id} jump ${o.to}`).not.toBeNull();
-      if (o.kind === 'reach' || o.kind === 'destroy') expect(resolveSpot(o.system, o.spot), `${m.id} spot`).not.toBeNull();
+      for (const sp of spotsOf(o)) expect(resolveSpot((o as SpaceObjective).system, sp), `${m.id} spot ${sp.anchor}`).not.toBeNull();
     }
   });
 
   it('never puts an objective inside a planet', () => {
     for (const { o } of objectives) {
-      if (o.kind !== 'reach' && o.kind !== 'destroy') continue;
-      const at = resolveSpot(o.system, o.spot)!;
-      for (const pl of resolveSystem(o.system)!.planets) {
-        expect(Math.hypot(...at.map((v, i) => v - pl.pos[i]))).toBeGreaterThan(pl.radius + 800);
+      for (const sp of spotsOf(o)) {
+        const sys = (o as SpaceObjective).system, at = resolveSpot(sys, sp)!;
+        for (const pl of resolveSystem(sys)!.planets) {
+          expect(Math.hypot(...at.map((v, i) => v - pl.pos[i]))).toBeGreaterThan(pl.radius + 800);
+        }
       }
     }
   });
@@ -53,6 +62,21 @@ describe('campaign data', () => {
   });
 });
 
+/** Does what a hold, escort, tail or collect asks, a second at a time. */
+function finishInSpace(p: Pilot, o: SpaceObjective): Note[] {
+  const out: Note[] = [];
+  const system = resolveSystem(o.system)!.id;
+  for (let t = 0; t < 3600 && currentObjective(p) === o; t++) {
+    const actor = storyActor(p);
+    const pos: Vec3 = o.kind === 'collect' ? (collectPoints(p)[0]?.pos ?? [0, 0, 0])
+      : actor ? (o.kind === 'tail' ? [actor.pos[0], actor.pos[1] + (o.near + o.far) / 2, actor.pos[2]] : actor.pos)
+        : resolveSpot(o.system, (o as { spot: Spot }).spot)!;
+    out.push(...storyEvent(p, { type: 'tick', system, pos, dt: 1, hostiles: 0 }));
+  }
+  expect(currentObjective(p), `${o.hint} should finish`).not.toBe(o);
+  return out;
+}
+
 /** Plays the campaign by doing exactly what each objective asks. */
 function playThrough(p: Pilot, ending: string, sideChoice = 'refuse'): Note[] {
   const all: Note[] = [];
@@ -71,7 +95,8 @@ function playThrough(p: Pilot, ending: string, sideChoice = 'refuse'): Note[] {
       all.push(...storyEvent(p, { type: 'jump', to, wrong: o.kind === 'wrong' ? 'twin' : null }));
     }
     if (o.kind === 'reach') all.push(...storyEvent(p, { type: 'reach', system: resolveSystem(o.system)!.id, pos: resolveSpot(o.system, o.spot)! }));
-    if (o.kind === 'destroy') for (let i = 0; i < o.count; i++) all.push(...storyEvent(p, { type: 'kill', name: fill(p, o.name) }));
+    if (o.kind === 'destroy' || o.kind === 'defend') for (let i = 0; i < o.count; i++) all.push(...storyEvent(p, { type: 'kill', name: fill(p, o.name) }));
+    if (o.kind === 'hold' || o.kind === 'escort' || o.kind === 'tail' || o.kind === 'collect') all.push(...finishInSpace(p, o));
     if (o.kind === 'choose') {
       const pick = o.options.find((c) => c.id === ending || c.id === sideChoice) ?? o.options[0];
       all.push(...storyChoose(p, resolveStation(o.station)!.station.id, pick.id));

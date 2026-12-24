@@ -6,7 +6,7 @@ import { hullOf, shotDamage, type HullDef } from '../sim/hulls';
 import { GUN_DAMAGE, HULL_MAX, newPilot, recordJump, SHIELD_MAX, shieldMax, type Pilot, missilesOf } from '../sim/pilot';
 import {
   ACTS, arrivalWhisper, choiceHere, shown, storyBeat, storyAgain, storyDone, currentMission, currentObjective, fill, journal, objectiveGate, objectiveSpot, objectiveStation, objectiveSystem,
-  flightObjective, objectiveText, storyChoose, storyEvent, storyOf, storySoFar, storyTalk, waveSize, type Line, type Note,
+  flightObjective, objectiveText, storyChoose, storyEvent, storyOf, storySoFar, storyTalk, waveSize, attackersDue, storyGauge, type Line, type Note,
 } from '../sim/campaign';
 import { routeGate, visitedSystems } from '../sim/route';
 import { HAZARD_HULL_FLOOR, HAZARD_INFO, HAZARD_RATES, hazardAt } from '../sim/hazards';
@@ -43,6 +43,7 @@ import { dispose } from './ships';
 import { starChart, type ChartOptions } from './starchart-ui';
 import { SystemCard } from './system-card';
 import { Ui } from './ui';
+import { StoryProps } from './story-props';
 import { v3, World, type Lane } from './world';
 
 type Mode = 'title' | 'docked' | 'flying' | 'lane' | 'transit' | 'dead';
@@ -143,6 +144,12 @@ export class Game {
   private storyLine = '';
   private storyKey = '';
   private storyAfterJump: Note[] = [];
+  /** The escort, tail target, pickups or hold circle the current step has put out. */
+  private props = new StoryProps();
+  /** Ships the story sent at you this step, and how many waves of a hold or escort have come. */
+  private storyFoes = new Set<Npc>();
+  private foeStep = '';
+  private foeWaves = 0;
   /** Story radio lines waiting their turn, so a conversation plays out instead of arriving all at once. */
   private radio: Line[] = [];
   private radioWait = 0;
@@ -571,6 +578,9 @@ export class Game {
     this.world?.dispose();
     this.canopy = null;
     this.npcs = [];
+    // The old system's story ships went with it; a hold or escort sends its waves again.
+    this.storyFoes.clear();
+    this.foeStep = '';
     for (const t of this.trails.values()) t.dispose();
     this.trails.clear();
     this.copies.clear();
@@ -1132,30 +1142,68 @@ export class Game {
     if (wasSelected || this.nav >= this.navs.length) this.nav = this.storyNav ? this.navs.length - 1 : 0;
 
     const o = currentObjective(p), s = storyOf(p);
-    if (o?.kind !== 'destroy' || !spot || spot.system !== def.id) return;
+    // A new step, or the same one starting over: the last one's fight is over.
+    const step = `${s.mission}:${s.step}:${s.tries ?? 0}`;
+    if (step !== this.foeStep) {
+      for (const n of this.storyFoes) if (!n.gone) n.remove();
+      this.storyFoes.clear();
+      this.foeStep = step;
+      this.foeWaves = 0;
+      this.storyKey = '';
+    }
+    this.props.sync(p, def.id, this.world.scene, (n) => this.addNpc(n));
+    if ((o?.kind !== 'destroy' && o?.kind !== 'defend') || !spot || spot.system !== def.id) return;
     // A fight in waves spawns the next wave once the last one is down.
-    const size = waveSize(o), wave = Math.floor(s.kills / size), key = `${s.mission}:${s.step}:${wave}`;
+    const size = waveSize(o), wave = Math.floor(s.kills / size), key = `${step}:${wave}`;
     if (this.storyKey === key) return;
     this.storyKey = key;
     const at = v3(spot.pos);
-    for (let i = s.kills; i < Math.min(o.count, (wave + 1) * size); i++) {
-      const home = at.clone().add(new THREE.Vector3().randomDirection().multiplyScalar(250));
-      const was = o.mirror && p.jumps.length ? pastSelf(p) : null;
-      // A mirror flies the ship, paint and guns you had on some earlier jump.
-      const n = new Pirate(home, home.clone().add(new THREE.Vector3().randomDirection().multiplyScalar(400)), {
-        name: fill(p, o.name),
-        kind: o.mirror ? hullOf(was?.ship ?? p.ship).model : 'raider',
-        paint: o.mirror ? (was?.paint ?? p.paint) : '#3f6fd0',
-      });
-      if (was) {
-        n.shield = n.shieldMax = Math.round(SHIELD_MAX[was.loadout.shield] * hullOf(was.ship).shield);
-        n.damage = GUN_DAMAGE[was.loadout.gun] * 0.6;
-        // Shooting it closes that jump, as with any returned copy.
-        this.copies.set(n, was.n);
-      }
-      n.bounty = o.mirror ? 0 : 250;
-      this.addNpc(n);
+    for (let i = s.kills; i < Math.min(o.count, (wave + 1) * size); i++) this.spawnFoe(at, fill(p, o.name), !!o.mirror);
+  }
+
+  /** One ship the story sends at you. A mirror flies the ship, paint and guns you had on some earlier jump. */
+  private spawnFoe(at: THREE.Vector3, name: string, mirror: boolean): void {
+    const p = this.pilot;
+    const home = at.clone().add(new THREE.Vector3().randomDirection().multiplyScalar(250));
+    const was = mirror && p.jumps.length ? pastSelf(p) : null;
+    const n = new Pirate(home, home.clone().add(new THREE.Vector3().randomDirection().multiplyScalar(400)), {
+      name,
+      kind: mirror ? hullOf(was?.ship ?? p.ship).model : 'raider',
+      paint: mirror ? (was?.paint ?? p.paint) : '#3f6fd0',
+    });
+    if (was) {
+      n.shield = n.shieldMax = Math.round(SHIELD_MAX[was.loadout.shield] * hullOf(was.ship).shield);
+      n.damage = GUN_DAMAGE[was.loadout.gun] * 0.6;
+      // Shooting it closes that jump, as with any returned copy.
+      this.copies.set(n, was.n);
     }
+    n.bounty = mirror ? 0 : 250;
+    this.addNpc(n);
+    this.storyFoes.add(n);
+  }
+
+  /** Time passing for story steps that take time: holds, escorts, tails, pickups and deadlines. */
+  private storyFrame(dt: number): void {
+    const p = this.pilot, def = this.world.def, b = this.player.body;
+    let hostiles = 0;
+    for (const n of this.storyFoes) if (!n.gone) hostiles++;
+    const notes = storyEvent(p, { type: 'tick', system: def.id, pos: [b.pos.x, b.pos.y, b.pos.z], dt, hostiles });
+    if (notes.length) this.tell(notes);
+    const spot = objectiveSpot(p);
+    if (!spot || spot.system !== def.id) return;
+    // A hold or an escort brings attackers as it goes on.
+    const due = attackersDue(p);
+    while (due && this.foeWaves < due.due) {
+      this.foeWaves++;
+      const at = v3(spot.pos).add(new THREE.Vector3().randomDirection().multiplyScalar(1600));
+      for (let i = 0; i < due.size; i++) this.spawnFoe(at, due.name, due.mirror);
+      this.hud.say(`${due.name}: ${due.size} incoming.`, 'warn');
+    }
+    this.props.update(p, dt);
+    // The nav follows a moving ship, or the nearest piece left to pick up.
+    const piece = this.props.nearestPiece(b.pos);
+    if (this.storyNav && piece) this.storyNav.pos.copy(piece);
+    else if (this.storyNav && spot.moving) this.storyNav.pos.set(spot.pos[0], spot.pos[1], spot.pos[2]);
   }
 
   // ---------------------------------------------------------------- lanes
@@ -1686,6 +1734,7 @@ export class Game {
       const beat = storyBeat(this.pilot, 'landmark', lm.id);
       if (beat.length) this.tell(beat);
     }
+    if (this.mode === 'flying' || this.mode === 'lane') this.storyFrame(dt);
     const spot = this.mode === 'flying' ? objectiveSpot(this.pilot) : null;
     if (spot?.radius && spot.system === this.world.def.id && b.pos.distanceTo(v3(spot.pos)) < spot.radius) {
       this.tell(storyEvent(this.pilot, { type: 'reach', system: spot.system, pos: [b.pos.x, b.pos.y, b.pos.z] }));
@@ -1699,7 +1748,8 @@ export class Game {
     }
     // Slow frames need multiple simulation steps but only one HUD paint.
     if (!present) return;
-    this.hud.objective(this.career.pinned() ?? this.storyLine);
+    const gauge = storyGauge(this.pilot, [b.pos.x, b.pos.y, b.pos.z], this.world.def.id);
+    this.hud.objective(this.career.pinned() ?? (gauge ? `${this.storyLine} · ${gauge.warn ? '⚠ ' : ''}${gauge.text}` : this.storyLine));
     this.use = this.mode === 'flying' ? this.findUse() : null;
     const scanPrompt = this.mode === 'flying' ? this.career.prompt(b.pos) : '';
     const action = this.mode === 'lane' ? 'F  Leave the lane' : this.use?.label ?? '';

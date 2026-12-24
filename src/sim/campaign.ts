@@ -29,7 +29,10 @@ export interface Line {
 /** A point in space, given relative to a station or gate so it survives map edits. */
 export interface Spot { anchor: string; offset: Vec3 }
 
-export type Objective =
+/** Enemies that turn up partway through a hold or an escort, a wave at a time. */
+export interface Attackers { name: string; count: number; waves: number; mirror?: boolean }
+
+export type Objective = (
   | { kind: 'dock'; station: string; hint: string; say: Line[] }
   | { kind: 'deliver'; station: string; good: GoodId; qty: number; hint: string; say: Line[] }
   | { kind: 'jump'; to: string; hint: string; say?: Line[] }
@@ -41,7 +44,35 @@ export type Objective =
    * lines play as each wave falls.
    */
   | { kind: 'destroy'; system: string; spot: Spot; label: string; name: string; count: number; mirror?: boolean; waves?: number; between?: Line[]; hint: string; say?: Line[] }
-  | { kind: 'choose'; station: string; hint: string; say: Line[]; options: Choice[] };
+  | { kind: 'choose'; station: string; hint: string; say: Line[]; options: Choice[] }
+  /**
+   * Stay inside the circle for `seconds` while something listens, records or charges. Leaving
+   * pauses the count. `during` lines play as the count goes up.
+   */
+  | { kind: 'hold'; system: string; spot: Spot; label: string; radius: number; seconds: number; attackers?: Attackers; during?: Line[]; hint: string; say?: Line[] }
+  /**
+   * A ship flies from `from` to `to` at `speed`, but only while you're within `range` of it.
+   * Attackers hurt it while they live; it can take `hull` seconds of one attacker's fire.
+   */
+  | { kind: 'escort'; system: string; from: Spot; to: Spot; label: string; speed: number; range: number; hull: number; attackers?: Attackers; during?: Line[]; hint: string; say?: Line[] }
+  /**
+   * A ship flies `path` at `speed` once you're close. Keep between `near` and `far` of it; out of
+   * that band for `grace` seconds and you're spotted or you've lost it.
+   */
+  | { kind: 'tail'; system: string; path: Spot[]; label: string; speed: number; near: number; far: number; grace: number; during?: Line[]; hint: string; say?: Line[] }
+  /** A fight like `destroy`, but the thing at the spot can take only `hull` seconds of one attacker's fire. */
+  | { kind: 'defend'; system: string; spot: Spot; label: string; name: string; count: number; waves: number; hull: number; mirror?: boolean; between?: Line[]; hint: string; say?: Line[] }
+  /** Pick up `count` things scattered within `spread` of the spot by flying through them. */
+  | { kind: 'collect'; system: string; spot: Spot; label: string; item: string; count: number; spread: number; between?: Line[]; hint: string; say?: Line[] }
+) & {
+  /** Seconds to finish this step in. Running out restarts it. */
+  limit?: number;
+  /** Said when the step fails and starts again. */
+  fail?: Line[];
+};
+
+/** Objectives that happen at a point in space. */
+export type SpaceObjective = Extract<Objective, { system: string }>;
 
 export interface Choice {
   id: string;
@@ -94,6 +125,29 @@ export interface StoryState {
   beats?: string[];
   /** How many times you've been through the story. Missing means once. */
   times?: number;
+  /** How far along the current step is, for objectives that take time. Missing until one starts. */
+  prog?: Progress;
+  /** How many times a step has failed and started again, so the game can clear its fight. */
+  tries?: number;
+}
+
+export interface Progress {
+  /** Seconds since the step began, for `limit`. */
+  t: number;
+  /** Seconds held inside a hold circle. */
+  held: number;
+  /** Metres an escort or tail target has flown. */
+  along: number;
+  /** Whether the escort or tail target has set off. */
+  go: boolean;
+  /** Damage to whatever you're protecting, 0 to 1. */
+  hurt: number;
+  /** Seconds spent too close or too far from a tail target. */
+  off: number;
+  /** Which of a collect objective's pieces you have. */
+  got: number[];
+  /** How many `during` lines have played. */
+  said: number;
 }
 
 export type Note =
@@ -755,7 +809,7 @@ export function objectiveText(p: Pilot, here?: string, includeCargo = true): str
   if (!o) return '';
   const s = storyOf(p);
   let text = fill(p, o.hint);
-  if (o.kind === 'destroy' && o.count > 1) text += ` (${s.kills}/${o.count})`;
+  if ((o.kind === 'destroy' || o.kind === 'defend') && o.count > 1) text += ` (${s.kills}/${o.count})`;
   if (o.kind === 'wrong') {
     const n = p.jumps.length - s.stepJumps;
     text += ` (${n} jump${n === 1 ? '' : 's'} so far)`;
@@ -784,7 +838,7 @@ export function objectiveSystem(p: Pilot): string | null {
   const o = currentObjective(p);
   if (!o) return null;
   if (o.kind === 'jump') return o.to;
-  if (o.kind === 'reach' || o.kind === 'destroy') return o.system;
+  if ('system' in o) return o.system;
   if ('station' in o) return resolveStation(o.station)?.system.id ?? null;
   return null;
 }
@@ -795,14 +849,23 @@ export function objectiveGate(p: Pilot, here: string): GateDef | null {
   return to && to !== here ? (route(here, to)[0] ?? null) : null;
 }
 
-/** Where the current objective wants you, if it is somewhere in space. */
-export function objectiveSpot(p: Pilot): { system: string; pos: Vec3; label: string; radius: number } | null {
+/**
+ * Where the current objective wants you, if it is somewhere in space. `radius` is set only for
+ * `reach`, where arriving is the whole job; `area` is the circle to stay inside for `hold`.
+ * `moving` means the spot is a ship that flies, so ask again each frame.
+ */
+export function objectiveSpot(p: Pilot): { system: string; pos: Vec3; label: string; radius: number; area?: number; moving?: boolean } | null {
   const o = currentObjective(p);
-  if (!o || (o.kind !== 'reach' && o.kind !== 'destroy')) return null;
-  const pos = resolveSpot(o.system, o.spot);
+  if (!o || !('system' in o)) return null;
   const sys = resolveSystem(o.system);
-  if (!pos || !sys) return null;
-  return { system: sys.id, pos, label: o.label, radius: o.kind === 'reach' ? o.radius : 0 };
+  if (!sys) return null;
+  if (o.kind === 'escort' || o.kind === 'tail') {
+    const a = storyActor(p);
+    return a && { system: sys.id, pos: a.pos, label: o.label, radius: 0, moving: true };
+  }
+  const pos = resolveSpot(o.system, o.spot);
+  if (!pos) return null;
+  return { system: sys.id, pos, label: o.label, radius: o.kind === 'reach' ? o.radius : 0, ...(o.kind === 'hold' ? { area: o.radius } : {}) };
 }
 
 /** The station the current objective sends you to, if any. */
@@ -814,7 +877,226 @@ export function objectiveStation(p: Pilot): string | null {
 
 /** How many ships of a fight come at once. */
 export function waveSize(o: Objective): number {
-  return o.kind === 'destroy' ? Math.ceil(o.count / (o.waves ?? 1)) : 0;
+  return o.kind === 'destroy' || o.kind === 'defend' ? Math.ceil(o.count / (o.waves ?? 1)) : 0;
+}
+
+// ---------------------------------------------------------------- objectives that take time
+
+/** Where an escort or tail target flies, in order. */
+export function pathOf(o: Objective): Vec3[] {
+  const spots = o.kind === 'escort' ? [o.from, o.to] : o.kind === 'tail' ? o.path : [];
+  return spots.map((sp) => resolveSpot((o as SpaceObjective).system, sp)).filter((v): v is Vec3 => !!v);
+}
+
+function dist(a: Vec3, b: Vec3): number {
+  return Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
+}
+
+export function pathLength(pts: Vec3[]): number {
+  let n = 0;
+  for (let i = 1; i < pts.length; i++) n += dist(pts[i - 1], pts[i]);
+  return n;
+}
+
+/** The point `d` metres along a path, and which way it's heading there. */
+export function alongPath(pts: Vec3[], d: number): { pos: Vec3; dir: Vec3 } {
+  for (let i = 1; i < pts.length; i++) {
+    const a = pts[i - 1], b = pts[i], len = dist(a, b);
+    const dir = (len ? b.map((v, k) => (v - a[k]) / len) : [0, 0, -1]) as Vec3;
+    if (d <= len || i === pts.length - 1) {
+      const t = len ? Math.min(1, Math.max(0, d / len)) : 1;
+      return { pos: a.map((v, k) => v + (b[k] - v) * t) as Vec3, dir };
+    }
+    d -= len;
+  }
+  return { pos: pts[0] ?? [0, 0, 0], dir: [0, 0, -1] };
+}
+
+function progressOf(p: Pilot): Progress {
+  const s = storyOf(p);
+  return (s.prog ??= { t: 0, held: 0, along: 0, go: false, hurt: 0, off: 0, got: [], said: 0 });
+}
+
+/** How far through the current step you are, 0 to 1, for steps that take time. */
+export function stepProgress(p: Pilot): number {
+  const o = currentObjective(p);
+  if (!o) return 0;
+  const g = storyOf(p).prog;
+  if (o.kind === 'hold') return Math.min(1, (g?.held ?? 0) / o.seconds);
+  if (o.kind === 'escort' || o.kind === 'tail') return Math.min(1, (g?.along ?? 0) / Math.max(1, pathLength(pathOf(o))));
+  if (o.kind === 'defend') return storyOf(p).kills / o.count;
+  if (o.kind === 'collect') return (g?.got.length ?? 0) / o.count;
+  return 0;
+}
+
+/** The ship you're escorting or tailing, where it is now. */
+export function storyActor(p: Pilot): { kind: 'escort' | 'tail'; label: string; pos: Vec3; dir: Vec3; moving: boolean } | null {
+  const o = currentObjective(p);
+  if (!o || (o.kind !== 'escort' && o.kind !== 'tail')) return null;
+  const pts = pathOf(o);
+  if (!pts.length) return null;
+  const g = storyOf(p).prog;
+  const at = alongPath(pts, g?.along ?? 0);
+  return { kind: o.kind, label: o.label, ...at, moving: !!g?.go };
+}
+
+/** Pieces of a collect objective still floating, by index, at fixed places round the spot. */
+export function collectPoints(p: Pilot): { i: number; pos: Vec3 }[] {
+  const o = currentObjective(p);
+  if (o?.kind !== 'collect') return [];
+  const at = resolveSpot(o.system, o.spot);
+  if (!at) return [];
+  const got = storyOf(p).prog?.got ?? [];
+  const out: { i: number; pos: Vec3 }[] = [];
+  for (let i = 0; i < o.count; i++) {
+    if (got.includes(i)) continue;
+    // A golden-angle spiral: spread out evenly, the same every time.
+    const r = o.spread * Math.sqrt((i + 0.5) / o.count), a = i * 2.39996;
+    out.push({ i, pos: [at[0] + Math.cos(a) * r, at[1] + Math.sin(i * 1.7) * o.spread * 0.15, at[2] + Math.sin(a) * r] });
+  }
+  return out;
+}
+
+/** How close you have to fly to pick something up. */
+export const PICKUP = 90;
+
+/**
+ * For a hold or an escort with attackers: what they're called and how many waves should be
+ * out by now. The game spawns `size` ships for each wave it hasn't sent yet.
+ */
+export function attackersDue(p: Pilot): { name: string; mirror: boolean; size: number; due: number; waves: number } | null {
+  const o = currentObjective(p);
+  if (!o || (o.kind !== 'hold' && o.kind !== 'escort') || !o.attackers) return null;
+  const g = storyOf(p).prog;
+  if (!g || (o.kind === 'hold' ? g.held <= 0 : !g.go)) return null;
+  const { waves, count } = o.attackers, done = stepProgress(p);
+  let due = 0;
+  for (let w = 0; w < waves; w++) if (done >= 0.15 + (0.6 * w) / Math.max(1, waves - 1)) due = w + 1;
+  return { name: fill(p, o.attackers.name), mirror: !!o.attackers.mirror, size: Math.ceil(count / waves), due, waves };
+}
+
+function clock(sec: number): string {
+  const t = Math.max(0, Math.ceil(sec));
+  return `${Math.floor(t / 60)}:${String(t % 60).padStart(2, '0')}`;
+}
+
+/** A short readout for the HUD while a step that takes time is under way. `warn` paints it red. */
+export function storyGauge(p: Pilot, pos?: Vec3, here?: string): { text: string; warn: boolean } | null {
+  const o = currentObjective(p);
+  if (!o) return null;
+  const g = storyOf(p).prog;
+  const parts: string[] = [];
+  let warn = false;
+  if (o.kind === 'hold' && g?.held) {
+    parts.push(`Holding ${clock(g.held)} / ${clock(o.seconds)}`);
+    const at = resolveSpot(o.system, o.spot);
+    if (at && pos && here && sameSystem(o.system, here) && dist(at, pos) > o.radius) { parts.push('Outside the circle'); warn = true; }
+  }
+  if (o.kind === 'escort' && g?.go) {
+    parts.push(`${o.label} ${Math.round(stepProgress(p) * 100)}% there, hull ${Math.round((1 - g.hurt) * 100)}%`);
+    const a = storyActor(p);
+    if (a && pos && dist(a.pos, pos) > o.range) { parts.push('Waiting for you'); warn = true; }
+    if (g.hurt > 0.6) warn = true;
+  }
+  if (o.kind === 'tail' && g?.go) {
+    const a = storyActor(p), d = a && pos ? dist(a.pos, pos) : null;
+    if (d !== null) {
+      parts.push(`${(d / 1000).toFixed(1)} km behind`);
+      if (d < o.near) { parts.push('Too close'); warn = true; }
+      else if (d > o.far) { parts.push('Losing them'); warn = true; }
+    }
+  }
+  if (o.kind === 'defend' && g?.hurt) {
+    parts.push(`${o.label} ${Math.round((1 - g.hurt) * 100)}%`);
+    warn = g.hurt > 0.6;
+  }
+  if (o.kind === 'collect') parts.push(`${o.item} ${g?.got.length ?? 0}/${o.count}`);
+  if (o.limit) {
+    const left = o.limit - (g?.t ?? 0);
+    parts.push(`${clock(left)} left`);
+    if (left < 30) warn = true;
+  }
+  return parts.length ? { text: parts.join(' · '), warn } : null;
+}
+
+/** The step went wrong: say so, put everything back, and start it again. */
+function failStep(p: Pilot, why: string, notes: Note[]): void {
+  const s = storyOf(p), o = currentObjective(p)!, m = currentMission(p)!;
+  notes.push(...lines(p, m.title, o.fail));
+  // Cargo on a deadline spoils.
+  if (o.kind === 'deliver' && p.cargo[o.good]) {
+    p.cargo[o.good] = Math.max(0, p.cargo[o.good]! - o.qty);
+    if (!p.cargo[o.good]) delete p.cargo[o.good];
+  }
+  s.prog = undefined;
+  s.kills = 0;
+  s.stepJumps = p.jumps.length;
+  s.tries = (s.tries ?? 0) + 1;
+  notes.push({ kind: 'comm', text: `${why} Try again: ${objectiveText(p)}` });
+}
+
+/** Runs a step that takes time on by `dt` seconds. Returns whether it's finished. */
+function tickStep(p: Pilot, o: Objective, ev: Extract<StoryEvent, { type: 'tick' }>, notes: Note[]): 'done' | 'fail' | null {
+  const g = progressOf(p), m = currentMission(p)!;
+  if (o.limit) {
+    g.t += ev.dt;
+    if (g.t >= o.limit) {
+      failStep(p, 'Out of time.', notes);
+      return 'fail';
+    }
+  }
+  if (!('system' in o) || !sameSystem(o.system, ev.system)) return null;
+  let done = false;
+  if (o.kind === 'hold') {
+    const at = resolveSpot(o.system, o.spot);
+    if (at && dist(at, ev.pos) <= o.radius) g.held += ev.dt;
+    done = g.held >= o.seconds;
+  }
+  if (o.kind === 'escort' || o.kind === 'tail') {
+    const pts = pathOf(o), len = pathLength(pts);
+    const d = dist(alongPath(pts, g.along).pos, ev.pos);
+    const reach = o.kind === 'escort' ? o.range : o.far;
+    if (!g.go && d <= reach) g.go = true;
+    if (g.go && o.kind === 'escort') {
+      if (d <= o.range) g.along += o.speed * ev.dt;
+      g.hurt += (ev.hostiles * ev.dt) / o.hull;
+      if (g.hurt >= 1) {
+        failStep(p, `${o.label} was destroyed.`, notes);
+        return 'fail';
+      }
+    }
+    if (g.go && o.kind === 'tail') {
+      g.along += o.speed * ev.dt;
+      const out = d < o.near || d > o.far;
+      g.off = out ? g.off + ev.dt : Math.max(0, g.off - ev.dt * 0.5);
+      if (g.off >= o.grace) {
+        failStep(p, d < o.near ? 'They spotted you.' : 'You lost them.', notes);
+        return 'fail';
+      }
+    }
+    done = g.go && g.along >= len;
+  }
+  if (o.kind === 'defend') {
+    g.hurt += (ev.hostiles * ev.dt) / o.hull;
+    if (g.hurt >= 1) {
+      failStep(p, `${o.label} was lost.`, notes);
+      return 'fail';
+    }
+  }
+  if (o.kind === 'collect') {
+    for (const c of collectPoints(p)) {
+      if (dist(c.pos, ev.pos) > PICKUP) continue;
+      g.got.push(c.i);
+      if (o.between?.length && g.got.length < o.count) notes.push(...lines(p, m.title, [o.between[(g.got.length - 1) % o.between.length]]));
+      notes.push({ kind: 'comm', text: `${o.item} ${g.got.length}/${o.count}` });
+    }
+    done = g.got.length >= o.count;
+  }
+  // Lines that play as the step goes on, spaced out evenly.
+  const during = 'during' in o ? o.during ?? [] : [];
+  const frac = stepProgress(p);
+  while (g.said < during.length && frac >= (g.said + 1) / (during.length + 1)) notes.push(...lines(p, m.title, [during[g.said++]]));
+  return done ? 'done' : null;
 }
 
 // ---------------------------------------------------------------- events
@@ -823,7 +1105,12 @@ export type StoryEvent =
   | { type: 'dock'; station: string }
   | { type: 'jump'; to: string; wrong: Wrong | null }
   | { type: 'reach'; system: string; pos: Vec3 }
-  | { type: 'kill'; name: string };
+  | { type: 'kill'; name: string }
+  /**
+   * Time passing in flight, every frame or so. `hostiles` is how many of the story's own
+   * attackers are alive, for steps where something has to survive them.
+   */
+  | { type: 'tick'; system: string; pos: Vec3; dt: number; hostiles: number };
 
 function lines(p: Pilot, title: string, say: Line[] | undefined): Note[] {
   const said = (say ?? []).filter((l) => heard(p, l));
@@ -894,6 +1181,7 @@ function advance(p: Pilot, notes: Note[]): void {
   s.step++;
   s.kills = 0;
   s.stepJumps = p.jumps.length;
+  s.prog = undefined;
   if (s.step < m.objectives.length) {
     notes.push({ kind: 'comm', text: `Objective: ${objectiveText(p)}` });
     return;
@@ -937,7 +1225,14 @@ export function storyEvent(p: Pilot, ev: StoryEvent): Note[] {
       const at = resolveSpot(o.system, o.spot);
       done = !!at && Math.hypot(...at.map((v, i) => v - ev.pos[i])) <= o.radius;
     }
-    if (ev.type === 'kill' && o.kind === 'destroy' && ev.name === fill(p, o.name)) {
+    if (ev.type === 'tick') {
+      const r = tickStep(p, o, ev, notes);
+      if (r !== 'done') break;
+      done = true;
+    }
+    // Attackers on a hold or an escort only slow you down; shooting them is its own reward.
+    if (ev.type === 'kill' && (o.kind === 'hold' || o.kind === 'escort') && o.attackers && ev.name === fill(p, o.attackers.name)) s.kills++;
+    if (ev.type === 'kill' && (o.kind === 'destroy' || o.kind === 'defend') && ev.name === fill(p, o.name)) {
       s.kills++;
       done = s.kills >= o.count;
       const wave = waveSize(o);
