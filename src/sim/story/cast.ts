@@ -28,3 +28,7 @@ export const PATIENCE = "Patience, ship's log";
 export const BRANDT = 'Commander Ilyas Brandt, Sol Directorate';
 export const DUNMORE = 'Ferris Dunmore, Combine actuary';
 export const VIGIL = 'Directorate cruiser Vigil, automated';
+export const LIVIA = 'Livia Halvorsen';
+export const ABARA = 'Juno Abara, Tharsis foundry master';
+export const TRITON_CONTROL = 'Triton Station control';
+export const CUSTOMS = 'Triton customs officer';

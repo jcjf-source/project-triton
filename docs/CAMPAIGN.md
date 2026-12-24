@@ -15,7 +15,7 @@ Each act moves the gates from "odd" to "personal" to "everyone".
 | I. Freight | Ordinary hauling, small oddities | Gate control logs your first jump twice. A Free Captain saw you on a lane before you flew it. The inner ring wears out, and Farrow logs more hails than ships. A Sunfarm panel casts a shadow toward the sun. A recorder from next week. A thrown-away ring piece hums your name. |
 | II. The Echo | It's about you | The gates show you yourself. Saint Brannoc's ward six holds pilots who arrived twice, and one of them escapes in your old paint. A miner and a Free Captain each meet their second self. A hull plate comes back from jumps you haven't made. Ada Wren explains what a gate does, and Concourse sends auditors. |
 | III. The Company | Someone knows | A gate inspector traces every gate's carrier signal to Triton, and comes back from its source without having left. Gate insurance has never paid out. The Combine bills for every stored pattern except the forty-one from Triton. The Directorate has orders to destroy the first gate if it wakes. |
-| IV. Triton | It's everyone | The Project files say "We are counting." The recorder buoy has the crew's voices. Hask is alive at the test site. Your past selves come out of the Triton Gate to meet you. |
+| IV. Triton | It's everyone | The Project files say "We are counting." The recorder buoy has the crew's voices, and the first ring's offcuts still count. Nadia has been writing to her sister for sixty years. The Directorate blows up the first gate and it grows back. Your past selves come out of it to meet you. |
 | V. The Gap | Choose | Through the Triton Gate is the Lantern, where the kept copies wait. You meet the you from your very first jump. Then you decide what happens to the ledger. |
 
 ## Missions
@@ -55,14 +55,23 @@ Each act moves the gates from "odd" to "personal" to "everyone".
 25. **Fort Aurelian** (choice): the Directorate's standing order is to destroy the first gate if it wakes. Give Brandt Ines's hail logs for a clear road to Sol, or keep them and go in as a fugitive.
 26. **Blockade Run** (timed, fight): race the Combine to the Sol Gate and break the blockade. Brandt's escort joins if you sided with him, and Sorrel's Captains if you gave her the recorder.
 
-### Acts IV and V (being expanded next)
+### Act IV: Triton
 
-27. **Sealed for a Hundred Years**: the archive clerk at Meridian Ring and the Triton box. The test log is one page long.
-28. **Day One**: the recorder buoy above Earth. Hask's log: forty went through, forty-one came back.
-29. **Halvorsen Memorial**: Triton Station, then the old test site, where Hask, the forty-first, is waiting.
-30. **The First Gate**: fly to the Triton Gate. Six of your past selves come out of it in three waves, the oldest last.
-31. **The Lantern**: go through to Hush. Meet the you from your first jump, and Nadia Halvorsen, the test pilot.
-32. **The Ledger**: the choice.
+27. **Customs** (Sol): with Brandt's seal you skip the six-hour queue and see his fleet massing at the Triton Gate. As a fugitive you hold in Triton's shadow while a patrol sweeps for you, then slip in.
+28. **Sealed for a Hundred Years**: the archive clerk at Meridian Ring and the Triton box. The test log is one page long.
+29. **Day One** (hold): a minute beside the recorder buoy above Earth. Forty went through, forty-one came back.
+30. **The Foundry** (collect, Mars): the first ring was poured at Tharsis and rang for a week. Its offcuts still orbit Mars, still warm, and together they count to forty-one.
+31. **Livia** (collect): Nadia's sister has letters from her, dated decades after the test. Fetch the newest from the empty hulls at the Proteus breakers, and take Livia's reply to the Memorial.
+32. **Halvorsen Memorial**: Hask, the forty-first, who posts Nadia's letters.
+33. **Forty-One Names** (hold): Hask reads the Memorial wall at the Triton Gate and every name answers. Nadia answers Livia.
+34. **The Directorate's Answer** (choice): Brandt's fleet comes to destroy the gate. Fly cover on his charge, where the gate defends itself with copies of you and you race clear before it blows, or defend the Memorial from his strike group. Either way the charge goes off.
+35. **The Ring Grows Back** (hold): the ring reassembles itself in an hour. "You can't blow up a record."
+36. **The First Gate**: six of your past selves come out of it in three waves, the oldest last.
+
+### Act V (being expanded next)
+
+37. **The Lantern**: go through to Hush. Meet the you from your first jump, and Nadia Halvorsen, the test pilot.
+38. **The Ledger**: the choice.
 
 ## Endings
 
