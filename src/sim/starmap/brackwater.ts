@@ -34,7 +34,7 @@ export const brackwater: SystemDef = {
       id: 'saltmarsh-still',
       name: 'Saltmarsh Still',
       bar: 'The Still',
-      blurb: 'A cooker hidden in Bracken\'s shadow, brewing stims that pass for medicine and sometimes are.',
+      blurb: 'A cooker tucked low under Bracken\'s haze, brewing stims that pass for medicine and sometimes are.',
       pos: [-12000, -1500, -12000],
       prices: { rations: 1.4, alloy: 1.25, coolant: 1.2, medicine: 0.7 },
       economy: 'medical',

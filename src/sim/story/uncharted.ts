@@ -13,5 +13,6 @@ export const UNCHARTED_BEATS: Beat[] = [
   { id: 'windfall-first', on: 'jump', at: 'windfall', lines: [{ who: 'The Graft, automated', text: 'Inbound ship, {callsign}. Registry matches row nine. Are you delivering, or collecting?' }] },
   { id: 'lm-sail', on: 'landmark', at: 'lammas-sail', minAct: 2, lines: [{ who: 'Sail tender, automated', text: 'Souls aboard at departure, three hundred and twelve. Souls aboard at arrival, three hundred and forty. All accounted for. Nobody waiting.' }] },
   { id: 'lm-roll-call', on: 'landmark', at: 'undertow-roll-call', minAct: 2, lines: [{ who: 'Roll Call buoy', text: 'Present, {callsign}. Present, {callsign}. Present, {callsign}. Skipping ahead. {jumps} present.' }] },
+  { id: 'lm-first-ferry', on: 'landmark', at: 'undertow-first-ferry', minAct: 2, lines: [{ who: 'Ferry beacon, both halves', text: 'Registry {callsign}. Registry {callsign}. One hull, two halves, one name. Nobody is to fly her home.' }] },
   { id: 'lm-orchard', on: 'landmark', at: 'windfall-orchard', minAct: 2, lines: [{ who: 'Pruning drone', text: 'New growth, row nine. Callsign {callsign}. Do not pick. Not ripe. Not ripe. Not ripe.' }] },
 ];

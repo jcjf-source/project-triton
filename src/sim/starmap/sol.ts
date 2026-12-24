@@ -42,7 +42,7 @@ export const sol: SystemDef = {
       rumors: [
         { who: 'Doctor', text: 'Earth makes the best medicine in the lanes and charges for it. Out past the gates it is worth three times as much.' },
         { who: 'Archivist', text: 'The Triton files are sealed for a hundred years. That is not unusual. Sealing the names of the crew is.' },
-        { who: 'Tourist', text: 'We came all this way and you can only see Neptune from the brochure. Why do the gates have to be so far out?' },
+        { who: 'Tourist', text: 'We paid for the Earth view and the whole deck is at the other window, staring at Neptune. Why do the gates have to be all the way out there?' },
       ],
     },
     {
@@ -81,6 +81,7 @@ export const sol: SystemDef = {
     { id: 'aurelian-lane', name: 'Aurelian Lane', from: [1800, -100, -1200], to: [22000, -1200, -12000], rings: 11 },
     { id: 'memorial-lane', name: 'Memorial Lane', from: [400, 300, -1800], to: [1300, 2300, -8300], rings: 6 },
     { id: 'old-road', name: 'The Old Road', from: [2200, 2700, -11000], to: [4500, 3500, -21000], rings: 6 },
+    { id: 'earth-mars-shuttle', name: 'The Shuttle', from: [-23200, -300, 24600], to: [-3800, 1200, 22200], rings: 9 },
   ],
   gates: [
     { id: 'sol-aurelian', name: 'Aurelian Gate', pos: [24000, -1300, -13100], to: 'aurelian', toGate: 'aurelian-sol' },
@@ -90,7 +91,7 @@ export const sol: SystemDef = {
     { name: 'Neptune', pos: [-18000, -5000, -30000], radius: 9000, seed: 8, ...PLANET_STYLES.neptune },
     { name: 'Triton', pos: [-2500, 1500, -7500], radius: 1600, seed: 31, ...PLANET_STYLES.triton },
     { name: 'Saturn', pos: [38000, 6000, -30000], radius: 7000, seed: 17, ...PLANET_STYLES.saturn },
-    { name: 'Jupiter', pos: [-40000, 3000, 52000], radius: 8500, seed: 19, ...PLANET_STYLES.jupiter },
+    { name: 'Jupiter', pos: [40000, -8000, 30000], radius: 8500, seed: 19, ...PLANET_STYLES.jupiter },
     { name: 'Earth', pos: [-30000, -1500, 30000], radius: 3200, seed: 3, ...PLANET_STYLES.earth },
     { name: 'Luna', pos: [-34500, 2000, 25500], radius: 900, seed: 4, ...PLANET_STYLES.moon },
     { name: 'Mars', pos: [-6000, 2500, 26000], radius: 1800, seed: 6, ...PLANET_STYLES.mars },
@@ -102,5 +103,8 @@ export const sol: SystemDef = {
   fields: [{ name: 'Kuiper Drift', pos: [16000, 3000, 9000], radius: 3500, count: 260 }],
   pirates: [{ pos: [12000, -600, -6800], count: 2 }],
   traffic: 1,
-  landmarks: [{ id: 'sol-proteus-breakers', name: 'Proteus Breakers', kind: 'rig', pos: [10000, -2000, 6000], blurb: 'Shipbreakers cutting old hulls into alloy. They will not touch anything that came through the Triton Gate.' }],
+  landmarks: [
+    { id: 'sol-proteus-breakers', name: 'Proteus Breakers', kind: 'rig', pos: [10000, -2000, 6000], blurb: 'Shipbreakers cutting old hulls into alloy. They will not touch anything that came through the Triton Gate. The yard moved off Proteus when the Directorate cleared Neptune space. The name came with it.' },
+    { id: 'sol-triton-taps', name: 'Triton Geyser Taps', kind: 'array', pos: [-6500, 3500, -4500], blurb: "Coolant rigs straddling Triton's nitrogen geysers, Neptune filling half the sky behind them. Every plume leans toward the old gate." },
+  ],
 };

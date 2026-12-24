@@ -23,7 +23,7 @@ export const hearth: SystemDef = {
       prices: { rations: 0.55, alloy: 1.35, coolant: 1.2, medicine: 1.1 },
       economy: 'agri',
       rumors: [
-        { who: 'Grain factor', text: 'Rations from here feed Halden, Isolde and half the navy. Cheapest food in the lanes, and still a profit at the far end.' },
+        { who: 'Grain factor', text: 'Rations from here feed the Corvane pits, Isolde and half the navy. Cheapest food in the lanes, and still a profit at the far end.' },
         { who: 'Farmer', text: 'Combines need alloy. Bring plate from Corvane and we will trade you a hold of grain for it, near enough.' },
         { who: 'Grandmother', text: 'My son flies the Isolde run. Every time he comes home he calls me by my sister\'s name. Then he laughs and says he knows.' },
       ],
@@ -34,11 +34,11 @@ export const hearth: SystemDef = {
       bar: 'The Slack Tide',
       blurb: 'A floating harbour in high orbit over Hearth\'s seas, lifting fish and seawater by the megaton.',
       pos: [-9000, -2500, -14000],
-      prices: { rations: 0.8, alloy: 1.3, coolant: 0.75, medicine: 1.15, water: 0.5 },
+      prices: { rations: 0.8, alloy: 1.3, coolant: 0.75, medicine: 1.15, water: 0.5, fuel: 0.7, machinery: 1.35 },
       economy: 'agri',
       style: 'platform',
       rumors: [
-        { who: 'Lift operator', text: 'Seawater goes up, coolant comes out. It is not glamorous, but every ship in the lanes needs it.' },
+        { who: 'Lift operator', text: 'Seawater goes up, coolant and fuel cells come out. It is not glamorous, but every ship in the lanes needs it.' },
         { who: 'Fisher', text: 'Pirates hide in the Chaff and pick off grain barges. Cooperative pays a bounty, if you can prove it.' },
       ],
     },

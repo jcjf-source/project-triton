@@ -41,39 +41,13 @@ export const ECONOMIES: Record<Economy, { name: string; mult: Record<GoodId, num
 };
 const ECONOMY_IDS = Object.keys(ECONOMIES) as Economy[];
 
-/** The first stations predate the economy field. */
-/** Economies for the stations in systems.ts and starmap/, chosen to match what each one is. */
-const KNOWN: Record<string, Economy> = {
-  'low-harbor': 'agri',
-  'cutters-yard': 'refinery',
-  'farrow-relay': 'research',
-  'saint-brannoc': 'medical',
-  haymarket: 'agri',
-  tidewater: 'agri',
-  'corvane-deep': 'mining',
-  grindstone: 'refinery',
-  'rook-hollow': 'frontier',
-  'saltmarsh-still': 'medical',
-  'concord-spire': 'capital',
-  'vellum-gardens': 'tourism',
-  'fort-aurelian': 'military',
-  'anvil-yards': 'industrial',
-  'triton-station': 'industrial',
-  'meridian-ring': 'capital',
-  'tharsis-dock': 'refinery',
-  'halvorsen-memorial': 'research',
-  'lumen-station': 'research',
-  'parallax-observatory': 'research',
-  'the-lantern': 'frontier',
-};
-
 /** True if the station's economy was chosen on purpose rather than guessed from its id. */
 export function economyChosen(st: StationDef): boolean {
-  return !!(st.economy ?? KNOWN[st.id]);
+  return !!st.economy;
 }
 
 export function economyOf(st: StationDef): Economy {
-  return st.economy ?? KNOWN[st.id] ?? ECONOMY_IDS[Math.abs(hash(st.id)) % ECONOMY_IDS.length];
+  return st.economy ?? ECONOMY_IDS[Math.abs(hash(st.id)) % ECONOMY_IDS.length];
 }
 
 /** The station's standing price multiplier for a good, before drift, events and player trading. */
