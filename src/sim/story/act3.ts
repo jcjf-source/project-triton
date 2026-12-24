@@ -8,6 +8,7 @@
  */
 import type { Mission } from '../campaign';
 import { BRANDT, DACE, DUNMORE, HESTER, INES, INSPECTOR, SORREL, VEY, VIGIL, VOICE } from './cast';
+import { OFFER_TRADE, SIDE_TRADE } from './side';
 
 export const ACT_3: Mission[] = [
   {
@@ -221,8 +222,10 @@ export const ACT_3: Mission[] = [
           { who: 'Ringside fixer', text: "Your Directorate friend left a message. Commander Brandt, Fort Aurelian. He says come alone, which I'd take personally." },
         ],
       },
+      OFFER_TRADE,
     ],
   },
+  ...SIDE_TRADE,
   {
     id: 'mothball-line',
     act: 3,

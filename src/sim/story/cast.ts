@@ -40,3 +40,5 @@ export const CURATOR = 'Curator';
 export const HESTER = 'Hester Brandt, retired';
 export const BREAKER = 'Shipbreaker';
 export const WARD_COPY = 'Your copy, from ward six';
+export const JOSS = 'Joss Quell';
+export const FIXER = 'Ringside fixer';
