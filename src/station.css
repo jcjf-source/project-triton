@@ -194,7 +194,7 @@ button.price[aria-pressed=true] { color: var(--ice); border-color: #82cdff99; ba
 .ticket .margin { text-align: right; font: 600 13px/1.45 var(--mono); }
 .ticket-name span, .ticket .note { font-size: 13px; color: var(--dim); }
 .ticket .quantity { display: flex; align-items: center; gap: 6px; }
-.ticket .quantity button { padding: 4px; min-width: 42px; font-size: 14px; }
+.ticket .quantity button { padding: 4px; min-width: 44px; font-size: 14px; }
 .ticket .quantity .icon { width: 17px; }
 .ticket input { padding: 0; width: 100%; flex: 1; height: 40px; }
 .ticket output { text-align: center; font: 16px var(--mono); min-width: 3ch; }

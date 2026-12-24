@@ -130,31 +130,47 @@ export class TouchDeck {
   private initAnalog() {
     const knob = this.stick.firstElementChild as HTMLElement;
     const input = this.input;
-    let x = 0, y = 0, radius = 0;
-    this.stick.ariaLabel = 'Steer';
-    this.resets.push(drag(this.stick, () => {
+    const rail = this.throttle.firstElementChild!;
+    // Geometry is read once per gesture, before this gesture writes any style, and
+    // again only if the viewport changes mid-drag. Moves never read layout.
+    let x = 0, y = 0, radius = 0, h = 1, base = 0;
+    let steering = false, throttling = false;
+    const measureStick = () => {
       const rect = this.stick.getBoundingClientRect();
       x = rect.x + rect.width / 2;
       y = rect.y + rect.height / 2;
       radius = rect.width * .34;
+    };
+    const measureRail = () => {
+      const r = rail.getBoundingClientRect();
+      h = Math.max(r.height, 1);
+      base = r.bottom;
+    };
+    addEventListener('resize', () => {
+      if (steering) measureStick();
+      if (throttling) measureRail();
+    });
+    this.stick.ariaLabel = 'Steer';
+    this.resets.push(drag(this.stick, () => {
+      steering = true;
+      measureStick();
     }, e => {
       const v = stickVector(e.clientX - x, e.clientY - y, radius);
       input.stickX = v.x;
       input.stickY = v.y;
       knob.style.transform = `translate(${v.x * radius}px, ${-v.y * radius}px)`;
     }, () => {
+      steering = false;
       knob.style.transform = '';
       input.stickX = input.stickY = 0;
     }));
     this.throttle.ariaLabel = 'Throttle';
-    let h = 0, base = 0;
     this.resets.push(drag(this.throttle, () => {
-      const r = this.throttle.firstElementChild!.getBoundingClientRect();
-      h = Math.max(r.height, 1);
-      base = r.bottom;
+      throttling = true;
+      measureRail();
     }, e => {
       input.throttle = Math.max(0, Math.min(1, (base - e.clientY) / h));
-    }, () => {}));
+    }, () => { throttling = false; }));
   }
 
   private toggleTray(open = this.tray.hidden) {
@@ -194,7 +210,8 @@ export class TouchDeck {
     const pct = Math.round(throttle * 100);
     if (pct !== this.lastThrottle) {
       this.lastThrottle = pct;
-      this.throttle.style.setProperty('--thrust', pct + '%');
+      // A 0..1 factor for transforms in touch.css: no layout or repaint while dragging.
+      this.throttle.style.setProperty('--throttle', String(pct / 100));
       this.throttle.dataset.value = String(pct);
     }
     this.actions.get('KeyZ')!.classList.toggle('on', drift);
