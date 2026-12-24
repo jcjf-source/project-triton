@@ -34,6 +34,12 @@ async function check() {
     const click = selector => page.locator(selector).click();
     await page.fill('#callsign','Orbit');
     await key('Enter');
+    // Pick up the story at its first delivery, which exercises the market and cargo.
+    await page.evaluate(() => {
+      const g = window.triton;
+      g.pilot.story = { mission: 0, step: 0, stepJumps: 0, kills: 0, flags: [], journal: [], missionId: 'yard-rations' };
+      g.dock(g.world.def.stations[0], true);
+    });
     await render();
     assert.match(await page.innerText('.receipt'),/Session only/);
     await click('[aria-label="Station menu"]');

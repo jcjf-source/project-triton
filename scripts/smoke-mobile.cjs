@@ -58,6 +58,12 @@ async function check() {
     await page.fill('#callsign','Eclipse');
     await tap('.swatches [title="Verge teal"]');
     await tap('form .play');
+    // Pick up the story at its first delivery, which exercises the market and cargo.
+    await page.evaluate(() => {
+      const g = window.triton;
+      g.pilot.story = { mission: 0, step: 0, stepJumps: 0, kills: 0, flags: [], journal: [], missionId: 'yard-rations' };
+      g.dock(g.world.def.stations[0], true);
+    });
     await render();
     assert.equal(await text('.port h2'),'Low Harbor');
     assert.match(await text('.brief'), /Buy 10 rations/);
@@ -238,7 +244,7 @@ async function check() {
     await tap('.saved .play');
     assert.equal(await text('.port h2'),"Cutter's Yard");
     assert.equal(await text('.station footer strong'),'Eclipse');
-    assert.match(await text('.brief'),/hull alloy/);
+    assert.match(await text('.brief'),/trouble on the lanes/);
     console.log('Yard Spur, reward, saved pilot and next mission verified');
     await tab('jobs');
     await page.selectOption('.board-tools select', 'reward');

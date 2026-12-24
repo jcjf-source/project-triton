@@ -60,6 +60,14 @@ async function check() {
     console.log('Offline art decoded and flight trials opened without a career');
     await page.fill('#callsign','Offline');
     await page.tap('form .play');
+    // Pick up the story at its first delivery, which exercises the market and cargo.
+    await page.evaluate(() => {
+      const pilot = JSON.parse(localStorage.getItem('project-triton.pilot'));
+      pilot.story = { mission: 0, step: 0, stepJumps: 0, kills: 0, flags: [], journal: [], missionId: 'yard-rations' };
+      localStorage.setItem('project-triton.pilot', JSON.stringify(pilot));
+    });
+    await page.reload({ waitUntil: 'commit' });
+    await page.tap('.saved .play');
     await page.tap('[data-tab=carto]');
     await page.waitForSelector('.survey-art');
     await page.tap('[data-tab=bar]');

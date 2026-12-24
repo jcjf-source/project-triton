@@ -47,7 +47,6 @@ async function check() {
     });
     await page.fill('#callsign', 'Orbit');
     await page.keyboard.press('Enter');
-    await page.click('.supply');
 
     await page.click('.launch');
     assert.equal(await page.evaluate(() => window.triton.mode), 'cutscene');

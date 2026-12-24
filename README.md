@@ -13,7 +13,7 @@ npm run dev
 
 Open the address it prints in a browser with WebGL 2 and hardware acceleration. Use a mouse and keyboard, a touchscreen, or choose your control scheme in Settings.
 
-**First flight** — At Low Harbor, buy 10 rations from the Bar briefing. Launch and tap **Auto** or press **G**. Your ship will take the Yard Spur and slow down at Cutter's Yard. Choose **Dock** or press **F** to collect your reward. Check the new briefing before flying back.
+**First flight** — Marta Quell at Low Harbor sends you on your first jump. Launch and tap **Auto** or press **G**. Your ship will ride the Main Lane toward the Verge Gate. At the gate, tap the amber prompt or press **F** to jump, then come back the same way and dock at Low Harbor for your reward and the next job.
 
 ### Touch controls
 

@@ -74,7 +74,7 @@ export class Ui {
     const keys = (list: [string,string][]) => h('dl', { className: 'keymap' }, ...list.flatMap(([k,v]) => [h('dt', {}, k), h('dd', {}, v)]));
     this.modal('Flight manual',
       h('h3', {}, 'First run'),
-      h('p', {}, "Buy 10 rations at Low Harbor. Launch and follow the amber marker to Cutter’s Yard. Autopilot will slow down at the docks. Choose Dock to hand over the freight."),
+      h('p', {}, "Marta Quell sends you on your first jump. Launch from Low Harbor and follow the amber marker to the Verge Gate. Autopilot will take the lane for you. Use the gate, then come home and dock for your reward."),
       h('h3', {}, 'Getting around'),
       h('p', {}, 'Choose a destination in Nav and engage Auto, or steer by hand. Enter a marked lane for a faster ride. Plot interstellar routes on the star chart, then fly to the marked gate.'),
       h('h3', {}, 'Flight trials'),
