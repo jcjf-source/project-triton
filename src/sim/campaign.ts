@@ -13,9 +13,10 @@ import { SYSTEMS } from './systems';
 import { baseMult, GOODS } from './trade';
 import type { GateDef, GoodId, StationDef, SystemDef, Vec3 } from './types';
 import { dread, type Wrong } from './seepage';
-import { ADA, ASTRO, CLERK, DACE, HASK, INES, INSPECTOR, MARTA, MORAINE, NADIA, VEY, VOICE } from './story/cast';
+import { ADA, ASTRO, CLERK, DACE, HASK, INES, MARTA, MORAINE, NADIA, VOICE } from './story/cast';
 import { ACT_1 } from './story/act1';
 import { ACT_2 } from './story/act2';
+import { ACT_3 } from './story/act3';
 export { VOICE };
 
 // ---------------------------------------------------------------- data shapes
@@ -223,49 +224,16 @@ export const CAMPAIGN: Mission[] = [
 
   ...ACT_2,
 
-  // ================================================================ ACT III: THE COMPANY
+  ...ACT_3,
+
+  // ================================================================ ACT IV: TRITON
   {
-    id: 'plaque',
-    act: 3,
-    title: 'The Plaque',
-    reward: 2000,
-    secret: 'Project Triton never shut down. The first test gate, out past Neptune, is still running. Every gate in the network routes through it.',
+    id: 'sealed',
+    act: 4,
+    title: 'Sealed for a Hundred Years',
+    reward: 1500,
+    secret: "The Project Triton test log is one page long. Its last line reads: 'We are counting. If we stop counting we lose track of which one is us.'",
     objectives: [
-      {
-        kind: 'dock', station: 'farrow-relay', hint: 'Find Pell the gate inspector at Farrow Relay.',
-        say: [
-          { who: INSPECTOR, text: "Project Triton. First gate ever built, out at Neptune. All hands lost, very sad, lovely plaque. I tell that joke to everyone." },
-          { who: INSPECTOR, text: "Here's what's not on the plaque. Every gate I inspect has a carrier signal on it. Always the same one. I traced it once. It goes all the way out to Triton." },
-          { who: INSPECTOR, text: "The network isn't a lot of gates. It's one gate, with a lot of doors. The test gate never switched off. The notes go there." },
-          { who: INSPECTOR, text: "The Project files are in the archive at Meridian Ring, in Sol. Sealed, but archives are run by clerks, and clerks like coolant. Bring some." },
-          { who: INSPECTOR, text: "The road to Sol runs through Isolde. The Combine will know you're coming. They always know who's coming. They're their gates." },
-        ],
-      },
-    ],
-  },
-  {
-    id: 'concord',
-    act: 3,
-    title: 'The Floor With No Button',
-    reward: 3000,
-    secret: 'The Combine bills for storage. Every jump anyone has ever made is a line item in the gate records department of Concord Spire.',
-    objectives: [
-      {
-        kind: 'dock', station: 'concord-spire', hint: 'Stop at Concord Spire in Isolde, on the way to Sol.',
-        say: [
-          { who: VEY, text: "{callsign}. Come up. Not that lift. This one. It has no buttons. It knows where you're going." },
-          { who: VEY, text: "Teller was clumsy, and I apologise for the auditors. Let me be clearer than he was. This is the gate records department.", unless: 'took-bribe' },
-          { who: VEY, text: "You took Teller's money and kept asking anyway. I almost admire it. Let me show you what you were paid not to see. This is the gate records department.", if: 'took-bribe' },
-          { who: VEY, text: "Every jump ever made, filed. Yours too: {jumps} entries. We bill the Directorate for storage, per pattern, per year. Do you know what that's worth? Nobody can afford to switch it off. Nobody." },
-          { who: VEY, text: "You'll go to Sol anyway. Everyone who gets this far does. Take the Aurelian Gate. My enforcers will be waiting there, and they'll have read your file." },
-        ],
-      },
-      {
-        kind: 'destroy', system: 'isolde', spot: { anchor: 'isolde-aurelian', offset: [-2600, 400, -2200] }, label: 'Combine enforcers', name: 'Combine Enforcer', count: 2,
-        hint: 'Break through the Combine enforcers at the Aurelian Gate.',
-        say: [{ who: VEY, text: "Well flown. It changes nothing. Give my regards to Dr. Hask. Tell him the invoice is in the post." }],
-      },
-      { kind: 'jump', to: 'sol', hint: 'Travel to the Sol system.' },
       {
         kind: 'deliver', station: 'meridian-ring', good: 'coolant', qty: 8, hint: 'Bribe the archive clerk at Meridian Ring, in Earth orbit, with 8 coolant.',
         say: [
@@ -277,8 +245,6 @@ export const CAMPAIGN: Mission[] = [
       },
     ],
   },
-
-  // ================================================================ ACT IV: TRITON
   {
     id: 'buoy',
     act: 4,
