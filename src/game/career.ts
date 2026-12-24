@@ -4,13 +4,15 @@ import {
   completeChart, clearSpot, explored, knownSignals, landmarkSurveys, pulse, SCAN_RANGE, scanSite, scannerOf, sitesIn, surveyPlanet, surveyRange, surveysIn,
   surveyLog, type Site, type Survey,
 } from '../sim/exploration';
+import { chartedSystems, followClues, gateAwake, gateKey, markedGates, pulseGates, wakeGate } from '../sim/discovery';
+import { HIDDEN_GATES, type HiddenGate } from '../sim/hidden';
 import { danger } from '../sim/regions';
 import { FACTIONS } from '../sim/factions';
 import { bountyKill, complete, customs, customsChance, distressReward, pickUp, deliverCourier, expire, fail, jobDestination, MARK_RANGE, missionTarget, onDeath } from '../sim/missions';
 import { routeGate } from '../sim/route';
 import type { Pilot } from '../sim/pilot';
 import { findStation, SYSTEMS } from '../sim/systems';
-import type { StationDef } from '../sim/types';
+import type { StationDef, SystemDef } from '../sim/types';
 import type { Sound } from './audio';
 import { Npc, Pirate, type AiWorld, type Ship } from './combat';
 import { IDLE, type FlightStats } from './flight';
@@ -84,6 +86,7 @@ export interface CareerHooks {
   pilot: () => Pilot;
   addNpc: (n: Npc) => void;
   salvage: () => void;
+  gateWoken: (g: HiddenGate) => void;
 }
 
 export class CareerControl {
@@ -143,6 +146,10 @@ export class CareerControl {
     for (const s of [...surveysIn(world.def), ...landmarkSurveys(world.def)]) {
       this.scanTargets.push({ id: s.id, name: s.name, at: v3(s.pos), range: surveyRange(s), finish: () => this.finishSurvey(s) });
     }
+    for (const g of HIDDEN_GATES) {
+      if (g.host !== world.def.id || gateAwake(this.p, g)) continue;
+      this.scanTargets.push({ id: gateKey(g), name: 'sleeping gate', at: v3(g.pos), range: SCAN_RANGE, finish: () => this.finishGate(g) });
+    }
     // Resolve small contacts before planets whose survey radii contain them.
     this.scanTargets.sort((a, b) => a.range - b.range);
     this.spawnBounties();
@@ -158,6 +165,7 @@ export class CareerControl {
       this.say(`${FACTIONS[def.faction]?.name ?? 'Customs'}: Cargo scan positive. Contraband seized, fine ${seized.fine.toLocaleString('en')} cr.`, 'warn');
       this.hooks.sound.alarm();
     } else if (hot && customsChance(def) > 0) this.say('Customs scan: clean. Keep moving.');
+    this.tellClues();
   }
 
   /** Wrecks for recovery jobs, with scavengers on the riskier ones. Called every frame; cheap when nothing changes. */
@@ -192,6 +200,7 @@ export class CareerControl {
     const c = career(this.p);
     this.trip = { credits: this.p.credits, t: this.p.playSeconds, data: c.data.length, done: c.done };
     this.spawnBounties();
+    this.tellClues();
     const m = career(this.p).missions.find((o) => o.kind === 'escort' && o.from === st.id);
     if (!m || !this.world) return;
     const def = this.world.def;
@@ -310,10 +319,12 @@ export class CareerControl {
     this.startWave(at);
     this.hooks.hud.pulse();
     const fresh = pulse(this.p, this.system, [at.x, at.y, at.z]);
-    this.hooks.sound.scanPulse(fresh.length);
+    const gates = pulseGates(this.p, this.system, [at.x, at.y, at.z]);
+    this.hooks.sound.scanPulse(fresh.length + gates.length);
     const known = this.signals().known.length;
+    if (gates.length) this.say('Scanner: a faint carrier wave, right at the edge of range. It is not on any chart. Marked.', 'good');
     if (fresh.length) this.say(`Scanner: ${fresh.length} new signal${fresh.length > 1 ? 's' : ''} marked.`, 'good');
-    else this.say(known ? `Scanner: nothing new. ${known} signal${known > 1 ? 's' : ''} still unscanned.` : `Scanner: nothing within ${Math.round(scannerOf(this.p).range / 1000)} km.`);
+    else if (!gates.length) this.say(known ? `Scanner: nothing new. ${known} signal${known > 1 ? 's' : ''} still unscanned.` : `Scanner: nothing within ${Math.round(scannerOf(this.p).range / 1000)} km.`);
     return true;
   }
 
@@ -373,6 +384,20 @@ export class CareerControl {
     const o = this.props.get(s.id);
     if (o) o.userData.scanned = true;
     this.checkComplete();
+    this.tellClues();
+  }
+
+  private finishGate(g: HiddenGate): void {
+    wakeGate(this.p, g);
+    this.say(g.wake);
+    this.say(`${g.name} is waking. ${SYSTEMS[g.to].name} added to your chart.`, 'good');
+    this.hooks.sound.discovery('anomaly', this.system);
+    this.hooks.gateWoken(g);
+  }
+
+  /** When the clues to an unlisted gate come together, say so and mark it. */
+  private tellClues(): void {
+    for (const g of followClues(this.p)) this.say(`${g.lead} Marked in ${SYSTEMS[g.host].name}.`, 'good');
   }
 
   private checkComplete(): void {
@@ -385,6 +410,7 @@ export class CareerControl {
     this.say(`${s.radius ? 'Planetary survey' : 'Survey'} of ${s.name} complete. Data worth about ${d.value} cr.`, 'good');
     this.hooks.sound.click('reward');
     this.checkComplete();
+    this.tellClues();
   }
 
   private startWave(at: THREE.Vector3): void {
@@ -552,6 +578,7 @@ export class CareerControl {
 
   markers(): Marker[] {
     const out: Marker[] = this.signals().known.map((s) => ({ name: 'Unknown signal', pos: v3(s.pos), kind: 'signal' as const, selected: false }));
+    for (const g of markedGates(this.p, this.system)) out.push({ name: 'Faint carrier', pos: v3(g.pos), kind: 'signal', selected: false });
     for (const m of career(this.p).missions) {
       const t = missionTarget(m);
       if (t && t.system === this.system && m.pos) out.push({ name: t.name, pos: v3(t.pos), kind: 'mission', selected: false });
@@ -572,6 +599,7 @@ export class CareerControl {
       out.push({ job: m.id, name: '✦ ' + dest, pos: v3(gate?.pos ?? t.pos) });
     }
     if (this.distress) out.push({ name: `Distress: ${this.distress.npc.name}`, pos: this.distress.at });
+    for (const g of markedGates(this.p, this.system)) out.push({ name: 'Faint carrier', pos: v3(g.pos) });
     this.signals().known.forEach((s, i) => out.push({ name: `Signal ${i + 1}`, pos: v3(s.pos) }));
     return out;
   }
@@ -579,7 +607,7 @@ export class CareerControl {
   /** Changes whenever the list from navs() would. */
   navsKey(): string {
     const jobs = career(this.p).missions.map(m => m.id + (m.got ? '+' : '')).join(',');
-    return `${this.system}|${jobs}|${this.signals().known.map(s => s.id).join(',')}|${!!this.escort}|${!!this.distress}`;
+    return `${this.system}|${jobs}|${this.signals().known.map(s => s.id).join(',')}|${markedGates(this.p, this.system).map(g => g.id).join(',')}|${!!this.escort}|${!!this.distress}`;
   }
 
   /** True once after navs() changes. */
@@ -591,7 +619,7 @@ export class CareerControl {
   }
 
   /** What the star chart shows about jobs, charting, standing and customs. */
-  chartInfo(): { jobs: Record<string, string[]>; charted: Record<string, number>; standing: Record<string, string>; customs: Record<string, string> } {
+  chartInfo(): { systems: SystemDef[]; leads: Record<string, string>; jobs: Record<string, string[]>; charted: Record<string, number>; standing: Record<string, string>; customs: Record<string, string> } {
     const p = this.p;
     const jobs: Record<string, string[]> = {}, charted: Record<string, number> = {}, standing: Record<string, string> = {}, customs: Record<string, string> = {};
     for (const m of career(p).missions) {
@@ -600,14 +628,16 @@ export class CareerControl {
       (jobs[sys] ??= []).push(m.title);
     }
     const smuggling = career(p).missions.some((m) => m.contraband);
-    for (const sys of Object.values(SYSTEMS)) {
+    const systems = chartedSystems(p), leads: Record<string, string> = {};
+    for (const g of HIDDEN_GATES) if (markedGates(p, g.host).includes(g)) leads[g.host] = g.lead;
+    for (const sys of systems) {
       charted[sys.id] = explored(p, sys.id);
       const r = repWith(p, sys.faction);
       if (r) standing[sys.id] = `${repLabel(r)} (${r})`;
       const c = customsChance(sys);
       customs[sys.id] = c === 0 ? 'No customs.' : c >= 0.3 ? `Strict customs${smuggling ? ': you are carrying contraband' : ''}.` : 'Light customs.';
     }
-    return { jobs, charted, standing, customs };
+    return { systems, leads, jobs, charted, standing, customs };
   }
 
   private objective(m: Mission): string {

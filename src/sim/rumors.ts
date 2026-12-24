@@ -8,6 +8,7 @@ const RUMORS: Record<string, Rumor[]> = {
     { who: 'Bartender', text: "First one's on the house if you haul rations to the Yard. They pay double out there and they still complain." },
     { who: 'Freight broker', text: 'Alloy from Cutter\'s Yard, coolant from Farrow. Run the loop, keep your shields up, retire before your knees go.' },
     { who: 'Lane tech', text: 'Pirates drop rocks on the main lane about halfway. Lane spits you out, they are waiting. Boost first, shoot second.' },
+    { who: 'Retired lane tech', text: 'The Old Lane was the first ring we ever hung in Halden. Nobody asks what it was the first ring to. Go and take a proper reading of it some time.' },
     { who: 'Ada Wren, sublight pilot', text: 'Eleven years to get here from Verge. Everyone asks why I did not take the gate. Nobody stays for the answer.' },
   ],
   'cutters-yard': [

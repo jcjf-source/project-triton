@@ -15,6 +15,8 @@ const list: FactionDef[] = [
   { id: 'hearth-coop', name: 'Hearth Cooperative', color: '#ffc070', blurb: 'Farmers and fishers who feed half the lanes. Slow to anger, and they remember who paid late.' },
   { id: 'isolde-combine', name: 'Isolde Combine', color: '#c8b8ff', blurb: 'Banks, insurers and the gate franchise. Everything in Isolde is owned, including the view.' },
   { id: 'glasswing-institute', name: 'Glasswing Institute', color: '#bfe8ff', blurb: 'Scientists in the cold, watching stars and, lately, watching the gates.' },
+  { id: 'lammas-meeting', name: 'Lammas Meeting', color: '#f0d080', blurb: 'Descendants of a sublight crew. They decide everything by sitting quietly until someone is sure.' },
+  { id: 'the-spares', name: 'The Spares', color: '#ff8fa0', blurb: 'People with somebody else\'s name. They look after their own, all of whom are technically somebody else.' },
   { id: 'unclaimed', name: 'Unclaimed', color: '#7a7a8a', blurb: 'Nobody holds it. Nobody wants to.' },
 ];
 

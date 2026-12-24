@@ -1,5 +1,6 @@
 import { career } from '../sim/career';
 import { surveyLog } from '../sim/exploration';
+import { markedGates } from '../sim/discovery';
 import type { Pilot } from '../sim/pilot';
 import { SYSTEMS } from '../sim/systems';
 import { h } from './elements';
@@ -27,7 +28,10 @@ export function fieldBook(p: Pilot, here: string, heading = 'Survey log') {
   const show = () => {
     const log = surveyLog(p, system.value);
     const art = h('div', { className: 'survey-art' });
-    if (log.art !== undefined) {
+    if (log.art !== undefined && log.art >= 10) {
+      art.classList.add('uncharted');
+      art.style.backgroundPosition = '0 ' + (log.art - 10) * 50 + '%';
+    } else if (log.art !== undefined) {
       art.style.backgroundPosition = (log.art % 2 * 100) + '% ' + (Math.floor(log.art / 2) * 25) + '%';
     } else art.hidden = true;
     const cover = h('div', { className: 'survey-cover' }, art,
@@ -38,8 +42,9 @@ export function fieldBook(p: Pilot, here: string, heading = 'Survey log') {
       : h('p', { className: 'note' }, log.sites.length
         ? 'Scan every hidden signal here to reveal the ending.'
         : 'Pulse the scanner in flight. Approach a marked signal within 600 m and scan again.');
+    const lead = markedGates(p, system.value).map(g => h('div', { className: 'survey-ending' }, h('strong', {}, icon('scan'), 'A lead'), h('p', {}, g.lead)));
     content.replaceChildren(cover, ...log.sites.map(site => h('article', {},
-      h('strong', {}, site.name), h('p', {}, site.text))), ending);
+      h('strong', {}, site.name), h('p', {}, site.text))), ending, ...lead);
   };
   system.onchange = show;
   show();

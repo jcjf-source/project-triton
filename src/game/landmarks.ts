@@ -2,11 +2,12 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { hash, makeRng } from '../sim/rng';
 import type { LandmarkDef, LandmarkKind } from '../sim/types';
+import { plateShape } from './render/assembly';
 import { fitUV, hullMaterial, rockMaterial } from './render/materials';
 import { glow } from './ships';
 
 /** Rough size of the solid part, for collisions. */
-export const LANDMARK_RADIUS: Record<LandmarkKind, number> = { wreck: 260, buoys: 40, array: 120, rig: 160, ring: 60 };
+export const LANDMARK_RADIUS: Record<LandmarkKind, number> = { wreck: 260, buoys: 40, array: 120, rig: 160, ring: 60, orchard: 130 };
 
 type Parts = { g: THREE.Group; rnd: () => number; tick: ((t: number) => void)[] };
 
@@ -141,7 +142,70 @@ function ring(p: Parts) {
   p.tick.push((t) => (spark.material.opacity = Math.random() < 0.04 || Math.sin(t * 0.7) > 0.97 ? 1 : 0));
 }
 
-const BUILD: Record<LandmarkKind, (p: Parts) => void> = { wreck, buoys, array, rig, ring };
+/** Trees of clear ice in rows, with little ships budding from the twigs. */
+function orchard(p: Parts) {
+  const ice = new THREE.MeshPhysicalMaterial({
+    color: '#f2fffc', roughness: 0.16, clearcoat: 1, clearcoatRoughness: 0.05, iridescence: 0.7, iridescenceIOR: 1.4,
+    emissive: '#5a9aa0', emissiveIntensity: 0.22, flatShading: true,
+  });
+  const bud = new THREE.MeshPhysicalMaterial({ color: '#ffffff', roughness: 0.08, clearcoat: 1, emissive: '#b8fff0', emissiveIntensity: 0.6, flatShading: true });
+  // A raft of old ice holds the roots.
+  const raft = new THREE.IcosahedronGeometry(130, 3);
+  const pos = raft.attributes.position;
+  for (let i = 0; i < pos.count; i++) {
+    const x = pos.getX(i), y = pos.getY(i), z = pos.getZ(i), k = 0.9 + 0.12 * Math.sin(x * 0.07 + y * 0.09) * Math.cos(z * 0.08);
+    pos.setXYZ(i, x * k * 3, y * k * (y > 0 ? 0.16 : 0.65), z * k * 2);
+  }
+  raft.computeVertexNormals();
+  mesh(raft, ice, p.g);
+
+  const limbs: THREE.BufferGeometry[] = [], ships: THREE.BufferGeometry[] = [];
+  const up = new THREE.Vector3(0, 1, 0), m = new THREE.Matrix4(), one = new THREE.Vector3(1, 1, 1);
+  const ship = (at: THREE.Vector3, size: number) => {
+    const q = new THREE.Quaternion().setFromEuler(new THREE.Euler((p.rnd() - 0.5) * 0.6, p.rnd() * 6.28, (p.rnd() - 0.5) * 0.6));
+    m.compose(at, q, one.clone().multiplyScalar(size));
+    for (const part of [
+      new THREE.ConeGeometry(0.34, 2.8, 6).rotateX(-Math.PI / 2),
+      plateShape([[0, -0.5], [1.25, 1.1], [0.35, 0.85], [-0.35, 0.85], [-1.25, 1.1]], 0.07, 0.01),
+      new THREE.BoxGeometry(0.06, 0.55, 0.6).translate(0, 0.4, 0.95),
+      new THREE.CylinderGeometry(0.03, 0.05, 1.1, 4).translate(0, 0.7, 0),
+      new THREE.CylinderGeometry(0.2, 0.26, 0.7, 6).rotateX(Math.PI / 2).translate(0.5, 0, 1),
+      new THREE.CylinderGeometry(0.2, 0.26, 0.7, 6).rotateX(Math.PI / 2).translate(-0.5, 0, 1),
+    ]) ships.push((part.index ? part.toNonIndexed() : part).applyMatrix4(m));
+  };
+  const grow = (from: THREE.Vector3, dir: THREE.Vector3, length: number, girth: number, depth: number) => {
+    const to = from.clone().addScaledVector(dir, length);
+    m.compose(from.clone().add(to).multiplyScalar(0.5), new THREE.Quaternion().setFromUnitVectors(up, dir), one);
+    limbs.push(new THREE.CylinderGeometry(girth * 0.62, girth, length, 6).toNonIndexed().applyMatrix4(m));
+    if (!depth) {
+      if (p.rnd() < 0.2) {
+        const size = 10 + p.rnd() * 10;
+        const at = to.clone().add(new THREE.Vector3(0, -size * 1.2, 0));
+        ship(at, size);
+        // The ripe ones have their running lights on.
+        if (size > 16.5) for (const s of [-1, 1]) light(p, s < 0 ? '#ff7a6a' : '#7affc0', 14, at.x + s * size, at.y, at.z, 1.6);
+      }
+      return;
+    }
+    const n = 3, spin = p.rnd() * 6.28;
+    for (let i = 0; i < n; i++) {
+      const a = spin + (i / n) * Math.PI * 2, lean = 0.5 + p.rnd() * 0.45;
+      const side = new THREE.Vector3(Math.cos(a), 0, Math.sin(a));
+      grow(to, dir.clone().multiplyScalar(1 - lean * 0.45).addScaledVector(side, lean).normalize(), length * (0.62 + p.rnd() * 0.18), girth * 0.58, depth - 1);
+    }
+  };
+  for (let row = 0; row < 3; row++) for (let i = 0; i < 4; i++) {
+    const at = new THREE.Vector3((i - 1.5) * 165 + (row % 2) * 50 - 25, 6, (row - 1) * 150);
+    grow(at, new THREE.Vector3((p.rnd() - 0.5) * 0.2, 1, (p.rnd() - 0.5) * 0.2).normalize(), 75 + p.rnd() * 30, 10, 3);
+  }
+  mesh(mergeGeometries(limbs), ice, p.g);
+  mesh(mergeGeometries(ships), bud, p.g);
+  for (const g of [...limbs, ...ships]) g.dispose();
+  const heart = light(p, '#8affe0', 900, 0, 150, 0, 0.35);
+  p.tick.push((t) => (heart.material.opacity = 0.6 + 0.4 * Math.sin(t * 0.6)));
+}
+
+const BUILD: Record<LandmarkKind, (p: Parts) => void> = { wreck, buoys, array, rig, ring, orchard };
 
 export function buildLandmark(def: LandmarkDef): THREE.Group {
   const p: Parts = { g: new THREE.Group(), rnd: makeRng(hash(def.id)), tick: [] };

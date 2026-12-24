@@ -3,6 +3,7 @@ import { jumpsBetween } from './regions';
 import { hash, makeRng } from './rng';
 import { hullOf, HULLS, swapCost, type ShipId } from './hulls';
 import { cargoUsed, holdSize, HULL_MAX, missilesOf, type Pilot } from './pilot';
+import { openSystems } from './hidden';
 import { SYSTEMS } from './systems';
 import type { Economy, GoodId, Loadout, StationDef, Tier } from './types';
 
@@ -90,7 +91,7 @@ const EVENT_PERIOD = 1200;
 export interface MarketEvent { station: string; good: GoodId; kind: 'shortage' | 'glut'; mult: number; text: string }
 
 function allStations(): StationDef[] {
-  return Object.values(SYSTEMS).flatMap((s) => s.stations);
+  return openSystems().flatMap((s) => s.stations);
 }
 
 /** Two or three shortages and gluts somewhere on the map, changing every twenty minutes of play. */
@@ -277,7 +278,7 @@ export function tradeTip(p: Pilot, st: StationDef): { good: GoodId; to: StationD
   const here = Object.values(SYSTEMS).find((s) => s.stations.includes(st));
   if (!here) return null;
   let best: { good: GoodId; to: StationDef; buy: number; sell: number; jumps: number; score: number } | null = null;
-  for (const sys of Object.values(SYSTEMS)) {
+  for (const sys of openSystems(here.id)) {
     const jumps = jumpsBetween(here.id, sys.id);
     if (jumps > 2) continue;
     for (const to of sys.stations) {

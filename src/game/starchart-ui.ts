@@ -1,8 +1,10 @@
 import { FACTIONS } from '../sim/factions';
+import { gatesFrom } from '../sim/hidden';
 import { danger } from '../sim/regions';
 import { makeRng } from '../sim/rng';
 import { jumpRoute } from '../sim/route';
 import { SYSTEMS } from '../sim/systems';
+import type { SystemDef } from '../sim/types';
 import { ECONOMIES, economyOf } from '../sim/trade';
 import { h } from './elements';
 import { insignia } from './icons';
@@ -21,6 +23,10 @@ const dangerLabel = (d: number) => (d === 0 ? 'Patrolled' : d < 0.35 ? 'Mostly s
 const trafficLabel = (t: number) => (t === 0 ? 'no traffic' : t < 0.45 ? 'quiet' : t < 0.8 ? 'busy' : 'crowded');
 
 export interface ChartOptions {
+  /** Every system on this pilot's chart. */
+  systems: SystemDef[];
+  /** Leads to follow up, by the system they point into. */
+  leads?: Record<string, string>;
   /** The system the pilot is in. */
   here: string;
   /** Systems the pilot has been to. The rest are drawn hollow. */
@@ -55,7 +61,7 @@ export function starChart(o: ChartOptions): HTMLElement {
     selected = picker.value;
     o.click?.();
     render();
-  } }, ...Object.values(SYSTEMS).map(sys => h('option', { value: sys.id },
+  } }, ...o.systems.map(sys => h('option', { value: sys.id },
     (sys.id === o.marked ? '◆ ' : '') + sys.name + (sys.id === o.here ? ' · Here' : ''))));
 
   const render = () => {
@@ -63,16 +69,17 @@ export function starChart(o: ChartOptions): HTMLElement {
     const onRoute = (a: string, b: string) => route.some((id, i) => i > 0 && ((route[i - 1] === a && id === b) || (route[i - 1] === b && id === a)));
     const links: SVGElement[] = [];
     const seen = new Set<string>();
-    for (const sys of Object.values(SYSTEMS)) {
-      for (const g of sys.gates) {
+    for (const sys of o.systems) {
+      for (const g of gatesFrom(sys.id)) {
+        if (!o.systems.includes(SYSTEMS[g.to])) continue;
         const key = [sys.id, g.to].sort().join();
         if (seen.has(key)) continue;
         seen.add(key);
         const [x1, y1] = sys.chart, [x2, y2] = SYSTEMS[g.to].chart;
-        links.push(svg('line', { x1, y1, x2, y2, class: onRoute(sys.id, g.to) ? 'link route' : 'link' }));
+        links.push(svg('line', { x1, y1, x2, y2, class: `link${onRoute(sys.id, g.to) ? ' route' : ''}${sys.hidden || SYSTEMS[g.to].hidden ? ' unlisted' : ''}` }));
       }
     }
-    const nodes = Object.values(SYSTEMS).map((sys) => {
+    const nodes = o.systems.map((sys) => {
       const [x, y] = sys.chart;
       const color = FACTIONS[sys.faction]?.color ?? '#8fa8b6';
       const known = o.visited.has(sys.id);
@@ -84,6 +91,7 @@ export function starChart(o: ChartOptions): HTMLElement {
         ...(sys.id === selected ? [svg('circle', { cx: x, cy: y, r: 3.4, class: 'active-node' })] : []),
         ...(sys.id === o.here ? [svg('circle', { cx: x, cy: y, r: 2.7, class: 'here' })] : []),
         ...(sys.id === o.marked ? [svg('text', { x: x + 2.6, y: y - 1.9, class: 'mark' }, '\u25C6')] : []),
+        ...(o.leads?.[sys.id] ? [svg('text', { x: x + 2.6, y: y + 3, class: 'lead' }, '?')] : []),
         ...(o.jobs?.[sys.id]?.length ? [svg('circle', { cx: x - 2.3, cy: y - 2.1, r: 0.75, class: 'job-dot' })] : []),
         svg('text', { x, y: y + 6.2, class: 'name' }, sys.name));
       const pick = () => { selected = sys.id; o.click?.(); render(); };
@@ -112,6 +120,7 @@ export function starChart(o: ChartOptions): HTMLElement {
       route.length > 1 && plotted === sys.id ? h('p', { className: 'note' }, `Route: ${route.map((id) => SYSTEMS[id].name).join(' \u203A ')}`) : null,
       plotted && plotted !== sys.id ? h('button', { className: 'route-link', onclick: () => { selected = plotted!; render(); } }, 'Route to ' + SYSTEMS[plotted].name) : null,
       h('p', {}, sys.blurb),
+      o.leads?.[sys.id] ? h('p', { className: 'note lead' }, 'Lead: ' + o.leads[sys.id]) : null,
       ...(sys.hazards ?? []).map((hz) => h('p', { className: 'note hazard' }, `Hazard: ${hz.name} (${hz.kind})`)),
       h('ul', {}, ...sys.stations.map((st) => h('li', {}, h('strong', {}, st.name), ` ${ECONOMIES[economyOf(st)].name}`))),
       o.standing?.[sys.id] || o.customs?.[sys.id] ? h('p', { className: 'note' }, [o.standing?.[sys.id] && `Standing: ${o.standing[sys.id]}.`, o.customs?.[sys.id]].filter(Boolean).join(' ')) : null,

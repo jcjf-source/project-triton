@@ -9,6 +9,7 @@
  * what to show. No three.js here, so it is all testable.
  */
 import type { Pilot } from './pilot';
+import { openSystems } from './hidden';
 import { SYSTEMS } from './systems';
 import { baseMult, GOODS } from './trade';
 import type { GateDef, GoodId, StationDef, SystemDef, Vec3 } from './types';
@@ -20,6 +21,7 @@ import { ACT_3 } from './story/act3';
 import { ACT_4 } from './story/act4';
 import { ACT_5 } from './story/act5';
 import { EPILOGUE } from './story/epilogue';
+import { UNCHARTED_BEATS } from './story/uncharted';
 export { VOICE };
 
 // ---------------------------------------------------------------- data shapes
@@ -644,7 +646,7 @@ export function storySoFar(p: Pilot): { title: string; lines: Line[] }[] {
 /** The nearest station that sells a good cheaply, and how many jumps away it is. */
 export function cheapestNear(good: GoodId, here: string): { station: StationDef; jumps: number } | null {
   let best: { station: StationDef; jumps: number; score: number } | null = null;
-  for (const sys of Object.values(SYSTEMS)) {
+  for (const sys of openSystems(here)) {
     const jumps = sys.id === here ? 0 : route(here, sys.id).length || Infinity;
     for (const st of sys.stations) {
       const mult = baseMult(st, good);
@@ -837,6 +839,12 @@ function finished(p: Pilot, id: string): boolean {
   return i >= 0 && storyOf(p).mission > i;
 }
 
+/** Whether a chapter was actually played through, as opposed to turned down and skipped. */
+export function questDone(p: Pilot, id: string): boolean {
+  const need = CAMPAIGN.find((m) => m.id === id)?.requires;
+  return finished(p, id) && (!need || storyOf(p).flags.includes(need));
+}
+
 /** What people at this station say about your story so far, newest first. */
 export function storyTalk(p: Pilot, station: string): Line[] {
   const s = storyOf(p);
@@ -900,6 +908,8 @@ export interface Beat {
 }
 
 export const BEATS: Beat[] = [
+  // Hidden systems. First, so a general line never takes the place of an arrival there.
+  ...UNCHARTED_BEATS,
   // Act I: almost nothing. Almost.
   { id: 'inbound-twice', on: 'jump', minJumps: 3, maxAct: 2, lines: [{ who: 'Gate control', text: '{callsign}, we show you inbound twice. Disregard. Sensor echo. Welcome back.' }] },
   { id: 'same-jacket', on: 'dock', at: 'low-harbor', minJumps: 4, maxAct: 2, lines: [{ who: 'Bartender', text: "Back already? You were in an hour ago. No? Must be someone else. Same jacket, though. Same way of sitting." }] },

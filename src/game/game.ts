@@ -14,6 +14,8 @@ import { trafficCount, trafficRoutes } from '../sim/traffic';
 import { rumorsAt, type Rumor } from '../sim/rumors';
 import { Checkpoints } from '../sim/save';
 import { afterJump, closeCopy, crowdLine, crowdSize, dockLog, dread, gatePrompt, echoGap, echoLine, hailLine, returnLine, pastSelf, seepOf, skewLine, strayCargo, takeArmed, wrongClearance, wrongRumor, type Wrong } from '../sim/seepage';
+import { gateAwake, usableGates } from '../sim/discovery';
+import { gatesFrom, HIDDEN_GATES, type HiddenGate } from '../sim/hidden';
 import { findStation, START_STATION, SYSTEMS } from '../sim/systems';
 import { notePrices } from '../sim/trade';
 import type { GateDef, StationDef } from '../sim/types';
@@ -185,6 +187,7 @@ export class Game {
     this.card = new SystemCard(uiRoot);
     this.career = new CareerControl({
       hud: this.hud, sound: this.sound, pilot: () => this.pilot, addNpc: n => this.addNpc(n),
+      gateWoken: g => this.gateWoken(g),
       salvage: () => { this.storyLine = flightObjective(this.pilot, this.world.def.id); },
     });
     addEventListener('resize', () => this.resize());
@@ -588,7 +591,7 @@ export class Game {
     this.shots.clear();
     this.missiles.clear();
     const def = SYSTEMS[id];
-    this.world = new World(this.renderer, def, backdrop);
+    this.world = new World(this.renderer, def, backdrop, HIDDEN_GATES.filter(g => g.host === id).map(gate => ({ gate, awake: gateAwake(this.pilot, gate) })));
     this.world.scene.userData.calm = this.calm;
     this.lockOn = null;
     this.lockT = this.cool = this.missileCool = 0;
@@ -618,10 +621,9 @@ export class Game {
       const a = v3(r.from).add(lift), b = v3(r.to).add(lift), pad = b.clone().sub(a).setLength(500);
       this.addNpc(new Hauler(a.add(pad), b.sub(pad), Math.random(), paint, 1.3));
     }
-    this.gateNavs = new Map(def.gates.map((g) => [{ name: g.name, pos: v3(g.pos), kind: 'Gate' as const }, g]));
+    this.listGates();
     this.baseNavs = [
       ...def.stations.map((o) => ({ name: o.name, pos: v3(o.pos), kind: 'Station' as const })),
-      ...this.gateNavs.keys(),
       ...def.planets.map(p => ({ name: p.name, pos: v3(p.pos), radius: p.radius, kind: 'Planet' as const })),
       ...(def.landmarks ?? []).map((l) => ({ name: l.name, pos: v3(l.pos), kind: 'Landmark' as const })),
       ...this.world.lanes.flatMap((l) => [
@@ -630,12 +632,33 @@ export class Game {
       ]),
     ];
     this.career.enterSystem(this.world);
-    this.navs = [...this.baseNavs, ...this.career.navs()];
+    this.navs = [...this.localNavs(), ...this.career.navs()];
     this.nav = 0;
     this.storyNav = null;
     this.storyKey = '';
     this.syncStory();
     this.markRoute();
+  }
+
+  private listGates(): void {
+    this.gateNavs = new Map(usableGates(this.pilot, this.world.def.id).map((g) => [{ name: g.name, pos: v3(g.pos), kind: 'Gate' as const }, g]));
+  }
+
+  private localNavs(): Nav[] {
+    return [...this.baseNavs, ...this.gateNavs.keys()];
+  }
+
+  /** A sleeping gate has been scanned: light it, and list it with the others. */
+  private gateWoken(gate: HiddenGate): void {
+    this.world.wakeGate(gate.id);
+    this.listGates();
+    this.refreshNavs();
+    const at = v3(gate.pos);
+    this.nav = Math.max(0, this.navs.findIndex(n => n.pos.equals(at)));
+    this.arrivedAt = this.time;
+    this.hud.banner('Unlisted gate', gate.name);
+    this.sting('knock');
+    this.save();
   }
 
   /** Flags the gate that leads along the plotted route, and drops the route once you get there. */
@@ -760,7 +783,7 @@ export class Game {
   /** Mission targets and scanner signals come and go; keep the selected destination if it is still there. */
   private refreshNavs(): void {
     const was = this.navs[this.nav];
-    this.navs = [...this.baseNavs, ...this.career.navs(), ...(this.storyNav ? [this.storyNav] : [])];
+    this.navs = [...this.localNavs(), ...this.career.navs(), ...(this.storyNav ? [this.storyNav] : [])];
     const i = was ? this.navs.findIndex(n => was.job ? n.job === was.job : n.pos.equals(was.pos) && n.name === was.name) : -1;
     if (i >= 0) {
       this.nav = i;
@@ -946,7 +969,7 @@ export class Game {
     const { gate, wrong } = this.transit!;
     this.transit = null;
     this.tunnel.mat.uniforms.sky.value = null;
-    const def = this.world.def.gates.find((g) => g.id === gate.toGate)!;
+    const def = gatesFrom(this.world.def.id).find((g) => g.id === gate.toGate)!;
     const at = v3(def.pos);
     const inward = v3(this.world.def.stations[0].pos).sub(at).normalize();
     const b = this.player.body;
@@ -1495,7 +1518,7 @@ export class Game {
     const at = this.player.body.pos, def = this.world.def;
     for (const st of def.stations) if (v3(st.pos).distanceTo(at) < 650) return { label: `F  Dock at ${st.name}`, go: () => this.dock(st) };
     if (this.time - this.arrivedAt >= 2) {
-      for (const g of def.gates) if (v3(g.pos).distanceTo(at) < 750) return { label: gatePrompt(this.pilot, g.id, SYSTEMS[g.to].name), go: () => this.enterGate(g) };
+      for (const g of this.gateNavs.values()) if (v3(g.pos).distanceTo(at) < 750) return { label: gatePrompt(this.pilot, g.id, SYSTEMS[g.to].name), go: () => this.enterGate(g) };
     }
     for (const l of this.world.lanes) {
       const s = at.clone().sub(l.from).dot(l.dir);

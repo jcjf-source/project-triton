@@ -247,7 +247,12 @@ function buildStation(def: StationDef): THREE.Group {
 }
 
 /** `seep` is shared by every gate in the system: 0 healthy, 1 very wrong. */
-function buildGate(def: GateDef, inward: THREE.Vector3, seep: { value: number }): THREE.Group {
+/** How long an unlisted gate takes to come up once it is scanned. */
+const WAKE_SECONDS = 5;
+
+function buildGate(def: GateDef, inward: THREE.Vector3, seep: { value: number }, awake = true): THREE.Group {
+  const power = { value: awake ? 1 : 0 };
+  let last = 0;
   const g = new THREE.Group();
   g.position.copy(v3(def.pos));
   g.lookAt(inward);
@@ -259,7 +264,7 @@ function buildGate(def: GateDef, inward: THREE.Vector3, seep: { value: number })
     depthWrite: false,
     side: THREE.DoubleSide,
     blending: THREE.AdditiveBlending,
-    uniforms: { t: { value: 0 }, seep },
+    uniforms: { t: { value: 0 }, seep, power },
     vertexShader: `#include <common>
       #include <logdepthbuf_pars_vertex>
       varying vec2 p;
@@ -270,7 +275,7 @@ function buildGate(def: GateDef, inward: THREE.Vector3, seep: { value: number })
       }`,
     fragmentShader: `#include <common>
       #include <logdepthbuf_pars_fragment>
-      varying vec2 p; uniform float t, seep; ${NOISE}
+      varying vec2 p; uniform float t, seep, power; ${NOISE}
       void main(){
         #include <logdepthbuf_fragment>
         float sick = smoothstep(.1,.8,seep);
@@ -279,6 +284,8 @@ function buildGate(def: GateDef, inward: THREE.Vector3, seep: { value: number })
         float r = length(p), a = atan(p.y,p.x) + spin + 2.5/(r+.25);
         float f = fbm(vec3(cos(a)*2.,sin(a)*2.,r*3.-t*.5*(1.-sick*.7)));
         float m = smoothstep(.35,.8,f)*(1.-smoothstep(.75,1.,r))*smoothstep(.05,.5,r);
+        // A waking gate fills from the rim inward.
+        float fill = power*smoothstep(1.-power*1.3, 1.3-power*1.3, r);
         // Light catches on the lip of the aperture. Filaments curl into
         // the centre, leaving a dark window through the middle.
         float rim = exp(-abs(.96-r)*33.) + exp(-abs(.89-r)*80.)*.38;
@@ -288,20 +295,25 @@ function buildGate(def: GateDef, inward: THREE.Vector3, seep: { value: number })
         col = mix(col, mix(vec3(.25,.04,.05),vec3(.9,.55,.45),f), sick);
         // Dark shapes pressed against the far side of the membrane.
         float press = smoothstep(.62,.7, fbm(vec3(p*3.,t*.08))) * smoothstep(.3,.9,seep);
-        gl_FragColor = vec4(col*m*1.5*(1.-press*.9),1.);
+        gl_FragColor = vec4(col*m*1.5*(1.-press*.9)*fill,1.);
       }`,
   });
-  g.add(new THREE.Mesh(new THREE.CircleGeometry(205, 48), swirl));
+  const film = new THREE.Mesh(new THREE.CircleGeometry(205, 48), swirl);
+  g.add(film);
   g.traverse((o) => { if ((o as THREE.Mesh).material === steel) o.castShadow = o.receiveShadow = true; });
   joinPlates(g);
   const calm = new THREE.Color('#7fc8ff'), sore = new THREE.Color('#ff6a52');
+  g.userData.awake = awake;
   g.userData.update = (t: number) => {
     swirl.uniforms.t.value = t;
+    if (g.userData.awake && power.value < 1) power.value = Math.min(1, power.value + Math.max(0, t - last) / WAKE_SECONDS);
+    last = t;
+    film.visible = power.value > 0;
     const s = seep.value;
     hot.emissive.copy(calm).lerp(sore, THREE.MathUtils.smoothstep(s, 0.15, 0.8));
     // The inner ring sags now and then, deeper the worse it gets. A slow smooth dip, never a flash.
     const sag = ringSag(t);
-    hot.emissiveIntensity = 4 * (1 - sag * Math.min(1, s * 1.1) * 0.8);
+    hot.emissiveIntensity = 4 * (1 - sag * Math.min(1, s * 1.1) * 0.8) * (0.02 + 0.98 * power.value);
   };
   return g;
 }
@@ -317,6 +329,8 @@ export class World {
   private animated: THREE.Object3D[] = [];
   /** How wrong this system's gates look. Set every frame from the pilot's seepage. */
   readonly gateSeep = { value: 0 };
+  /** Unlisted gates by id, asleep or not. */
+  private unlisted = new Map<string, THREE.Group>();
   private stars: THREE.Points;
   private dust: ReturnType<typeof driftParticles>;
   private sky: Sky;
@@ -337,7 +351,7 @@ export class World {
   private lastCam = new THREE.Vector3();
   private camSpeed = 0;
 
-  constructor(renderer: THREE.WebGLRenderer, def: SystemDef, readonly backdrop = false) {
+  constructor(renderer: THREE.WebGLRenderer, def: SystemDef, readonly backdrop = false, unlisted: { gate: GateDef; awake: boolean }[] = []) {
     this.def = def;
     this.renderer = renderer;
     const { scene } = this;
@@ -391,7 +405,7 @@ export class World {
 
     this.stars = buildStars(hash(def.id), look, this.sky.bandNormal);
     // Get the skies behind this system's gates ready while the player flies around.
-    for (const gate of backdrop ? [] : def.gates) {
+    for (const gate of backdrop ? [] : [...def.gates, ...unlisted.map(u => u.gate)]) {
       const next = SYSTEMS[gate.to];
       if (next) prewarmSky(resolveLook(next), v3(next.sun.pos).normalize(), hash(next.id));
     }
@@ -419,8 +433,19 @@ export class World {
       this.solids.push({ pos: v3(l.pos), r: LANDMARK_RADIUS[l.kind] });
     }
     for (const g of def.gates) this.animate(buildGate(g, v3(def.stations[0].pos), this.gateSeep));
+    for (const { gate, awake } of unlisted) {
+      const ring = buildGate(gate, v3(def.stations[0].pos), this.gateSeep, awake);
+      this.unlisted.set(gate.id, ring);
+      this.animate(ring);
+    }
     for (const l of def.lanes) this.buildLane(l);
-    for (const f of def.fields) this.buildField(v3(f.pos), f.radius, f.count, hash(f.name), (f as { color?: string }).color ?? '#75695c');
+    for (const f of def.fields) this.buildField(v3(f.pos), f.radius, f.count, hash(f.name), f.color ?? '#75695c');
+  }
+
+  /** Brings a sleeping gate up to power. */
+  wakeGate(id: string) {
+    const ring = this.unlisted.get(id);
+    if (ring) ring.userData.awake = true;
   }
 
   private animate(o: THREE.Object3D) {
