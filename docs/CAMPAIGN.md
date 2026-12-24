@@ -1,6 +1,6 @@
 # Campaign: The Ledger
 
-**Spoilers, all of them.** The story rules live in `src/sim/campaign.ts`, and the chapters act by act in `src/sim/story/`. One playthrough is 47 or 48 chapters, depending on your choices; `tests/playtime.test.ts` models how long it takes.
+**Spoilers, all of them.** The story rules live in `src/sim/campaign.ts`, and the chapters act by act in `src/sim/story/`. One playthrough is 51 or 52 chapters, depending on your choices; `tests/playtime.test.ts` models how long it takes.
 
 ## The truth, in one paragraph
 
@@ -48,35 +48,39 @@ Each act moves the gates from "odd" to "personal" to "everyone".
 
 19. **The Plaque**: Pell the gate inspector traces the carrier signal to Triton, and goes to listen at its source.
 20. **Pell's Last Inspection** (hold, Halden): Pell has vanished. Hold inside the Old Lane ring while auditors attack, and hear Pell's voice live on the carrier. Then Pell docks at Farrow, sure he never left.
-21. **Insurance** (timed collect, defend, Isolde): Ferris Dunmore, a Combine actuary, drifts the claim files out of Vellum Gardens. Gate insurance has never paid out; the first claim, filed by Nadia's sister Livia, was denied because the crew were "in storage".
-22. **The Floor With No Button**: Director Vey shows you the gate records department. The claims are the business model. Enforcers outside.
-23. **The Concord Mirror** (tail, hold under attack): tail a billing courier to the Combine's array and plant Pell's tap. Forty-one Triton patterns are flagged "do not bill".
-24. **Mothball Line** (escort, hold, Aurelian): Commander Ilyas Brandt of the Directorate takes you to the Vigil, the Triton test's support ship. Its crew count flickers between zero and forty, then says forty-one.
-25. **Fort Aurelian** (choice): the Directorate's standing order is to destroy the first gate if it wakes. Give Brandt Ines's hail logs for a clear road to Sol, or keep them and go in as a fugitive.
-26. **Blockade Run** (timed, fight): race the Combine to the Sol Gate and break the blockade. Brandt's escort joins if you sided with him, and Sorrel's Captains if you gave her the recorder.
+21. **The Auditor's Core** (collect, fight, Halden): cores from the auditor wrecks outside Cutter's Yard all read 904 jumps. Concourse makes its auditors by running one pilot through the Isolde gate hundreds of times and keeping the spares.
+22. **Insurance** (timed collect, defend, Isolde): Ferris Dunmore, a Combine actuary, drifts the claim files out of Vellum Gardens. Gate insurance has never paid out; the first claim, filed by Nadia's sister Livia, was denied because the crew were "in storage".
+23. **The Floor With No Button**: Director Vey shows you the gate records department. The claims are the business model. Enforcers outside.
+24. **The Concord Mirror** (tail, hold under attack): tail a billing courier to the Combine's array and plant Pell's tap. Forty-one Triton patterns are flagged "do not bill".
+25. **Mothball Line** (escort, hold, Aurelian): Commander Ilyas Brandt of the Directorate takes you to the Vigil, the Triton test's support ship. Its crew count flickers between zero and forty, then says forty-one.
+26. **The Comms Officer** (deliver, hold, Aurelian): Brandt's grandmother Hester chalked the crew back in on day one, and saw Hask be the forty-first. The Vigil still lists her aboard, and says hello.
+27. **Fort Aurelian** (choice): the Directorate's standing order is to destroy the first gate if it wakes. Give Brandt Ines's hail logs for a clear road to Sol, or keep them and go in as a fugitive.
+28. **Blockade Run** (timed, fight): race the Combine to the Sol Gate and break the blockade. Brandt's escort joins if you sided with him, and Sorrel's Captains if you gave her the recorder.
 
 ### Act IV: Triton
 
-27. **Customs** (Sol): with Brandt's seal you skip the six-hour queue and see his fleet massing at the Triton Gate. As a fugitive you hold in Triton's shadow while a patrol sweeps for you, then slip in.
-28. **Sealed for a Hundred Years**: the archive clerk at Meridian Ring and the Triton box. The test log is one page long.
-29. **Day One** (hold): a minute beside the recorder buoy above Earth. Forty went through, forty-one came back.
-30. **The Foundry** (collect, Mars): the first ring was poured at Tharsis and rang for a week. Its offcuts still orbit Mars, still warm, and together they count to forty-one.
-31. **Livia** (collect): Nadia's sister has letters from her, dated decades after the test. Fetch the newest from the empty hulls at the Proteus breakers, and take Livia's reply to the Memorial.
-32. **Halvorsen Memorial**: Hask, the forty-first, who posts Nadia's letters.
-33. **Forty-One Names** (hold): Hask reads the Memorial wall at the Triton Gate and every name answers. Nadia answers Livia.
-34. **The Directorate's Answer** (choice): Brandt's fleet comes to destroy the gate. Fly cover on his charge, where the gate defends itself with copies of you and you race clear before it blows, or defend the Memorial from his strike group. Either way the charge goes off.
-35. **The Ring Grows Back** (hold): the ring reassembles itself in an hour. "You can't blow up a record."
-36. **The First Gate**: six of your past selves come out of it in three waves, the oldest last.
+29. **Customs** (Sol): with Brandt's seal you skip the six-hour queue and see his fleet massing at the Triton Gate. As a fugitive you hold in Triton's shadow while a patrol sweeps for you, then slip in.
+30. **Sealed for a Hundred Years**: the archive clerk at Meridian Ring and the Triton box. The test log is one page long.
+31. **Day One** (hold): a minute beside the recorder buoy above Earth. Forty went through, forty-one came back.
+32. **The Foundry** (collect, Mars): the first ring was poured at Tharsis and rang for a week. Its offcuts still orbit Mars, still warm, and together they count to forty-one.
+33. **Livia** (collect): Nadia's sister has letters from her, dated decades after the test. Fetch the newest from the empty hulls at the Proteus breakers, and take Livia's reply to the Memorial.
+34. **Your Hull** (hold, tail, Sol): the empty hull at the breakers is yours, from thirty-one jumps in the future. Tail the tug that took its recorder to Tharsis. Last entry: "Arriving the Lantern. Lamps lit."
+35. **Halvorsen Memorial**: Hask, the forty-first, who posts Nadia's letters.
+36. **Forty-One Names** (hold): Hask reads the Memorial wall at the Triton Gate and every name answers. Nadia answers Livia.
+37. **The Picket** (defend): the Combine sends warships to protect the first gate, its asset, from the Directorate. Help Brandt's picket hold.
+38. **The Directorate's Answer** (choice): Brandt's fleet comes to destroy the gate. Fly cover on his charge, where the gate defends itself with copies of you and you race clear before it blows, or defend the Memorial from his strike group. Either way the charge goes off.
+39. **The Ring Grows Back** (hold): the ring reassembles itself in an hour. "You can't blow up a record."
+40. **The First Gate**: six of your past selves come out of it in three waves, the oldest last.
 
 ### Act V: The Gap
 
-37. **The Lantern**: go through to Hush. Meet the you from your first jump, and Nadia Halvorsen, who heard you read Livia's letter.
-38. **The Waiting Room** (choice): copies of Ines, Dace and Pell, each from a jump years ago, each knowing one thing their original doesn't. Pell's copy is the one who went to the Old Lane. Carry one message home.
-39. **Dead Buoys** (three holds): the buoys blink in forty-one beats. Three bearings cross under the Eye.
-40. **The Other Sorrel** (choice): the second Sorrel ended up at the Lantern. Take her home, escorting her past the oldest copies to the Glasswing gate, or let her stay and keep the lamps.
-41. **The Eye** (defend): the first-year pilots come for the Ledger Core. Keep them off it.
-42. **Your First Day** (collect): the first-day you rebuilds his ship to see Low Harbor once. The gate won't take it, so he sits in it facing home.
-43. **The Ledger**: the choice, with earlier choices remembered.
+41. **The Lantern**: go through to Hush. Meet the you from your first jump, and Nadia Halvorsen, who heard you read Livia's letter.
+42. **The Waiting Room** (choice): copies of Ines, Dace and Pell, each from a jump years ago, each knowing one thing their original doesn't. Pell's copy is the one who went to the Old Lane. Carry one message home.
+43. **Dead Buoys** (three holds): the buoys blink in forty-one beats. Three bearings cross under the Eye.
+44. **The Other Sorrel** (choice): the second Sorrel ended up at the Lantern. Take her home, escorting her past the oldest copies to the Glasswing gate, or let her stay and keep the lamps.
+45. **The Eye** (defend): the first-year pilots come for the Ledger Core. Keep them off it.
+46. **Your First Day** (collect): the first-day you rebuilds his ship to see Low Harbor once. The gate won't take it, so he sits in it facing home.
+47. **The Ledger**: the choice, with earlier choices remembered.
 
 ## Endings
 

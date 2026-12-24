@@ -7,7 +7,7 @@
  * ####################################################################
  */
 import type { Mission } from '../campaign';
-import { ABARA, BRANDT, CLERK, CUSTOMS, HASK, LIVIA, NADIA, TRITON_CONTROL, VOICE } from './cast';
+import { ABARA, BRANDT, BREAKER, CLERK, CUSTOMS, HASK, LIVIA, NADIA, TRITON_CONTROL, VEY, VOICE } from './cast';
 
 export const ACT_4: Mission[] = [
   // Customs depends on what you told Brandt at Fort Aurelian.
@@ -181,6 +181,50 @@ export const ACT_4: Mission[] = [
     ],
   },
   {
+    id: 'your-hull',
+    act: 4,
+    title: 'Your Hull',
+    reward: 2200,
+    secret: "The empty hull at the Proteus breakers is yours, from thirty-one jumps in the future. Its recorder's last entry reads: 'Arriving the Lantern. Lamps lit.'",
+    objectives: [
+      {
+        kind: 'hold', system: 'sol', spot: { anchor: 'triton-station', offset: [10300, -1800, 6300] }, label: 'Your empty hull', radius: 250, seconds: 45,
+        hint: 'Before you go to the Memorial: hold beside the empty hull with your registry at the Proteus breakers.',
+        during: [
+          { who: BREAKER, text: "That's the one. Your registry, your paint, your coffee ring on the dash. Came out of the Triton Gate with nobody in her." },
+          { who: 'Your hull, log', text: 'Jump {jumps}. Nominal.', fx: 'ghost' },
+          { who: 'Your hull, log', text: 'Jump thirty-one past that. Hush. The lamps are lit.', fx: 'ghost' },
+        ],
+        say: [{ who: BREAKER, text: "Recorder's gone. Gristle took it, the tug. He sells black boxes at Tharsis. He's leaving now. If you follow him, don't let him see you, he's jumpy." }],
+      },
+      {
+        kind: 'tail', system: 'sol',
+        path: [
+          { anchor: 'triton-station', offset: [9800, -1400, 7400] },
+          { anchor: 'triton-station', offset: [6000, -200, 13000] },
+          { anchor: 'triton-station', offset: [1000, 1200, 19000] },
+          { anchor: 'tharsis-dock', offset: [1400, 300, -1800] },
+        ],
+        label: 'Gristle, breaker tug', speed: 85, near: 450, far: 2400, grace: 6,
+        hint: 'Tail the breaker tug carrying your recorder to Tharsis.',
+        during: [
+          { who: 'Gristle, breaker tug', text: "Lovely box. Directorate pays, the Combine pays more, and the Saltmarsh lot pay in things you can't buy." },
+          { who: 'Gristle, breaker tug', text: "Funny. There's a ship on my scope with the same registry as the box. Seep. Nothing but seep this side of Neptune." },
+        ],
+        fail: [{ who: BREAKER, text: "Gristle's spooked and gone back to the yard. He'll set out again in a minute. He always does. He's got debts." }],
+        say: [{ who: ABARA, text: "Gristle's docking with me. I'll buy your box off him before anyone else can. Come in." }],
+      },
+      {
+        kind: 'dock', station: 'tharsis-dock', hint: 'Collect your recorder from Abara at Tharsis Dock.',
+        say: [
+          { who: ABARA, text: "Cost me two crates of offcut alloy. Here. Your future, in a box. Don't drop it." },
+          { who: 'Your hull, log', text: "Last entry. Arriving the Lantern. Lamps lit. Somebody is waving from the bar. It's me. It's me.", fx: 'ghost' },
+          { who: ABARA, text: "Go to the Memorial. Give Livia's letter to whoever's there. And maybe don't fly thirty-one more jumps." },
+        ],
+      },
+    ],
+  },
+  {
     id: 'memorial',
     act: 4,
     title: 'Halvorsen Memorial',
@@ -220,6 +264,37 @@ export const ACT_4: Mission[] = [
           { who: NADIA, text: "Liv? Liv, you wrote back. You never write back. Tell her the lamps are lit. Tell her I'm keeping one for her.", fx: 'ghost' },
         ],
         say: [{ who: HASK, text: "Sixty years, and she never answered while I was listening. Come back to the Memorial. There are ships on my board, and they aren't visitors." }],
+      },
+    ],
+  },
+  {
+    id: 'picket',
+    act: 4,
+    title: 'The Picket',
+    reward: 2500,
+    secret: 'The Combine sent warships to defend the first gate from the Directorate. To the Combine, the gap is an asset, and assets are protected.',
+    objectives: [
+      {
+        kind: 'dock', station: 'halvorsen-memorial', hint: 'Return to the Memorial. Something is happening at the Triton Gate.',
+        say: [
+          { who: HASK, text: "Those ships on my board. They're not Directorate. They're Combine." },
+          { who: VEY, text: "Director Vey, to the Directorate picket at Triton. The first gate is a registered Combine asset. Stand down, or be removed." },
+          { who: BRANDT, text: "{callsign}, the Combine's sent a strike group to protect the gate from us. From us. I can't hold the picket alone. Whatever you think of me, help me hold it.", if: 'sided-brandt' },
+          { who: BRANDT, text: "{callsign}, I know you've no reason to help me. The Combine's sent a strike group to guard the gate. If they win, nobody gets to decide anything. Help me hold the picket.", if: 'fugitive' },
+        ],
+      },
+      {
+        kind: 'defend', system: 'sol', spot: { anchor: 'sol-hush', offset: [-1500, 200, 4000] }, label: 'Directorate picket', name: 'Combine Strike', count: 6, waves: 3, hull: 50,
+        hint: "Help Brandt's picket hold off the Combine strike group.",
+        between: [
+          { who: VEY, text: "Every jump you've made is on my books, {callsign}. You're defending a demolition crew from its own landlord." },
+          { who: BRANDT, text: "Two cruisers down. Last wave coming in over Neptune. Hold." },
+        ],
+        fail: [{ who: BRANDT, text: "The picket's breaking. Fall back to the Memorial and we'll form up again. They're not done and neither are we." }],
+        say: [
+          { who: VEY, text: "Very well. Break the gate if you can. I'll invoice you for it." },
+          { who: BRANDT, text: "Picket holds. Thank you. Now I'm afraid I have to ask you for something much worse. Meet me at the Memorial." },
+        ],
       },
     ],
   },
