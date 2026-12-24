@@ -7,7 +7,7 @@
  * ####################################################################
  */
 import type { Mission } from '../campaign';
-import { BRANDT, DUNMORE, INES, INSPECTOR, SORREL, VEY, VIGIL, VOICE } from './cast';
+import { BRANDT, DACE, DUNMORE, HESTER, INES, INSPECTOR, SORREL, VEY, VIGIL, VOICE } from './cast';
 
 export const ACT_3: Mission[] = [
   {
@@ -61,6 +61,44 @@ export const ACT_3: Mission[] = [
           { who: INES, text: "He came through the Halden gate an hour ago. His ship's log says it never left this dock." },
           { who: INSPECTOR, text: "Then I never left. Which means somebody else went to the Old Lane in my ship and my coat. I'd quite like my coat back." },
           { who: INSPECTOR, text: "The money's in Isolde. An actuary at Vellum Gardens has been trying to reach me for a month. Go and hear him, before he stops trying." },
+        ],
+      },
+    ],
+  },
+  {
+    id: 'auditor-cores',
+    act: 3,
+    title: "The Auditor's Core",
+    reward: 2200,
+    secret: "Concourse makes its auditors by jumping one pilot back and forth hundreds of times. Every auditor you've shot was a copy someone made on purpose, to throw away.",
+    objectives: [
+      {
+        kind: 'dock', station: 'cutters-yard', hint: "Dace has a job for you at Cutter's Yard.",
+        say: [
+          { who: DACE, text: "Remember I asked for an auditor's core? The wrecks from your little fight are still out there. Concourse never collects its dead. Bring me four cores." },
+          { who: DACE, text: "And if they've sent someone to tidy up, don't let them." },
+        ],
+      },
+      {
+        kind: 'collect', system: 'halden', spot: { anchor: 'cutters-yard', offset: [2600, 400, 3000] }, label: 'Auditor wrecks', item: 'Auditor cores', count: 4, spread: 600,
+        hint: "Collect four flight cores from the auditor wrecks outside Cutter's Yard.",
+        between: [
+          { who: DACE, text: "One. Feel the casing. Ring alloy, like I said. Our alloy." },
+          { who: VOICE, text: '...audit... audit... audit...' },
+        ],
+        say: [{ who: DACE, text: "That's four. And there's the tidying crew. Same ships. Same pilots, I'd bet." }],
+      },
+      {
+        kind: 'destroy', system: 'halden', spot: { anchor: 'cutters-yard', offset: [2600, 400, 3000] }, label: 'Concourse clean-up crew', name: 'Concourse Auditor', count: 3,
+        hint: 'Drive off the Concourse clean-up crew.',
+        say: [{ who: DACE, text: "Bring the cores in. I want to read them before they go cold." }],
+      },
+      {
+        kind: 'dock', station: 'cutters-yard', hint: "Bring the auditor cores to Dace at Cutter's Yard.",
+        say: [
+          { who: DACE, text: "Jump counts. This one: nine hundred and four. This one: nine hundred and four. All four. Same pilot, same count." },
+          { who: DACE, text: "They take one auditor and run him back and forth through the Isolde gate nine hundred times. Every pass leaves a spare. The spares fly the Company's ships." },
+          { who: DACE, text: "They know exactly what the gates do. They use it as a factory. I'm going to be sick in the alloy bin. Go and find that actuary Pell mentioned." },
         ],
       },
     ],
@@ -222,6 +260,33 @@ export const ACT_3: Mission[] = [
           { who: VIGIL, text: 'Crew aboard: zero. Crew aboard: forty. Crew aboard: forty-one.', fx: 'knock' },
         ],
         say: [{ who: BRANDT, text: "Forty-one. She's never said forty-one before. Back to the Fort. We need to talk about what you're carrying." }],
+      },
+    ],
+  },
+  {
+    id: 'hester',
+    act: 3,
+    title: 'The Comms Officer',
+    reward: 2200,
+    secret: "Hester Brandt, the Vigil's comms officer on the day of the Triton test, is alive at Anvil Yards. The Vigil still lists her aboard.",
+    objectives: [
+      {
+        kind: 'deliver', station: 'anvil-yards', good: 'medicine', qty: 6, hint: "Brandt's grandmother wants to meet you. Bring her 6 medicine at Anvil Yards.",
+        say: [
+          { who: HESTER, text: "Ilyas said you'd come, and you'd bring my pills, and you did both. Sit. I was the Vigil's comms officer on day one." },
+          { who: HESTER, text: "I counted them back. Forty went, forty came, over and over, four thousand times. I had a tally board. Chalk." },
+          { who: HESTER, text: "The last time, forty-one came back. I chalked it and rubbed it out and chalked it again. Oren Hask was the extra one. He knew it before any of us. He just stood in the airlock, waiting to be told." },
+          { who: HESTER, text: "Fly past the Vigil for me. Tell her Hester says hello. I'd like to know if she still remembers me." },
+        ],
+      },
+      {
+        kind: 'hold', system: 'aurelian', spot: { anchor: 'fort-aurelian', offset: [-5400, -2600, -8200] }, label: 'Beside the Vigil', radius: 450, seconds: 30,
+        hint: "Hold beside the Vigil and pass on Hester's hello.",
+        during: [
+          { who: VIGIL, text: 'Crew aboard: forty. Comms: Brandt, H. Comms: Brandt, H.' },
+          { who: VIGIL, text: 'Comms officer Brandt, H., on station. Hello, Hester.', fx: 'ghost' },
+        ],
+        say: [{ who: BRANDT, text: "She's aboard. My grandmother is in a chair at Anvil Yards and she's aboard the Vigil. Come to the Fort. I've stopped pretending I have a choice about any of this." }],
       },
     ],
   },

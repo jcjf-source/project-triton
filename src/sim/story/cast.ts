@@ -37,3 +37,5 @@ export const OLD_INES = 'Ines, nine years ago';
 export const OLD_DACE = 'Dace, eleven years ago';
 export const OLD_PELL = 'Pell, in the doorway';
 export const CURATOR = 'Curator';
+export const HESTER = 'Hester Brandt, retired';
+export const BREAKER = 'Shipbreaker';
