@@ -23,7 +23,7 @@ export const sol: SystemDef = {
       bar: 'The Long Dark',
       blurb: 'Directorate customs and a thousand cargo bays, hanging in Neptune\'s blue light. Everyone entering Sol queues here.',
       pos: [0, 0, 0],
-      prices: { rations: 1.15, alloy: 1.2, coolant: 0.6, medicine: 1.3, water: 0.55 },
+      prices: { rations: 1.15, alloy: 1.2, coolant: 0.6, medicine: 1.15, water: 0.55 },
       economy: 'mining',
       rumors: [
         { who: 'Customs officer', text: 'Nitrogen ice off Triton makes the best coolant there is. That is the official reason the station is here.' },
@@ -65,7 +65,7 @@ export const sol: SystemDef = {
       bar: 'The Plaque',
       blurb: 'Built over the control bunker of the first gate test. A museum, a monitoring post, and a very quiet bar.',
       pos: [1500, 2600, -9800],
-      prices: { rations: 1.4, alloy: 0.75, coolant: 1.1, medicine: 1.35 },
+      prices: { rations: 1.4, alloy: 0.75, coolant: 1.1, medicine: 1.15 },
       economy: 'tourism',
       style: 'spire',
       rumors: [

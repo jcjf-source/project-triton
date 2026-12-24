@@ -8,6 +8,7 @@ import {
   ACTS, arrivalWhisper, choiceHere, shown, storyBeat, storyAgain, storyDone, currentMission, currentObjective, fill, journal, objectiveGate, objectiveSpot, objectiveStation, objectiveSystem,
   flightObjective, objectiveText, storyChoose, storyEvent, storyOf, storySoFar, storyTalk, waveSize, attackersDue, storyGauge, type Line, type Note,
 } from '../sim/campaign';
+import { danger } from '../sim/regions';
 import { routeGate, visitedSystems } from '../sim/route';
 import { HAZARD_HULL_FLOOR, HAZARD_INFO, HAZARD_RATES, hazardAt } from '../sim/hazards';
 import { trafficCount, trafficRoutes } from '../sim/traffic';
@@ -621,7 +622,8 @@ export class Game {
     if (backdrop) return;
     this.zones = def.pirates.map((z) => ({ pos: v3(z.pos), count: z.count, wait: 0 }));
     for (const z of this.zones) this.fillZone(z);
-    for (const l of this.world.lanes) {
+    // Lane haulers, except in systems nobody trades with.
+    if ((def.traffic ?? 0.5) > 0) for (const l of this.world.lanes) {
       const side = new THREE.Vector3(0, -220, 0);
       this.addNpc(new Hauler(l.from.clone().add(side), l.to.clone().add(side), Math.random() * 0.3));
     }
@@ -1357,7 +1359,9 @@ export class Game {
     const b = this.player.body;
     const part = s / lane.length;
     const sign = part < 0.15 ? 1 : part > 0.85 ? -1 : b.forward().dot(lane.dir) >= 0 ? 1 : -1;
-    const ambush = this.pilot.jumps.length > 0 && Math.random() < 0.22 ? lane.length * (0.35 + Math.random() * 0.3) : -1;
+    // Lane ambushes follow the system's pirates: none in patrolled space, often in lawless space.
+    const def = this.world.def, ambushChance = def.pirates.length ? 0.08 + 0.3 * danger(def) : 0;
+    const ambush = this.pilot.jumps.length > 0 && Math.random() < ambushChance ? lane.length * (0.35 + Math.random() * 0.3) : -1;
     this.laneRide = { lane, s: THREE.MathUtils.clamp(s, 0, lane.length), sign, speed: b.vel.length(), ambush };
     if (!automatic) this.disengage();
     b.drift = false;
