@@ -231,9 +231,9 @@ export class Sparks {
   private live: { s: THREE.Sprite; vel: THREE.Vector3; life: number; max: number; size: number; grow?: number }[] = [];
   private debris: { m: THREE.Mesh; vel: THREE.Vector3; spin: THREE.Vector3; ember: THREE.Sprite; life: number }[] = [];
 
-  burst(pos: THREE.Vector3, color: string, count: number, size: number, speed: number, life: number): void {
+  burst(pos: THREE.Vector3, color: string, count: number, size: number, speed: number, life: number, dark = false): void {
     for (let i = 0; i < count; i++) {
-      const s = glow(color, size, 2);
+      const s = glow(color, size, dark ? 1 : 2, dark);
       s.position.copy(pos);
       this.group.add(s);
       const max = life * (0.5 + Math.random() * 0.5);
@@ -246,7 +246,7 @@ export class Sparks {
     this.burst(pos, '#ffffff', 1, 160 * scale, 0, 0.18);
     this.burst(pos, '#fff2d0', 3, 90 * scale, 5, 0.5);
     this.burst(pos, '#ff8a3a', 22, 34 * scale, 70 * scale, 1.5);
-    this.burst(pos, '#7a2f16', 12, 60 * scale, 28 * scale, 2.4);
+    this.burst(pos, '#2e221c', 12, 60 * scale, 28 * scale, 2.4, true);
     this.burst(pos, '#ffd9a0', 14, 5, 160 * scale, 0.9);
     // Shockwave ring.
     const ring = new THREE.Sprite(new THREE.SpriteMaterial({ map: ringTexture(), color: new THREE.Color('#ffd2a0').multiplyScalar(2.5), blending: THREE.AdditiveBlending, transparent: true, depthWrite: false }));
@@ -273,7 +273,7 @@ export class Sparks {
 
   /** Missile exhaust smoke: small, pale and slow to fade. */
   trail(pos: THREE.Vector3): void {
-    const s = glow('#9a9690', 3, 0.9);
+    const s = glow('#8a8682', 3, 0.55, true);
     s.position.copy(pos);
     this.group.add(s);
     this.live.push({ s, vel: new THREE.Vector3().randomDirection().multiplyScalar(3), life: 1.1, max: 1.1, size: 3 });
@@ -290,7 +290,7 @@ export class Sparks {
   /** A puff of smoke or a spark from a damaged hull. */
   smoke(pos: THREE.Vector3, vel: THREE.Vector3, size: number): void {
     const spark = Math.random() < 0.25;
-    const s = glow(spark ? '#ffb060' : '#3a3634', spark ? size * 0.5 : size, spark ? 2 : 0.8);
+    const s = glow(spark ? '#ffb060' : '#2c2826', spark ? size * 0.5 : size, spark ? 2 : 0.7, !spark);
     s.position.copy(pos).add(new THREE.Vector3().randomDirection().multiplyScalar(size * 0.3));
     this.group.add(s);
     const life = spark ? 0.4 : 1.6;

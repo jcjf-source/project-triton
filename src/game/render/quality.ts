@@ -29,7 +29,7 @@ export interface Quality {
 export const TIERS: Record<Tier, Quality> = {
   high: { tier: 'high', pixelRatio: 1.5, msaa: 4, shadowMap: 2048, atmoSteps: 16, atmoLight: 6, planets: 1, skySize: 1024, minScale: 0.6 },
   medium: { tier: 'medium', pixelRatio: 1.25, msaa: 2, shadowMap: 1024, atmoSteps: 10, atmoLight: 4, planets: 0, skySize: 768, minScale: 0.6 },
-  low: { tier: 'low', pixelRatio: 1, msaa: 0, shadowMap: 512, atmoSteps: 8, atmoLight: 4, planets: 0, skySize: 512, minScale: 0.5 },
+  low: { tier: 'low', pixelRatio: 1, msaa: 0, shadowMap: 512, atmoSteps: 6, atmoLight: 3, planets: 0, skySize: 512, minScale: 0.5 },
 };
 
 const KEY = 'triton.quality';
@@ -39,7 +39,10 @@ const isTier = (s: string | null | undefined): s is Tier => s === 'low' || s ===
 export function guessTier(gpu: string, mobile = false): Tier {
   const g = gpu.toLowerCase();
   if (/swiftshader|llvmpipe|softpipe|software|microsoft basic/.test(g)) return 'low';
-  if (mobile || /mali|adreno|powervr|apple gpu|intel/.test(g)) return 'medium';
+  // Phones: tiled GPUs pay a full-screen resolve for MSAA and are fill-rate bound, so they get low,
+  // which keeps every effect but drops MSAA (edge smoothing takes over) and renders at 1x.
+  if (mobile || /mali|adreno|powervr/.test(g)) return 'low';
+  if (/apple gpu|intel/.test(g)) return 'medium';
   return 'high';
 }
 
