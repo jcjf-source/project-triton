@@ -13,6 +13,9 @@ import { SYSTEMS } from './systems';
 import { baseMult, GOODS } from './trade';
 import type { GateDef, GoodId, StationDef, SystemDef, Vec3 } from './types';
 import { dread, type Wrong } from './seepage';
+import { ADA, ASTRO, CLERK, DACE, HASK, INES, INSPECTOR, MARTA, MORAINE, NADIA, TELLER, VEY, VOICE } from './story/cast';
+import { ACT_1 } from './story/act1';
+export { VOICE };
 
 // ---------------------------------------------------------------- data shapes
 
@@ -212,89 +215,10 @@ export function route(from: string, to: string): GateDef[] {
 
 // ---------------------------------------------------------------- the story
 
-const MARTA = 'Marta Quell, freight broker';
-const DACE = 'Dace, Yard foreman';
-const INES = 'Ines Varga, relay operator';
-const MORAINE = 'Dr. Ilse Moraine';
-const ADA = 'Ada Wren, sublight pilot';
-const TELLER = 'Mr. Teller, Concourse Transit';
-const VEY = 'Director Vey, Isolde Combine';
-const ASTRO = 'Dr. Sefa Okon, Parallax Observatory';
-const NADIA = 'Woman in a Directorate flight suit';
-const INSPECTOR = 'Pell, gate inspector';
-const CLERK = 'Archive clerk';
-const HASK = 'Oren Hask';
-export const VOICE = 'Open channel';
+
 
 export const CAMPAIGN: Mission[] = [
-  // ================================================================ ACT I: FREIGHT
-  {
-    id: 'yard-rations',
-    act: 1,
-    title: 'Rations for the Yard',
-    reward: 400,
-    objectives: [
-      {
-        kind: 'dock', station: 'low-harbor', hint: 'Talk to Marta Quell at Low Harbor.',
-        say: [
-          { who: MARTA, text: "New face? ...No. I know you. Don't I? Never mind, everyone looks familiar after a double shift. The Yard is short on rations again. Ten crates. You know the drill. Somehow I think you know the drill.", if: 'again' },
-          { who: MARTA, text: "New face. Good. The Yard is short on rations again and nobody wants the run because of the rocks. Ten crates. They'll pay you, I'll pay you a bit on top, everyone's happy.", unless: 'again' },
-          { who: MARTA, text: "Yard Spur lane gets you most of the way. If the lane spits you out early, that's pirates. Don't stop to ask them why." },
-        ],
-      },
-      {
-        kind: 'deliver', station: 'cutters-yard', good: 'rations', qty: 10, hint: "Deliver 10 rations to Cutter's Yard.",
-        say: [
-          { who: DACE, text: "Ten crates. Marta's new pilot. You'll do." },
-          { who: DACE, text: "While you're here: Concourse wants alloy at Farrow Relay, out past the Verge Gate. Inner ring parts. Third order this month. You want it?" },
-        ],
-      },
-    ],
-  },
-  {
-    id: 'inner-ring',
-    act: 1,
-    title: 'The Inner Ring',
-    reward: 800,
-    secret: 'Concourse Transit replaces the inner ring of the Verge Gate every few weeks. Nothing is supposed to touch the inner ring.',
-    objectives: [
-      {
-        kind: 'deliver', station: 'farrow-relay', good: 'alloy', qty: 15, hint: 'Take 15 hull alloy through the Verge Gate to Farrow Relay.',
-        say: [
-          { who: INES, text: "Alloy for the Company? Bay three. They'll collect it when the gate's quiet." },
-          { who: INES, text: "Odd thing. We logged your hail coming in. Then we logged it again, about forty seconds later. Same callsign, same ship." },
-          { who: INES, text: "And this is going to sound mad, but I've had this exact conversation before. With you. Word for word.", if: 'again' },
-          { who: INES, text: "Probably an echo off the ring. Probably. Do me a favour and don't mention it to the Company buyer." },
-        ],
-      },
-    ],
-  },
-  {
-    id: 'more-hails',
-    act: 1,
-    title: 'More Hails Than Ships',
-    reward: 700,
-    secret: 'Farrow Relay logs more hails than ships. Some of the extra hails use the callsigns of pilots who are already docked.',
-    objectives: [
-      {
-        kind: 'reach', system: 'verge', spot: { anchor: 'verge-halden', offset: [0, 300, 1400] }, label: 'Listening point', radius: 450,
-        hint: 'Park near the Halden Gate so Ines can listen to it.',
-        say: [{ who: INES, text: 'Hold there. Engines low. I want to hear what the ring sounds like with nobody in it.' }],
-      },
-      {
-        kind: 'jump', to: 'halden', hint: 'Take the gate to Halden while Ines records.',
-        say: [{ who: INES, text: "Got it. Come back when you can. I need to show someone this and you're the only one who'd believe it." }],
-      },
-      {
-        kind: 'dock', station: 'farrow-relay', hint: 'Return to Farrow Relay.',
-        say: [
-          { who: INES, text: "Here. The gate, empty. Then you go in. Then this." },
-          { who: INES, text: "That's your hail, {callsign}. Coming out of the ring on the Verge side. While you were arriving in Halden.", fx: 'ghost' },
-          { who: INES, text: "I've worked this relay nine years. I've had a feeling about the gates for eight of them. Keep flying. Tell me if they ever show you anything." },
-        ],
-      },
-    ],
-  },
+  ...ACT_1,
 
   // ================================================================ ACT II: THE ECHO
   {
@@ -1410,7 +1334,6 @@ export interface Beat {
 
 export const BEATS: Beat[] = [
   // Act I: almost nothing. Almost.
-  { id: 'first-count', on: 'jump', minJumps: 1, maxAct: 1, lines: [{ who: VOICE, text: '...one.' }] },
   { id: 'inbound-twice', on: 'jump', minJumps: 3, maxAct: 2, lines: [{ who: 'Gate control', text: '{callsign}, we show you inbound twice. Disregard. Sensor echo. Welcome back.' }] },
   { id: 'same-jacket', on: 'dock', at: 'low-harbor', minJumps: 4, maxAct: 2, lines: [{ who: 'Bartender', text: "Back already? You were in an hour ago. No? Must be someone else. Same jacket, though. Same way of sitting." }] },
   { id: 'wrong-channel', on: 'launch', minJumps: 6, maxAct: 3, lines: [{ who: 'Unknown contact', text: "{callsign}? Is that you? ...Sorry. Wrong channel. You sounded just like me." }] },

@@ -62,6 +62,14 @@ describe('campaign data', () => {
   });
 });
 
+/** Skips straight to a chapter. */
+function startAt(p: Pilot, id: string): void {
+  const s = storyOf(p);
+  s.mission = CAMPAIGN.findIndex((m) => m.id === id);
+  s.missionId = id;
+  s.step = 0;
+}
+
 /** Does what a hold, escort, tail or collect asks, a second at a time. */
 function finishInSpace(p: Pilot, o: SpaceObjective): Note[] {
   const out: Note[] = [];
@@ -112,7 +120,7 @@ describe('playing the campaign', () => {
       const before = p.credits;
       const notes = playThrough(p, ending);
       expect(storyDone(p)).toBe(true);
-      expect(storyOf(p).flags).toEqual(['refused-teller', `ending-${ending}`]);
+      expect(storyOf(p).flags).toEqual(['gave-recorder', 'refused-teller', `ending-${ending}`]);
       const played = CAMPAIGN.filter((m) => !m.requires || m.requires === `ending-${ending}`);
       expect(p.credits).toBe(before + played.reduce((a, m) => a + m.reward, 0));
       expect(journal(p)).toHaveLength(played.filter((m) => m.secret).length + 1);
@@ -138,22 +146,23 @@ describe('playing the campaign', () => {
 });
 
 describe('objectives', () => {
-  it('starts with the broker at Low Harbor', () => {
+  it('starts with the broker at Low Harbor, and a first jump', () => {
     const p = newPilot('T', '#fff', 1);
     const notes = storyEvent(p, { type: 'dock', station: 'low-harbor' });
-    expect(notes[0]).toMatchObject({ kind: 'lines', title: 'Rations for the Yard' });
-    expect(currentObjective(p)?.kind).toBe('deliver');
+    expect(notes[0]).toMatchObject({ kind: 'lines', title: 'First Light' });
+    expect(currentObjective(p)?.kind).toBe('reach');
   });
 
   it('only takes deliveries you can cover, and takes them out of the hold', () => {
     const p = newPilot('T', '#fff', 1);
+    startAt(p, 'yard-rations');
     storyEvent(p, { type: 'dock', station: 'low-harbor' });
     p.cargo.rations = 6;
     expect(storyEvent(p, { type: 'dock', station: 'cutters-yard' })).toEqual([]);
     p.cargo.rations = 14;
     storyEvent(p, { type: 'dock', station: 'cutters-yard' });
     expect(p.cargo.rations).toBe(4);
-    expect(storyOf(p).mission).toBe(1);
+    expect(currentMission(p)?.id).toBe('lane-thieves');
   });
 
   it('ignores the wrong station', () => {
@@ -281,6 +290,7 @@ describe('people notice', () => {
 describe('helping you along', () => {
   it('points deliveries at somewhere that sells the goods cheaply', () => {
     const p = newPilot('T', '#fff', 1);
+    startAt(p, 'yard-rations');
     storyEvent(p, { type: 'dock', station: 'low-harbor' });
     const buy = cheapestNear('rations', 'halden')!;
     expect(buy.station.prices.rations ?? 0).toBeLessThan(0.86);
@@ -396,7 +406,7 @@ describe('saves across versions', () => {
 
   it('says where you are for the title screen', () => {
     const p = newPilot('T', '#fff', 1);
-    expect(storyPlace(p)).toBe('Act 1, Freight: Rations for the Yard');
+    expect(storyPlace(p)).toBe('Act 1, Freight: First Light');
     playThrough(p, 'stay');
     expect(storyPlace(p)).toContain('story is over');
   });
@@ -425,7 +435,7 @@ describe('beats between missions', () => {
   it('plays each beat once, and only when it is due', () => {
     const p = newPilot('Kestrel', '#fff', 1);
     expect(storyBeat(p, 'jump', 'verge')).toEqual([]);
-    recordJump(p, 'halden', 'verge');
+    for (let i = 0; i < 3; i++) recordJump(p, 'halden', 'verge');
     const first = storyBeat(p, 'jump', 'verge');
     expect(first[0]).toMatchObject({ kind: 'lines' });
     expect(storyBeat(p, 'jump', 'halden')).toEqual([]);

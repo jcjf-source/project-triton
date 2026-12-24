@@ -1,0 +1,19 @@
+/** Everyone who speaks in the campaign, as their name appears on the radio. */
+export const MARTA = 'Marta Quell, freight broker';
+export const DACE = 'Dace, Yard foreman';
+export const INES = 'Ines Varga, relay operator';
+export const MORAINE = 'Dr. Ilse Moraine';
+export const ADA = 'Ada Wren, sublight pilot';
+export const TELLER = 'Mr. Teller, Concourse Transit';
+export const VEY = 'Director Vey, Isolde Combine';
+export const ASTRO = 'Dr. Sefa Okon, Parallax Observatory';
+export const NADIA = 'Woman in a Directorate flight suit';
+export const INSPECTOR = 'Pell, gate inspector';
+export const CLERK = 'Archive clerk';
+export const HASK = 'Oren Hask';
+export const VOICE = 'Open channel';
+export const SORREL = 'Sorrel Vane, Free Captain';
+export const HOLLIS = 'Hollis Penn, Haymarket grower';
+export const HALDEN_CONTROL = 'Halden gate control';
+export const VERGE_CONTROL = 'Verge gate control';
+export const CONVOY = 'Patient Margaret, convoy lead';
