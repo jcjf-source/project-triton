@@ -91,7 +91,7 @@ describe('playtime', () => {
   });
 
   it('fills each rebuilt act with varied play, not just hauling', () => {
-    for (const act of [1, 2]) {
+    for (const act of [1, 2, 3]) {
       const kinds = new Set(CAMPAIGN.filter((m) => m.act === act).flatMap((m) => m.objectives.map((o) => (o.limit ? 'timed' : o.kind))));
       expect(kinds.size, `act ${act}: ${[...kinds].join(', ')}`).toBeGreaterThanOrEqual(8);
     }
@@ -99,6 +99,6 @@ describe('playtime', () => {
 
   it('is long enough for every ending', () => {
     // Raised as each act of the long campaign lands; the target is about 12 hours.
-    for (const ending of ['close', 'open', 'stay']) expect(estimate(ending).total / 3600, ending).toBeGreaterThan(3.6);
+    for (const ending of ['close', 'open', 'stay']) expect(estimate(ending).total / 3600, ending).toBeGreaterThan(4.3);
   });
 });

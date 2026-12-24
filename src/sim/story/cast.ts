@@ -25,3 +25,6 @@ export const OTHER_SORREL = 'Sorrel Vane?';
 export const WICK = 'Wick, Saltmarsh fence';
 export const LUSK = 'Dr. Anwen Lusk, Lumen materials lab';
 export const PATIENCE = "Patience, ship's log";
+export const BRANDT = 'Commander Ilyas Brandt, Sol Directorate';
+export const DUNMORE = 'Ferris Dunmore, Combine actuary';
+export const VIGIL = 'Directorate cruiser Vigil, automated';

@@ -14,8 +14,8 @@ Each act moves the gates from "odd" to "personal" to "everyone".
 |---|---|---|
 | I. Freight | Ordinary hauling, small oddities | Gate control logs your first jump twice. A Free Captain saw you on a lane before you flew it. The inner ring wears out, and Farrow logs more hails than ships. A Sunfarm panel casts a shadow toward the sun. A recorder from next week. A thrown-away ring piece hums your name. |
 | II. The Echo | It's about you | The gates show you yourself. Saint Brannoc's ward six holds pilots who arrived twice, and one of them escapes in your old paint. A miner and a Free Captain each meet their second self. A hull plate comes back from jumps you haven't made. Ada Wren explains what a gate does, and Concourse sends auditors. |
-| III. The Company | Someone knows | A gate inspector traces every gate's carrier signal to Triton. The Project files say "We are counting." |
-| IV. Triton | It's everyone | The recorder buoy has the crew's voices. Hask is alive at the test site. Your past selves come out of the Triton Gate to meet you. |
+| III. The Company | Someone knows | A gate inspector traces every gate's carrier signal to Triton, and comes back from its source without having left. Gate insurance has never paid out. The Combine bills for every stored pattern except the forty-one from Triton. The Directorate has orders to destroy the first gate if it wakes. |
+| IV. Triton | It's everyone | The Project files say "We are counting." The recorder buoy has the crew's voices. Hask is alive at the test site. Your past selves come out of the Triton Gate to meet you. |
 | V. The Gap | Choose | Through the Triton Gate is the Lantern, where the kept copies wait. You meet the you from your very first jump. Then you decide what happens to the ledger. |
 
 ## Missions
@@ -44,15 +44,25 @@ Each act moves the gates from "odd" to "personal" to "everyone".
 17. **The Long Way** (collect, hold, deep Verge): five log cores from Ada's drifting ship, Patience. In eleven years she never jumped, and every gate she passed was counting everyone else. "It's a turnstile."
 18. **Company Business**: Mr. Teller from Concourse offers 3,000 cr to stop asking. Take it or refuse; the auditors come either way, and Ines, Director Vey and Hask all remember which you chose.
 
-### Acts III to V (being expanded next)
+### Act III: The Company
 
-19. **The Plaque**: Pell the gate inspector traces the carrier signal to Triton. The road to Sol runs through Isolde.
-20. **The Floor With No Button** (Isolde): Director Vey shows you the gate records department in Concord Spire and explains the storage billing. Combine enforcers at the Aurelian Gate. Then on to Sol and the archive at Meridian Ring.
-21. **Day One**: the recorder buoy above Earth. Hask's log: forty went through, forty-one came back.
-22. **Halvorsen Memorial**: Triton Station, then the old test site, where Hask, the forty-first, is waiting.
-23. **The First Gate**: fly to the Triton Gate. Six of your past selves come out of it in three waves, the oldest last.
-24. **The Lantern**: go through to Hush. Meet the you from your first jump, and Nadia Halvorsen, the test pilot.
-25. **The Ledger**: the choice.
+19. **The Plaque**: Pell the gate inspector traces the carrier signal to Triton, and goes to listen at its source.
+20. **Pell's Last Inspection** (hold, Halden): Pell has vanished. Hold inside the Old Lane ring while auditors attack, and hear Pell's voice live on the carrier. Then Pell docks at Farrow, sure he never left.
+21. **Insurance** (timed collect, defend, Isolde): Ferris Dunmore, a Combine actuary, drifts the claim files out of Vellum Gardens. Gate insurance has never paid out; the first claim, filed by Nadia's sister Livia, was denied because the crew were "in storage".
+22. **The Floor With No Button**: Director Vey shows you the gate records department. The claims are the business model. Enforcers outside.
+23. **The Concord Mirror** (tail, hold under attack): tail a billing courier to the Combine's array and plant Pell's tap. Forty-one Triton patterns are flagged "do not bill".
+24. **Mothball Line** (escort, hold, Aurelian): Commander Ilyas Brandt of the Directorate takes you to the Vigil, the Triton test's support ship. Its crew count flickers between zero and forty, then says forty-one.
+25. **Fort Aurelian** (choice): the Directorate's standing order is to destroy the first gate if it wakes. Give Brandt Ines's hail logs for a clear road to Sol, or keep them and go in as a fugitive.
+26. **Blockade Run** (timed, fight): race the Combine to the Sol Gate and break the blockade. Brandt's escort joins if you sided with him, and Sorrel's Captains if you gave her the recorder.
+
+### Acts IV and V (being expanded next)
+
+27. **Sealed for a Hundred Years**: the archive clerk at Meridian Ring and the Triton box. The test log is one page long.
+28. **Day One**: the recorder buoy above Earth. Hask's log: forty went through, forty-one came back.
+29. **Halvorsen Memorial**: Triton Station, then the old test site, where Hask, the forty-first, is waiting.
+30. **The First Gate**: fly to the Triton Gate. Six of your past selves come out of it in three waves, the oldest last.
+31. **The Lantern**: go through to Hush. Meet the you from your first jump, and Nadia Halvorsen, the test pilot.
+32. **The Ledger**: the choice.
 
 ## Endings
 

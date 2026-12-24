@@ -120,7 +120,7 @@ describe('playing the campaign', () => {
       const before = p.credits;
       const notes = playThrough(p, ending);
       expect(storyDone(p)).toBe(true);
-      expect(storyOf(p).flags).toEqual(['gave-recorder', 'tomas-home', 'refused-teller', `ending-${ending}`]);
+      expect(storyOf(p).flags).toEqual(['gave-recorder', 'tomas-home', 'refused-teller', 'sided-brandt', `ending-${ending}`]);
       const played = CAMPAIGN.filter((m) => !m.requires || m.requires === `ending-${ending}`);
       expect(p.credits).toBe(before + played.reduce((a, m) => a + m.reward, 0));
       expect(journal(p)).toHaveLength(played.filter((m) => m.secret).length + 1);
@@ -143,6 +143,11 @@ describe('playing the campaign', () => {
     expect(said('refuse')).toContain("I'll know which one comes home");
     expect(said('keep-recorder')).toContain('Says you know how this ends');
     expect(said('refuse')).toContain("She played that recorder");
+    // Act III: Brandt's offer, and Sorrel paying back the recorder at the blockade.
+    expect(said('refuse')).toContain('Directorate clearance confirmed');
+    expect(said('keep-logs')).toContain("You're on a Combine list");
+    expect(said('refuse')).toContain('This is me paying it back');
+    expect(said('keep-recorder')).not.toContain('This is me paying it back');
   });
 
   it('changes how loud the gates are depending on the ending', () => {
