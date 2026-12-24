@@ -2,7 +2,7 @@ import type { SiteKind } from './exploration';
 
 interface FieldNotes {
   title: string;
-  /** Tile in surveys.webp. Each row holds two systems. */
+  /** Tile in surveys.webp, two to a row. From 10 up, a tile in uncharted.webp, one to a row. */
   art: number;
   /** In the order of the permanent site IDs, readable in any order. */
   entries: [SiteKind, string][];
@@ -121,5 +121,43 @@ export const FIELD_NOTES: Record<string, FieldNotes> = {
       ['cache', 'A pair of tiny speakers wrapped in a clean napkin. Through one you can hear your own engines. Through the other, someone blowing on hot tea.'],
     ],
     ending: 'The seven recordings fit together into a few seconds of sound. Six chairs scrape back. You hear your own voice asking everyone to stay.',
+  },
+  lammas: {
+    title: 'First through', art: 10,
+    entries: [
+      ['cache', 'A goat pen with a brass plate reading “First Through”. The straw is fresh. Somebody still comes out here to change it.'],
+      ['derelict', 'The gate company’s installation tender, left behind when its crew were walked politely to a shuttle. Every bunk has a jar of honey on it.'],
+      ['anomaly', 'The gate’s first pulse is still spreading. Slowed down and played as sound, it is one goat, twice.'],
+      ['anomaly', 'The echo of a vote, signalled deck to deck by lamp. Three hundred to shut the gate, forty unsure, and one mark that is clearly a paw.'],
+      ['cache', 'A vet’s notes on the goat. Same weight, less a crumb. Same notch in the ear. Under temperament: “Keeps looking round for someone.”'],
+      ['wake', 'One small shuttle flew out to the gate every spring, waited an hour with its hatch open, and went home again.'],
+    ],
+    ending: 'The last page of the warden’s book explains the spring flights. They were leaving the pen open, in case the first goat ever found her way back.',
+  },
+  undertow: {
+    title: 'A round for two violins', art: 11,
+    entries: [
+      ['cache', 'A hundred and six paper lanterns in a crate stencilled with a birthday. Everyone in the harbour has signed for one.'],
+      ['cache', 'Two identical violins in identical cases. One has been played every day. The other has been tuned every day and put away.'],
+      ['anomaly', 'Two voices on one frequency, singing a round. The analyser insists that they are the same person.'],
+      ['cache', 'Forty letters, all addressed to the woman who wrote them. The first begins, “You won’t remember this, because it happened to me.”'],
+      ['anomaly', 'A cold patch the exact shape of a ferry. It sat here for nine hours with its lights off, watching the gate to see who came through.'],
+      ['cache', 'An empty violin case with a return ticket tucked where the bow should go. Only the outward half has been used.'],
+      ['beacon', 'An invitation on repeat, too faint to reach the gate. “Supper at six. Bring your own name.”'],
+    ],
+    ending: 'The registry at Likeness records two violinists with one birthday. One came by accident and one came by ferry. They have never agreed on which of them was invited.',
+  },
+  windfall: {
+    title: 'Row nine', art: 12,
+    entries: [
+      ['derelict', 'A picking barge with its cradles lined in felt. The manifest is counted in ships and then, further down the page, in smaller ships.'],
+      ['wake', 'The trail of an engine about the size of a thimble. It goes once round the station and sets off for the gate.'],
+      ['anomaly', 'The ice is chiming from tree to tree. It is a docking clearance, passed along like gossip.'],
+      ['anomaly', 'There is an engine running inside solid ice. It idles at exactly the pitch yours did when you launched.'],
+      ['cache', 'Handwritten row markers. Rows one to eight give a date and a gate. Row nine gives a seat height and a favourite mug.'],
+      ['beacon', 'The field station’s last report to Lumen. “Nothing to report. Please send more felt.” It goes out every month.'],
+      ['cache', 'A pruning log. Every entry says “cut back” until the last. “Let this one go. It was looking at the gate.”'],
+    ],
+    ending: 'One tiny ship did get through. Parallax keeps it in a drawer, wrapped in felt. The night staff have asked for a drawer that does not knock.',
   },
 };

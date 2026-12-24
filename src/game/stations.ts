@@ -21,6 +21,7 @@ type Kit = {
   light: (c: string, size: number, x: number, y: number, z: number, power?: number) => THREE.Sprite;
   blinkers: THREE.Sprite[];
   spin: ((t: number) => void)[];
+  def: StationDef;
 };
 
 function kit(def: StationDef, windows: (seed: number) => THREE.Texture, tint = '#b8c0c8'): Kit {
@@ -42,7 +43,7 @@ function kit(def: StationDef, windows: (seed: number) => THREE.Texture, tint = '
     g.add(s);
     return s;
   };
-  return { g, rnd: makeRng(seed), lit, plain, add, light, blinkers, spin: [] };
+  return { def, g, rnd: makeRng(seed), lit, plain, add, light, blinkers, spin: [] };
 }
 
 /** A tall tapering tower with lit bands. Corporate, or a memorial. */
@@ -220,7 +221,7 @@ function fortress(k: Kit) {
   k.blinkers.push(k.light('#ff3a2a', 80, 0, 140, 0), k.light('#ff3a2a', 60, 0, -190, 0));
 }
 
-/** A long hospital ship, engines cold, holding station forever. */
+/** A long ship, usually a hospital, engines cold, holding station forever. */
 function ship(k: Kit) {
   const { add, plain, lit } = k;
   const white = hullMaterial({ color: '#dfe4e8', seed: 2 });
@@ -231,7 +232,7 @@ function ship(k: Kit) {
   for (const x of [-34, 34]) add(new THREE.CylinderGeometry(22, 30, 70, 16), plain, x, 0, -240).rotation.x = Math.PI / 2;
   // A red cross on each flank, the one thing everyone recognises.
   const red = new THREE.MeshStandardMaterial({ color: '#000', emissive: '#ff3030', emissiveIntensity: 2.5 });
-  for (const x of [-56, 56]) {
+  if (k.def.economy === 'medical') for (const x of [-56, 56]) {
     add(new THREE.BoxGeometry(1, 40, 12), red, x, 0, 40);
     add(new THREE.BoxGeometry(1, 12, 40), red, x, 0, 40);
   }

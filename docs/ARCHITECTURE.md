@@ -24,6 +24,8 @@ src/sim/            The rules. No three.js, no DOM. Fully unit-testable.
   types.ts          World data shapes (SystemDef, StationDef, GateDef, LaneDef...) and JumpRecord
   systems.ts        SYSTEMS: every star system as plain data. START_STATION, findStation()
   starmap/          One file per star system (Halden and Verge still live in systems.ts)
+  hidden.ts         Gates that are on no chart, and gatesFrom() for routes that may use them (spoilers)
+  discovery.ts      Clues, marked and woken gates, and what each pilot's chart shows
   factions.ts       FACTIONS: who holds each system, with a colour and a blurb
   route.ts          jumpRoute(), routeGate(), visitedSystems() for the star chart
   traffic.ts        Clear straight routes for station traffic

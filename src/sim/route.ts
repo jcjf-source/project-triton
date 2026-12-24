@@ -1,3 +1,4 @@
+import { gatesFrom } from './hidden';
 import type { Pilot } from './pilot';
 import { findStation, SYSTEMS } from './systems';
 import type { GateDef } from './types';
@@ -10,7 +11,7 @@ export function jumpRoute(from: string, to: string): string[] | null {
   while (queue.length) {
     const at = queue.shift()!;
     if (at === to) break;
-    for (const g of SYSTEMS[at].gates) {
+    for (const g of gatesFrom(at)) {
       if (prev.has(g.to)) continue;
       prev.set(g.to, at);
       queue.push(g.to);
@@ -26,7 +27,7 @@ export function jumpRoute(from: string, to: string): string[] | null {
 export function routeGate(from: string, to: string): GateDef | null {
   const path = jumpRoute(from, to);
   if (!path || path.length < 2) return null;
-  return SYSTEMS[from].gates.find((g) => g.to === path[1]) ?? null;
+  return gatesFrom(from).find((g) => g.to === path[1]) ?? null;
 }
 
 /** Systems the pilot has been to: anywhere a jump started or ended, and where they are docked. */

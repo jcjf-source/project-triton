@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { FACTIONS } from '../src/sim/factions';
+import { gatesFrom } from '../src/sim/hidden';
 import { newPilot, recordJump } from '../src/sim/pilot';
 import { jumpRoute, routeGate, visitedSystems } from '../src/sim/route';
 import { segmentDistance, trafficCount, trafficRoutes } from '../src/sim/traffic';
@@ -36,7 +37,7 @@ describe('star map', () => {
   it('can reach every system from the start', () => {
     const seen = new Set(['halden']);
     const queue = ['halden'];
-    while (queue.length) for (const g of SYSTEMS[queue.shift()!].gates) if (!seen.has(g.to)) seen.add(g.to), queue.push(g.to);
+    while (queue.length) for (const g of gatesFrom(queue.shift()!)) if (!seen.has(g.to)) seen.add(g.to), queue.push(g.to);
     expect([...seen].sort()).toEqual(Object.keys(SYSTEMS).sort());
   });
 
@@ -119,7 +120,7 @@ describe('star chart and routes', () => {
     expect(routeGate('sol', 'sol')).toBeNull();
     for (const a of systems) for (const b of systems) {
       const path = jumpRoute(a.id, b.id)!;
-      for (let i = 1; i < path.length; i++) expect(SYSTEMS[path[i - 1]].gates.some((g) => g.to === path[i])).toBe(true);
+      for (let i = 1; i < path.length; i++) expect(gatesFrom(path[i - 1]).some((g) => g.to === path[i])).toBe(true);
     }
   });
 

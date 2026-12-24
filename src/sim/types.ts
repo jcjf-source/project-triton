@@ -54,17 +54,19 @@ export interface PlanetDef {
   tilt?: number;
 }
 /** A big, visible point of interest. Shown on the nav list, with a line of text when you first get close. */
-export type LandmarkKind = 'wreck' | 'buoys' | 'array' | 'rig' | 'ring';
+export type LandmarkKind = 'wreck' | 'buoys' | 'array' | 'rig' | 'ring' | 'orchard';
 export interface LandmarkDef { id: string; name: string; kind: LandmarkKind; pos: Vec3; blurb: string }
 /** A region of space that is bad for ships. radiation: drains shields. ion: kills cruise and drains energy. toxic: stops shields recharging and eats the hull. */
 export type HazardKind = 'radiation' | 'ion' | 'toxic';
 export interface HazardDef { id: string; name: string; kind: HazardKind; pos: Vec3; radius: number }
-export interface FieldDef { name: string; pos: Vec3; radius: number; count: number }
+export interface FieldDef { name: string; pos: Vec3; radius: number; count: number; color?: string }
 export interface PirateZone { pos: Vec3; count: number }
 
 export interface SystemDef {
   id: string;
   name: string;
+  /** Not on the chart until the pilot finds its gate. See hidden.ts. */
+  hidden?: boolean;
   /** Key into FACTIONS: who holds this system. */
   faction: string;
   /** One or two lines for maps and arrival text. */

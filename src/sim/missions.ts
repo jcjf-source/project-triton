@@ -2,6 +2,7 @@ import { career, changeRep, REP_HOSTILE, repPay, repWith, standing, type Mission
 import { randomSpot } from './exploration';
 import { danger, jumpsBetween, remoteness } from './regions';
 export { jumpsBetween } from './regions';
+import { openSystems } from './hidden';
 import { hullOf } from './hulls';
 import { cargoUsed, holdSize, type Pilot } from './pilot';
 import { hash, makeRng } from './rng';
@@ -56,9 +57,9 @@ export function boardAt(p: Pilot, st: StationDef): Mission[] {
   const rep = repWith(p, faction);
   // Standing anywhere opens riskier work; a faction that trusts you opens it sooner.
   const maxRisk = Math.min(3, 1 + Math.floor(standing(p) / 4) + (rep >= 40 ? 1 : 0));
-  const others = Object.values(SYSTEMS).flatMap((sys) => sys.stations.map((s) => ({ s, sys, jumps: jumpsBetween(here.id, sys.id) })))
+  const others = openSystems(here.id).flatMap((sys) => sys.stations.map((s) => ({ s, sys, jumps: jumpsBetween(here.id, sys.id) })))
     .filter((o) => o.s.id !== st.id && o.jumps <= 3);
-  const near = Object.values(SYSTEMS).filter((sys) => jumpsBetween(here.id, sys.id) <= 1);
+  const near = openSystems(here.id).filter((sys) => jumpsBetween(here.id, sys.id) <= 1);
   // Bounties go where the pirates are. A patrolled system posts none of its own.
   const lawless = near.filter((sys) => sys.pirates.length);
   const out: Mission[] = [];
@@ -286,7 +287,8 @@ export function pickUp(p: Pilot, m: Mission): boolean {
 export function customsChance(sys: SystemDef): number {
   if (sys.faction === 'sol-directorate') return 0.45;
   if (sys.faction === 'isolde-combine') return 0.3;
-  if (sys.faction === 'free-captains' || sys.faction === 'unclaimed') return 0;
+  // Nobody checks cargo at a gate that is not supposed to be there.
+  if (sys.hidden || sys.faction === 'free-captains' || sys.faction === 'unclaimed') return 0;
   return sys.pirates.length ? 0.08 : 0.2;
 }
 

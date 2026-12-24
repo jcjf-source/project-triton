@@ -1,3 +1,4 @@
+import { gatesFrom } from './hidden';
 import { START_STATION, SYSTEMS, findStation } from './systems';
 import type { SystemDef } from './types';
 
@@ -15,7 +16,7 @@ export function jumpsBetween(from: string, to: string): number {
     n++;
     const next: string[] = [];
     for (const id of edge) {
-      for (const g of SYSTEMS[id]?.gates ?? []) {
+      for (const g of gatesFrom(id)) {
         if (g.to === to) return n;
         if (!seen.has(g.to) && SYSTEMS[g.to]) { seen.add(g.to); next.push(g.to); }
       }

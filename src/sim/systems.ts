@@ -7,7 +7,10 @@ import { glasswing } from './starmap/glasswing';
 import { hearth } from './starmap/hearth';
 import { hush } from './starmap/hush';
 import { isolde } from './starmap/isolde';
+import { lammas } from './starmap/lammas';
 import { sol } from './starmap/sol';
+import { undertow } from './starmap/undertow';
+import { windfall } from './starmap/windfall';
 import type { StationDef, SystemDef } from './types';
 
 /*
@@ -148,6 +151,10 @@ export const SYSTEMS: Record<string, SystemDef> = {
   sol,
   glasswing,
   hush,
+  // Off the chart. See hidden.ts.
+  lammas,
+  undertow,
+  windfall,
 };
 
 export const START_STATION = 'low-harbor';

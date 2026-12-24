@@ -25,6 +25,7 @@ export const glasswing: SystemDef = {
       rumors: [
         { who: 'Cryo tech', text: 'Coolant is practically free here. Everything else has to be hauled in, and the Institute pays for it.' },
         { who: 'Postdoc', text: 'Ice in the Glass rings when a ship jumps. Every jump, anywhere in the lanes. We are still arguing about the delay.' },
+        { who: 'Field tech', text: 'We had a second station once. It is still in the budget. Chase every signal out in the ice and you will see which way its supply boat went.' },
         { who: 'Janitor', text: 'Lots of grant money lately. All of it from Isolde. All of it for the gate project.' },
       ],
     },

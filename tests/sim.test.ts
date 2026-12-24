@@ -3,6 +3,7 @@ import { cargoUsed, newPilot, recordJump } from '../src/sim/pilot';
 import { loadPilot, savePilot } from '../src/sim/save';
 import { afterJump, closeCopy, crowdLine, crowdSize, dockLog, dread, gatePrompt, echoGap, echoLine, hailLine, pastSelf, returnLine, skewLine, strayCargo, wrongClearance, wrongRumor, type Wrong } from '../src/sim/seepage';
 import { makeRng } from '../src/sim/rng';
+import { gatesFrom } from '../src/sim/hidden';
 import { SYSTEMS } from '../src/sim/systems';
 import { buy, buyPrice, GOOD_IDS, repair, sell, sellPrice, upgrade } from '../src/sim/trade';
 
@@ -12,8 +13,8 @@ const stations = Object.values(SYSTEMS).flatMap((s) => s.stations);
 describe('world data', () => {
   it('has gates that lead to each other', () => {
     for (const sys of Object.values(SYSTEMS)) {
-      for (const g of sys.gates) {
-        const back = SYSTEMS[g.to].gates.find((o) => o.id === g.toGate);
+      for (const g of gatesFrom(sys.id)) {
+        const back = gatesFrom(g.to).find((o) => o.id === g.toGate);
         expect(back?.to).toBe(sys.id);
         expect(back?.toGate).toBe(g.id);
       }

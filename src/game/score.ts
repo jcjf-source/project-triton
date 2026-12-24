@@ -30,6 +30,9 @@ export const THEMES: Record<string, Theme> = {
   aurelian:   { root: 38, tempo: 94, voice: 'brass', scale: dorian,   chords: [0,4,-1,3,0,4,3,2], motif: [0,4,7,6,4,1], rhythm: [0,3,4,9,12] },
   glasswing:  { root: 45, tempo: 56, voice: 'glass', scale: lydian,   chords: [0,4,1,2,0,1,-2,0], motif: [6,8,4,1,7,3], rhythm: [1,2,7,13] },
   sol:        { root: 36, tempo: 68, voice: 'choir', scale: minor,    chords: [0,2,4,3,0,-2,2,-1], motif: [7,6,4,2,1,4], rhythm: [2,6,7,11,14] },
+  lammas:     { root: 41, tempo: 66, voice: 'strings', scale: lydian,   chords: [0,4,3,0,1,4,-2,0], motif: [4,2,7,4,9,8], rhythm: [0,4,6,8,14] },
+  undertow:   { root: 39, tempo: 72, voice: 'brass', scale: dorian,   chords: [0,0,3,3,-1,-1,4,4], motif: [2,2,5,5,1,7], rhythm: [2,3,8,9] },
+  windfall:   { root: 44, tempo: 52, voice: 'glass', scale: dorian,   chords: [0,2,-1,4,0,2,3,1], motif: [8,5,7,2,4,0], rhythm: [1,5,6,14] },
   hush:       { root: 40, tempo: 48, voice: 'choir', scale: phrygian, chords: [0,0,1,0,3,0,1,4], motif: [1,0,4,0,6,7], rhythm: [5,12] },
 };
 

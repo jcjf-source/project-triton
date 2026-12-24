@@ -11,7 +11,7 @@ describe('survey log', () => {
     for (const system of Object.values(SYSTEMS)) {
       const { entries, art } = FIELD_NOTES[system.id];
       expect(art).toBeGreaterThanOrEqual(0);
-      expect(art).toBeLessThan(10);
+      expect(art).toBeLessThan(13);
       expect(covers.has(art)).toBe(false);
       covers.add(art);
       const sites = sitesIn(system);

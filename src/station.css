@@ -153,6 +153,7 @@
   border-radius: 4px; background: #122b41; height: clamp(126px, 40cqi, 218px); padding: 14px; margin: 10px 0;
 }
 .survey-art, .survey-cover::after { position: absolute; z-index: -1; }
+.survey-art.uncharted { background-image: url('./art/uncharted.webp'); background-size: 100% 300%; }
 .survey-art { width: 101%; aspect-ratio: 5/3; top: 50%; left: 50%; transform: translate(-50%,-50%); background: url('./art/surveys.webp') no-repeat 0 0 / 200% 500%; }
 .survey-cover::after { content: ''; inset: 0; background: linear-gradient(0deg,#020911f5,#0209118a 33%,transparent 73%); box-shadow: inset 0 0 0 1px #92d9ff44; }
 .survey-cover small { display: block; color: #c8ecff; font: 600 12px var(--mono); text-transform: uppercase; letter-spacing: .08em; margin-bottom: 4px; }
@@ -399,6 +400,9 @@ button.price[aria-pressed=true] { color: var(--ice); border-color: #82cdff99; ba
 .chart-map .name { fill: #b9d0e2; font-size: 2.85px; text-anchor: middle; paint-order: stroke; stroke: #040d1e; stroke-width: .85; }
 .chart-map .node:is(.on,:focus-visible,:hover) .name { fill: white; font-weight: 650; }
 .chart-map .mark { fill: var(--amber); font-size: 2.8px; }
+.chart-map .link.unlisted { stroke-dasharray: .5 .9; }
+.chart-map .lead { fill: #d8b8ff; font-size: 3.4px; font-weight: 700; }
+.chart-side .lead { color: #d8b8ff; }
 .chart-map .job-dot { fill: #95ffd0; }
 .chart-key { display: flex; gap: 8px; font-size: 13px; justify-content: space-evenly; color: var(--dim); margin-top: 8px; }
 .chart-key :nth-child(3) { color: var(--amber); }

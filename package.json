@@ -16,7 +16,8 @@
     "smoke:trials": "node scripts/smoke-trials.cjs",
     "smoke:offline": "node scripts/smoke-offline.cjs",
     "smoke:worlds": "node scripts/smoke-worlds.cjs",
-    "smoke:gates": "node scripts/smoke-gates.cjs"
+    "smoke:gates": "node scripts/smoke-gates.cjs",
+    "smoke:hidden": "node scripts/smoke-hidden.cjs"
   },
   "dependencies": {
     "three": "^0.187.0"

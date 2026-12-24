@@ -26,6 +26,7 @@ export const brackwater: SystemDef = {
       rumors: [
         { who: 'Captain with one eye', text: 'Shoot first in the Wrecks. Anything there that is not shooting at you is a corpse or a lie.' },
         { who: 'Fence', text: 'Coolant falls off Directorate convoys all the time. Gravity is terrible out here.' },
+        { who: 'Barge pilot', text: 'There is a ferry that goes out full and comes back empty, and never past a gate you could name. The bits it leaves behind are out there if you scan for them. Did not hear it from me.' },
         { who: 'Deckhand', text: 'We had a crew come back through the Verge gate who swore they had not left yet. Captain spaced their logbook.' },
       ],
     },

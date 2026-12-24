@@ -2,6 +2,7 @@ import { career, rankOf, repLabel, repPay, repWith, standing, type Mission } fro
 import { FACTIONS } from '../sim/factions';
 import { dataPrice, explored, scannerOf, sellData } from '../sim/exploration';
 import { abandon, accept, boardAt, jumpsBetween, suitsShip, cannotAccept, canSupply, deliverSupply, jobDestination, MAX_ACTIVE } from '../sim/missions';
+import { chartedSystems } from '../sim/discovery';
 import { findStation, SYSTEMS } from '../sim/systems';
 import { bestKnownSale, buy, buyPrice, ECONOMIES, economyOf, GOOD_IDS, GOODS, marketEvents, paidFor, quoteTrade, saleMargin, sell, sellAll, sellPrice, tradeTip, trend } from '../sim/trade';
 import { hullOf } from '../sim/hulls';
@@ -256,7 +257,7 @@ export function cartographyTab(st: StationDef, p: Pilot, act: Act): Node[] {
     fieldBook(p, here),
     h('h3', {}, 'Chart coverage'),
     h('p', { className: 'note' }, 'For a complete chart, scan all signals, survey planets from low orbit and scan landmarks within 1.5 km.'),
-    ...Object.values(SYSTEMS).map(sys => {
+    ...chartedSystems(p).map(sys => {
       const share = explored(p, sys.id);
       return h('div', { className: 'item' },
         h('div', {}, h('strong', {}, sys.name)),
