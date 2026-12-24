@@ -1,3 +1,4 @@
+import { SYSTEMS } from './systems';
 import type { SystemDef, Vec3 } from './types';
 
 /*
@@ -26,7 +27,10 @@ export function trafficCount(sys: SystemDef): number {
 
 /** Every station-to-station and station-to-gate run that misses the planets, rings and stars. */
 export function trafficRoutes(sys: SystemDef): TrafficRoute[] {
-  const ends = [...sys.stations.map((s) => ({ pos: s.pos, name: s.name, station: true })), ...sys.gates.map((g) => ({ pos: g.pos, name: g.name, station: false }))];
+  const ends = [...sys.stations.map((s) => ({ pos: s.pos, name: s.name, station: true })), ...sys.gates
+    // Nobody runs scheduled traffic to a dead system's gate.
+    .filter((g) => SYSTEMS[g.to]?.traffic !== 0)
+    .map((g) => ({ pos: g.pos, name: g.name, station: false }))];
   const bodies = [
     ...sys.planets.map((p) => ({ pos: p.pos, r: p.radius * (p.rings ? Math.max(1.1, p.rings.inner) : 1.1) + 1200 })),
     { pos: sys.sun.pos, r: sys.sun.radius * 2 },

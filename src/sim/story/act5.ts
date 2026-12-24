@@ -114,7 +114,7 @@ export const ACT_5: Mission[] = [
     secret: 'The dead buoys in Hush blink in forty-one beats. Held long enough, they give a bearing to the Ledger Core, under the planet called the Eye.',
     objectives: [
       {
-        kind: 'hold', system: 'hush', spot: { anchor: 'the-lantern', offset: [7300, 3000, -7200] }, label: 'First dead buoy', radius: 250, seconds: 30,
+        kind: 'hold', system: 'hush', spot: { anchor: 'the-lantern', offset: [7520, 3060, -7561] }, label: 'First dead buoy', radius: 250, seconds: 30,
         hint: 'Hold beside the first of the dead buoys until it gives up its bearing.',
         during: [
           { who: OLD_PELL, text: "Count the blinks. I always lose count at thirty. Everybody loses count at thirty." },
@@ -123,7 +123,7 @@ export const ACT_5: Mission[] = [
         say: [{ who: OLD_PELL, text: "One bearing. Two more buoys. They never agree on their own. Very Directorate." }],
       },
       {
-        kind: 'hold', system: 'hush', spot: { anchor: 'the-lantern', offset: [8900, 3400, -8500] }, label: 'Second dead buoy', radius: 250, seconds: 30,
+        kind: 'hold', system: 'hush', spot: { anchor: 'the-lantern', offset: [7860, 3060, -8635] }, label: 'Second dead buoy', radius: 250, seconds: 30,
         hint: 'Hold beside the second dead buoy.',
         during: [
           { who: 'Dead buoy', text: 'Survey buoy nine. Pattern count exceeded. Pattern count exceeded. Pattern count exceeded.' },
@@ -132,7 +132,7 @@ export const ACT_5: Mission[] = [
         say: [{ who: OLD_PELL, text: "Two. The bearings cross under the Eye, like I said. One more to be sure." }],
       },
       {
-        kind: 'hold', system: 'hush', spot: { anchor: 'the-lantern', offset: [7900, 2300, -9300] }, label: 'Third dead buoy', radius: 250, seconds: 30,
+        kind: 'hold', system: 'hush', spot: { anchor: 'the-lantern', offset: [8620, 3060, -7804] }, label: 'Third dead buoy', radius: 250, seconds: 30,
         hint: 'Hold beside the third dead buoy.',
         during: [
           { who: 'Dead buoy', text: 'Bearing to source. Bearing to source. Bring them home. Bring them home.' },

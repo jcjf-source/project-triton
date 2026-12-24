@@ -20,7 +20,7 @@ export const corvane: SystemDef = {
       bar: 'The Assay Office',
       blurb: 'Guild hall, ore exchange and infirmary in one hollowed-out rock. Red light comes in through every port.',
       pos: [0, 0, 0],
-      prices: { rations: 1.25, coolant: 1.4, medicine: 1.3 },
+      prices: { rations: 1.25, coolant: 1.4, medicine: 1.2 },
       economy: 'mining',
       style: 'rock',
       rumors: [
@@ -35,7 +35,7 @@ export const corvane: SystemDef = {
       bar: 'Last Shift',
       blurb: 'A smelter wedged into the thickest part of the Grind. The rocks around it glow at night.',
       pos: [-9500, 300, -9000],
-      prices: { rations: 1.45, alloy: 0.55, coolant: 1.3, medicine: 1.35 },
+      prices: { rations: 1.45, alloy: 0.55, coolant: 1.3, medicine: 1.2 },
       economy: 'refinery',
       style: 'rock',
       rumors: [
@@ -66,6 +66,6 @@ export const corvane: SystemDef = {
     { pos: [-15000, 900, 5500], count: 2 },
   ],
   traffic: 0.6,
-  hazards: [{ id: 'corvane-flare-belt', name: 'Flare Belt', kind: 'radiation', pos: [16000, 5000, 26000], radius: 5000 }],
+  hazards: [{ id: 'corvane-flare-belt', name: 'Flare Belt', kind: 'radiation', pos: [15500, 4000, 17500], radius: 3500 }],
   landmarks: [{ id: 'corvane-rig-seven', name: 'Rig Seven', kind: 'rig', pos: [6000, -2000, -9000], blurb: 'A Guild drilling rig, shut down mid-shift after the accident. The drill head is still inside the rock.' }],
 };

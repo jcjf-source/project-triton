@@ -191,3 +191,18 @@ describe('hazards', () => {
     expect(hazardAt(SYSTEMS.corvane, [0, 0, 0])).toBeNull();
   });
 });
+
+describe('dead systems', () => {
+  it('routes ordinary traffic round dead systems when there is a fair way round', () => {
+    expect(jumpRoute('halden', 'sol')).not.toContain('hush');
+    expect(jumpRoute('corvane', 'sol')).not.toContain('hush');
+    // Through Hush really is much shorter from Glasswing, so it stays.
+    expect(jumpRoute('glasswing', 'sol')).toEqual(['glasswing', 'hush', 'sol']);
+  });
+
+  it('runs no scheduled traffic to a dead system', () => {
+    for (const sys of systems) for (const r of trafficRoutes(sys)) {
+      for (const g of sys.gates) if (SYSTEMS[g.to].traffic === 0) expect(r.label.includes(g.name), `${sys.id}: ${r.label}`).toBe(false);
+    }
+  });
+});

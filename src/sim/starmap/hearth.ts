@@ -20,7 +20,7 @@ export const hearth: SystemDef = {
       bar: 'The Threshing Floor',
       blurb: 'Grain silos the size of towers, a market that never closes, and the best bread in forty systems.',
       pos: [0, 0, 0],
-      prices: { rations: 0.55, alloy: 1.35, coolant: 1.2, medicine: 1.3 },
+      prices: { rations: 0.55, alloy: 1.35, coolant: 1.2, medicine: 1.1 },
       economy: 'agri',
       rumors: [
         { who: 'Grain factor', text: 'Rations from here feed Halden, Isolde and half the navy. Cheapest food in the lanes, and still a profit at the far end.' },
@@ -31,10 +31,10 @@ export const hearth: SystemDef = {
     {
       id: 'tidewater',
       name: 'Tidewater Platform',
-      bar: 'The Undertow',
+      bar: 'The Slack Tide',
       blurb: 'A floating harbour in high orbit over Hearth\'s seas, lifting fish and seawater by the megaton.',
       pos: [-9000, -2500, -14000],
-      prices: { rations: 0.8, alloy: 1.3, coolant: 0.75, medicine: 1.4, water: 0.5 },
+      prices: { rations: 0.8, alloy: 1.3, coolant: 0.75, medicine: 1.15, water: 0.5 },
       economy: 'agri',
       style: 'platform',
       rumors: [
@@ -56,8 +56,8 @@ export const hearth: SystemDef = {
     { name: 'Hearth', pos: [-16000, -7000, -24000], radius: 7500, seed: 61, ...PLANET_STYLES.ocean },
     { name: 'Kindle', pos: [-26000, -2000, -6000], radius: 1300, seed: 62, ...PLANET_STYLES.dune },
   ],
-  fields: [{ name: 'The Chaff', pos: [14000, 1500, 9000], radius: 2500, count: 180 }],
-  pirates: [{ pos: [14000, 1500, 9000], count: 2 }],
+  fields: [{ name: 'The Chaff', pos: [-2072, 1005, 14889], radius: 2500, count: 180 }],
+  pirates: [{ pos: [-2836, 1005, 14654], count: 2 }],
   traffic: 0.8,
   landmarks: [{ id: 'hearth-sunfarm', name: 'The Sunfarm', kind: 'array', pos: [12000, 4000, -4000], blurb: 'A square kilometre of mirrors bending extra daylight onto Hearth\'s northern fields.' }],
 };

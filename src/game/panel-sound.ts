@@ -74,7 +74,7 @@ export class PanelSound {
         this.key(out, t + .36, hz * .75, .085, 1.32);
         break;
       case 'cache':
-        this.switch(out, t + .07, 1.72, .45);
+        this.switch(out, t + .07, 1.5, .34);
         strike(out, t + .16, 1.05, .11);
         for (const [i, ratio] of [1, 1.5, 2].entries()) this.key(out, t + .18 + i * .09, hz * ratio, .12, .73);
         break;
