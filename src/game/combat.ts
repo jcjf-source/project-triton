@@ -1,7 +1,9 @@
 import * as THREE from 'three';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { FlightBody, IDLE, lead, type FlightStats } from './flight';
 import type { EngineVoice } from '../sim/hulls';
 import { buildShip, dispose, glow, setEngines, type HullKind } from './ships';
+import { quality } from './render/quality';
 
 export const SHOT_SPEED = 900;
 const SHOT_LIFE = 1.3;
@@ -91,6 +93,82 @@ export const BOLTS: Record<'tack' | 'longnail' | 'sawtooth' | 'pirate', BoltStyl
   pirate: { len: 10, width: 0.36, color: '#ff6a2a', glow: 3, flash: 5 },
 };
 
+/** Two crossed quads spanning the old unit box (width on x/y, length on z, uv.y = 1 at the head),
+ * plus a wider cap facing along the axis so a bolt seen end-on is still a soft dot. */
+function boltGeometry(): THREE.BufferGeometry {
+  const a = new THREE.PlaneGeometry(1, 1).rotateX(Math.PI / 2);
+  const b = a.clone().rotateZ(Math.PI / 2);
+  const cap = new THREE.PlaneGeometry(1.6, 1.6);
+  const parts = [a, b, cap];
+  parts.forEach((g, i) => g.setAttribute('cap', new THREE.Float32BufferAttribute(new Array(g.attributes.position.count).fill(i === 2 ? 1 : 0), 1)));
+  const geo = mergeGeometries(parts)!;
+  parts.forEach((g) => g.dispose());
+  return geo;
+}
+
+function boltMaterial(): THREE.ShaderMaterial {
+  return new THREE.ShaderMaterial({
+    vertexShader: /* glsl */ `
+      #include <common>
+      #include <logdepthbuf_pars_vertex>
+      attribute float cap;
+      varying vec2 vUv;
+      varying vec3 vColor;
+      varying float vCap;
+      varying float vFade;
+      void main() {
+        vUv = uv;
+        vCap = cap;
+        vColor = vec3(1.);
+        mat4 model = modelMatrix;
+        #ifdef USE_INSTANCING_COLOR
+          vColor = instanceColor;
+        #endif
+        #ifdef USE_INSTANCING
+          model = modelMatrix * instanceMatrix;
+        #endif
+        mat4 mv = viewMatrix * model;
+        vec4 mvPosition = mv * vec4(position, 1.);
+        vec3 view = normalize(-mvPosition.xyz);
+        vec3 axis = normalize((mv * vec4(0., 0., 1., 0.)).xyz);
+        vec3 n = normalize(mat3(mv) * normal);
+        float end = abs(dot(axis, view));
+        // Ribbons fade as they turn edge-on, the cap only shows near end-on, so neither shows a hard line.
+        vFade = cap > .5 ? smoothstep(.75, .98, end) : smoothstep(.05, .6, abs(dot(n, view)));
+        gl_Position = projectionMatrix * mvPosition;
+        #include <logdepthbuf_vertex>
+      }`,
+    fragmentShader: /* glsl */ `
+      #include <common>
+      #include <logdepthbuf_pars_fragment>
+      varying vec2 vUv;
+      varying vec3 vColor;
+      varying float vCap;
+      varying float vFade;
+      void main() {
+        #include <logdepthbuf_fragment>
+        float x;
+        float ends;
+        if (vCap > .5) {
+          x = length(vUv * 2. - 1.);
+          ends = 1.;
+        } else {
+          // Taper toward the tail, with a short soft fade at the head.
+          x = (vUv.x * 2. - 1.) / (.55 + .45 * vUv.y);
+          ends = smoothstep(0., .5, vUv.y) * smoothstep(1., .88, vUv.y);
+        }
+        float xx = x * x;
+        vec3 c = vColor * exp(-xx * 4.) * .6 + vec3(1.) * exp(-xx * 40.) * max(vColor.g, .5);
+        gl_FragColor = vec4(c * ends * vFade, 1.);
+      }`,
+    blending: THREE.AdditiveBlending,
+    transparent: true,
+    depthWrite: false,
+    side: THREE.DoubleSide,
+    forceSinglePass: true,
+  });
+}
+
 interface Shot { pos: THREE.Vector3; vel: THREE.Vector3; life: number; damage: number; from: Ship; style: BoltStyle; color: THREE.Color }
 
 export class Shots {
@@ -99,13 +177,10 @@ export class Shots {
   private static Z = new THREE.Vector3(0, 0, 1);
 
   constructor() {
-    this.mesh = new THREE.InstancedMesh(
-      new THREE.BoxGeometry(1, 1, 1),
-      new THREE.MeshBasicMaterial({ blending: THREE.AdditiveBlending, transparent: true, depthWrite: false }),
-      MAX_SHOTS,
-    );
+    this.mesh = new THREE.InstancedMesh(boltGeometry(), boltMaterial(), MAX_SHOTS);
     this.mesh.frustumCulled = false;
     this.mesh.count = 0;
+    // Creating instanceColor up front makes the shader compile with USE_INSTANCING_COLOR.
     this.mesh.setColorAt(0, new THREE.Color());
   }
 
@@ -223,13 +298,26 @@ function ringTexture(): THREE.CanvasTexture {
 }
 
 let debrisGeo: THREE.BufferGeometry | null = null;
-let debrisMat: THREE.MeshStandardMaterial | null = null;
+const HEAT_START = 3;
+const HEAT_TIME = 1.2;
+interface Heat { mat: THREE.MeshStandardMaterial; age: number; left: number }
 
 /** Short-lived glowing puffs for hits and explosions. */
 export class Sparks {
   group = new THREE.Group();
   private live: { s: THREE.Sprite; vel: THREE.Vector3; life: number; max: number; size: number; grow?: number }[] = [];
-  private debris: { m: THREE.Mesh; vel: THREE.Vector3; spin: THREE.Vector3; ember: THREE.Sprite; life: number }[] = [];
+  private debris: { m: THREE.Mesh; vel: THREE.Vector3; spin: THREE.Vector3; ember: THREE.Sprite; life: number; heat: Heat }[] = [];
+  private heats: Heat[] = [];
+  /** Flash lights, made once: adding a light later would recompile every lit material. */
+  private lights: THREE.PointLight[];
+
+  constructor() {
+    this.lights = Array.from({ length: quality().tier === 'low' ? 1 : 2 }, () => {
+      const l = new THREE.PointLight('#ffb070', 0, 400, 2);
+      this.group.add(l);
+      return l;
+    });
+  }
 
   burst(pos: THREE.Vector3, color: string, count: number, size: number, speed: number, life: number, dark = false): void {
     for (let i = 0; i < count; i++) {
@@ -258,16 +346,28 @@ export class Sparks {
       debrisGeo = new THREE.BoxGeometry(1, 0.4, 1.6);
       debrisGeo.userData.shared = true;
     }
-    debrisMat ??= new THREE.MeshStandardMaterial({ color: '#4a4c50', roughness: 0.6, metalness: 0.7, flatShading: true });
-    for (let i = 0; i < 8 + Math.round(6 * scale); i++) {
-      const m = new THREE.Mesh(debrisGeo, debrisMat);
+    // Light the surroundings with the dimmest pooled light. Decay 2: about 1.6 lux on a hull 50 m away.
+    const light = this.lights.reduce((a, b) => (b.intensity < a.intensity ? b : a));
+    light.position.copy(pos);
+    light.distance = 400 * scale;
+    light.intensity = 4000 * scale;
+    // Fragments start glowing hot and cool over about a second; one material per blast, shared by its pieces.
+    const pieces = 8 + Math.round(6 * scale);
+    const heat: Heat = {
+      mat: new THREE.MeshStandardMaterial({ color: '#4a4c50', roughness: 0.6, metalness: 0.7, flatShading: true, emissive: '#ff6a20', emissiveIntensity: HEAT_START }),
+      age: 0,
+      left: pieces,
+    };
+    this.heats.push(heat);
+    for (let i = 0; i < pieces; i++) {
+      const m = new THREE.Mesh(debrisGeo, heat.mat);
       m.position.copy(pos);
       m.scale.setScalar((0.6 + Math.random() * 1.8) * scale);
       const ember = glow('#ff9a40', 4 * scale, 2);
       m.add(ember);
       this.group.add(m);
       const vel = new THREE.Vector3().randomDirection().multiplyScalar((20 + Math.random() * 70) * scale);
-      this.debris.push({ m, vel, spin: new THREE.Vector3().randomDirection().multiplyScalar(1 + Math.random() * 5), ember, life: 2.5 + Math.random() * 2.5 });
+      this.debris.push({ m, vel, spin: new THREE.Vector3().randomDirection().multiplyScalar(1 + Math.random() * 5), ember, life: 2.5 + Math.random() * 2.5, heat });
     }
   }
 
@@ -298,6 +398,14 @@ export class Sparks {
   }
 
   update(dt: number): void {
+    for (const l of this.lights) {
+      if (l.intensity > 0) l.intensity = l.intensity < 1 ? 0 : l.intensity * Math.exp(-dt * 7);
+    }
+    for (const h of this.heats) {
+      h.age += dt;
+      const t = Math.min(1, h.age / HEAT_TIME);
+      h.mat.emissiveIntensity = HEAT_START * (1 - t) * (1 - t);
+    }
     this.live = this.live.filter((p) => {
       p.life -= dt;
       if (p.life <= 0) {
@@ -316,6 +424,10 @@ export class Sparks {
       if (d.life <= 0) {
         d.m.removeFromParent();
         d.ember.material.dispose();
+        if (--d.heat.left === 0) {
+          d.heat.mat.dispose();
+          this.heats.splice(this.heats.indexOf(d.heat), 1);
+        }
         return false;
       }
       d.m.position.addScaledVector(d.vel, dt);
