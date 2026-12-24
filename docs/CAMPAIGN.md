@@ -1,6 +1,6 @@
 # Campaign: The Ledger
 
-**Spoilers, all of them.** The story rules live in `src/sim/campaign.ts`, and the chapters act by act in `src/sim/story/`. The campaign is being expanded to about 12 hours; `tests/playtime.test.ts` models how long it takes.
+**Spoilers, all of them.** The story rules live in `src/sim/campaign.ts`, and the chapters act by act in `src/sim/story/`. One playthrough is 47 or 48 chapters, depending on your choices; `tests/playtime.test.ts` models how long it takes.
 
 ## The truth, in one paragraph
 
@@ -16,7 +16,7 @@ Each act moves the gates from "odd" to "personal" to "everyone".
 | II. The Echo | It's about you | The gates show you yourself. Saint Brannoc's ward six holds pilots who arrived twice, and one of them escapes in your old paint. A miner and a Free Captain each meet their second self. A hull plate comes back from jumps you haven't made. Ada Wren explains what a gate does, and Concourse sends auditors. |
 | III. The Company | Someone knows | A gate inspector traces every gate's carrier signal to Triton, and comes back from its source without having left. Gate insurance has never paid out. The Combine bills for every stored pattern except the forty-one from Triton. The Directorate has orders to destroy the first gate if it wakes. |
 | IV. Triton | It's everyone | The Project files say "We are counting." The recorder buoy has the crew's voices, and the first ring's offcuts still count. Nadia has been writing to her sister for sixty years. The Directorate blows up the first gate and it grows back. Your past selves come out of it to meet you. |
-| V. The Gap | Choose | Through the Triton Gate is the Lantern, where the kept copies wait. You meet the you from your very first jump. Then you decide what happens to the ledger. |
+| V. The Gap | Choose | Through the Triton Gate is the Lantern, where the kept copies wait, including people you know. The dead buoys point to the Ledger Core, and the oldest copies want it. You meet the you from your very first jump. Then you decide what happens to the ledger. |
 
 ## Missions
 
@@ -68,10 +68,15 @@ Each act moves the gates from "odd" to "personal" to "everyone".
 35. **The Ring Grows Back** (hold): the ring reassembles itself in an hour. "You can't blow up a record."
 36. **The First Gate**: six of your past selves come out of it in three waves, the oldest last.
 
-### Act V (being expanded next)
+### Act V: The Gap
 
-37. **The Lantern**: go through to Hush. Meet the you from your first jump, and Nadia Halvorsen, the test pilot.
-38. **The Ledger**: the choice.
+37. **The Lantern**: go through to Hush. Meet the you from your first jump, and Nadia Halvorsen, who heard you read Livia's letter.
+38. **The Waiting Room** (choice): copies of Ines, Dace and Pell, each from a jump years ago, each knowing one thing their original doesn't. Pell's copy is the one who went to the Old Lane. Carry one message home.
+39. **Dead Buoys** (three holds): the buoys blink in forty-one beats. Three bearings cross under the Eye.
+40. **The Other Sorrel** (choice): the second Sorrel ended up at the Lantern. Take her home, escorting her past the oldest copies to the Glasswing gate, or let her stay and keep the lamps.
+41. **The Eye** (defend): the first-year pilots come for the Ledger Core. Keep them off it.
+42. **Your First Day** (collect): the first-day you rebuilds his ship to see Low Harbor once. The gate won't take it, so he sits in it facing home.
+43. **The Ledger**: the choice, with earlier choices remembered.
 
 ## Endings
 
@@ -81,11 +86,11 @@ Each act moves the gates from "odd" to "personal" to "everyone".
 
 ## Afterwards
 
-Each ending gets a short epilogue chapter, so the choice lands somewhere you can see it.
+Each ending gets three epilogue chapters: friends, a last flight that shows what the ending did to the gates, and a goodbye. The message you carried out of the Lantern is delivered in each.
 
-- **Eleven Years of Stories** (close): Ines's hail log finally matches the ship count, and Ada Wren tells you the only test anyone has ever passed.
-- **Homecoming** (open): medicine for an overrun Saint Brannoc, where the ward six copy of you wants to know if you upgraded the guns, then an empty Lantern.
-- **The Count** (stay): Hask has gone to see the sea. Fly past the Triton Gate and the you who stayed promises to count you every time.
+- **Close**: *What They Kept* (the ring pieces at the Yard have gone cold; a drink with Sorrel), *Quiet Gates* (Ines records the Verge Gate again and the hum is gone; Halden logs you once), *Eleven Years of Stories* (the hail log matches, and Ada tells you the only test anyone has ever passed).
+- **Open**: *Full House* (two Pells, three Daces, four Tomases), *Homecoming* (medicine for an overrun Saint Brannoc, then the nearly empty Lantern), *Last Out of the Lantern* (escort the last convoy of copies out of the gap while your angry copies attack; the first-day you finally sees Low Harbor).
+- **Stay**: *Somebody Counts* (Ines hears your voice on the carrier; Marta offers freight), *The Count* (Hask has gone; fly past the gate and the you who stayed promises to count you), *The Sea* (Hask and Livia, and the first time he has stopped counting).
 
 ## Again
 

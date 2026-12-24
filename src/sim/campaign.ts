@@ -13,11 +13,13 @@ import { SYSTEMS } from './systems';
 import { baseMult, GOODS } from './trade';
 import type { GateDef, GoodId, StationDef, SystemDef, Vec3 } from './types';
 import { dread, type Wrong } from './seepage';
-import { ADA, ASTRO, DACE, HASK, INES, MARTA, MORAINE, NADIA, VOICE } from './story/cast';
+import { ADA, ASTRO, DACE, INES, MARTA, MORAINE, NADIA, VOICE } from './story/cast';
 import { ACT_1 } from './story/act1';
 import { ACT_2 } from './story/act2';
 import { ACT_3 } from './story/act3';
 import { ACT_4 } from './story/act4';
+import { ACT_5 } from './story/act5';
+import { EPILOGUE } from './story/epilogue';
 export { VOICE };
 
 // ---------------------------------------------------------------- data shapes
@@ -229,150 +231,8 @@ export const CAMPAIGN: Mission[] = [
 
   ...ACT_4,
 
-  // ================================================================ ACT V: THE GAP
-  {
-    id: 'lantern',
-    act: 5,
-    title: 'The Lantern',
-    reward: 0,
-    secret: 'Behind the Triton Gate is the gap itself: a dark system where the kept copies wait, under one light someone left on.',
-    objectives: [
-      { kind: 'jump', to: 'hush', hint: 'Go through the Triton Gate.' },
-      {
-        kind: 'dock', station: 'the-lantern', hint: 'Dock at the Lantern.',
-        say: [
-          { who: 'Pilot, first day', fx: 'ghost', text: "There are two of us here now. Me, and the one from last time round. He says you'll come again. He says you always do.", if: 'again' },
-          { who: 'Pilot, first day', fx: 'ghost', text: "Oh. Hi. You're me, aren't you? From later. I'm the one who took Marta's ration run. My first jump. I've been here ever since. It isn't so bad. It's quiet." },
-          { who: 'Pilot, first day', text: "Did we ever upgrade the guns? I always wanted to." },
-          { who: NADIA, text: "Don't mind him, he's new. Well. He's old. You know what I mean. What year is it? No, don't tell me." },
-          { who: NADIA, text: "Nadia Halvorsen. I flew the first test. Every one of me flew it. I keep the lamps lit here so the new ones can find the bar." },
-          { who: HASK, text: "There are a great many of them, {callsign}. Of everybody. Now you've seen it, you can choose." },
-        ],
-      },
-    ],
-  },
-  {
-    id: 'ledger',
-    act: 5,
-    title: 'The Ledger',
-    reward: 0,
-    objectives: [
-      {
-        kind: 'choose', station: 'the-lantern', hint: 'Decide what to do with the First Gate.',
-        say: [
-          { who: HASK, text: "You again. You've stood exactly there before. You chose then too. It didn't take, or it did and you came back anyway. Choose again.", if: 'again' },
-          { who: HASK, text: "Three ways this ends. I've thought about it for a long time. Longer than you'd believe." },
-          { who: HASK, text: "The Combine paid you once, I hear. They'll offer again, whatever you choose. They always do. It changes nothing in here.", if: 'took-bribe' },
-          { who: HASK, text: "Close the first gate, and the gap goes quiet. Every copy in here finally stops. The Company will relight the network within a day, but it'll be clean for a while, and the counting will stop." },
-          { who: HASK, text: "Or open it. Let everyone in the ledger out, all of them, all at once. They're people. They think they're people. They'd like to go home." },
-          { who: HASK, text: "Or take my chair. Somebody has to count. I'm tired, {callsign}. Your copy will fly out of here and never know the difference. It's not as bad as it sounds. It's worse, but not by much." },
-        ],
-        options: [
-          {
-            id: 'close', label: 'Close the First Gate', flag: 'ending-close', ending: { seep: 0 },
-            say: [
-              { who: HASK, text: "Then it's quiet. Listen. ...Do you hear that? Nothing. Nobody counting. Thank you." },
-              { who: ADA, text: "Heard the gates went dark for a day. Concourse says it was maintenance. Get comfortable, {callsign}. I've got eleven years of stories." },
-            ],
-          },
-          {
-            id: 'open', label: 'Open the ledger', flag: 'ending-open', ending: { seep: 1 },
-            say: [
-              { who: HASK, text: "Then they're coming home. All of them. All of you." },
-              { who: MORAINE, text: "{callsign}, every gate in the network just started emptying ships. They all have names we know. Some of them have yours. What did you do?" },
-            ],
-          },
-          {
-            id: 'stay', label: 'Take the count', flag: 'ending-stay', ending: { seep: 0.35 },
-            say: [
-              { who: HASK, text: "Sit here. Listen. Count. It gets easier after the first thousand. Goodbye, {callsign}. Goodbye, {callsign}." },
-              { who: VOICE, text: "...{jumps}. {jumps}. You're doing fine. We have you." },
-            ],
-          },
-        ],
-      },
-    ],
-  },
-
-  // ================================================================ AFTERWARDS: one coda per ending
-  {
-    id: 'coda-close',
-    act: 6,
-    title: 'Eleven Years of Stories',
-    reward: 3000,
-    requires: 'ending-close',
-    secret: 'The hail log at Farrow matches the ship count. Ada Wren still counts her fingers every morning, but she says it out of habit now.',
-    objectives: [
-      {
-        kind: 'dock', station: 'farrow-relay', hint: 'Go and see Ines at Farrow Relay.',
-        say: [
-          { who: INES, text: "Nine years I've kept this log. Last night it matched. One hail, one ship. Every single one." },
-          { who: INES, text: "I keep waiting for the extra one. I think I'll be waiting a long time. I think I'll be glad." },
-          { who: INES, text: "Ada asked after you. She said to come the long way. She was joking. I think." },
-        ],
-      },
-      {
-        kind: 'dock', station: 'low-harbor', hint: 'Visit Ada Wren at Low Harbor.',
-        say: [
-          { who: ADA, text: "There you are. Sit. Coffee's been on since the last shift change, same as always." },
-          { who: ADA, text: "The gates still copy you, you know. Closing the first one didn't change that. It just means nobody's awake in there to mind." },
-          { who: ADA, text: "So here's what I think. You're you. You're the one sitting here. That's the only test anyone's ever passed." },
-          { who: ADA, text: "Now. Eleven years, Verge to Halden, no gate. Do you want the story or not?" },
-        ],
-      },
-    ],
-  },
-  {
-    id: 'coda-open',
-    act: 6,
-    title: 'Homecoming',
-    reward: 3000,
-    requires: 'ending-open',
-    secret: 'The copies are home. Saint Brannoc has stopped asking which one is real. So has everyone else, mostly.',
-    objectives: [
-      {
-        kind: 'deliver', station: 'saint-brannoc', good: 'medicine', qty: 12, hint: 'Bring 12 medicine to Saint Brannoc. They are overrun.',
-        say: [
-          { who: MORAINE, text: "Thank you. Put it anywhere. Anywhere there isn't a patient, which is nowhere." },
-          { who: MORAINE, text: "They keep arriving. Pilots from forty years ago, asking for ships that were scrapped. A dockhand who's here four times, all arguing about whose turn it is to go home." },
-          { who: MORAINE, text: "One of them is you, {callsign}. The one from ward six. I thought you'd killed it. It says you did, and it's not angry. It just wants to know if we ever upgraded the guns." },
-        ],
-      },
-      {
-        kind: 'dock', station: 'the-lantern', hint: 'Go back to the Lantern.',
-        say: [
-          { who: NADIA, text: "Empty. All the rooms. You did that. I stayed to turn the lamps off properly. Somebody should." },
-          { who: NADIA, text: "Thirty-nine of me went home. I don't know which one I am any more. I find I don't mind." },
-          { who: NADIA, text: "Go on. Fly. There's room out there now." },
-        ],
-      },
-    ],
-  },
-  {
-    id: 'coda-stay',
-    act: 6,
-    title: 'The Count',
-    reward: 3000,
-    requires: 'ending-stay',
-    secret: 'You fly. Somewhere past Neptune, you also sit and count. Neither of you minds, most days.',
-    objectives: [
-      {
-        kind: 'dock', station: 'halvorsen-memorial', hint: 'Visit Halvorsen Memorial.',
-        say: [
-          { who: 'Curator', text: "The old monitor shows someone at the controls now. Your callsign. Dr. Hask left this morning. He said he was going to see the sea." },
-          { who: 'Curator', text: "There's a message for you. From you. It just says: 'Fly past the gate when you can. It helps.'" },
-        ],
-      },
-      {
-        kind: 'reach', system: 'sol', spot: { anchor: 'sol-hush', offset: [0, 400, 1600] }, label: 'The Triton Gate', radius: 600,
-        hint: 'Fly past the Triton Gate.',
-        say: [
-          { who: VOICE, text: "...{jumps}. Hello. It's me. It's you. It's fine in here. Quiet. I know every one of them by name now." },
-          { who: VOICE, text: "Keep flying. Every time you go through, I'll count you. You'll never be lost. That's a promise." },
-        ],
-      },
-    ],
-  },
+  ...ACT_5,
+  ...EPILOGUE,
 ];
 
 // ---------------------------------------------------------------- state

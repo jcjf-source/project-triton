@@ -46,12 +46,14 @@ describe('campaign data', () => {
     for (const { o } of objectives) if (o.kind === 'jump') expect(reachable.has(resolveSystem(o.to)!.id)).toBe(true);
   });
 
-  it('builds to a choice, with one coda per ending, and every chapter but the first and the choice teaches you something', () => {
+  it('builds to a choice, with three epilogue chapters per ending, and every chapter but the first and the choice teaches you something', () => {
     const ledger = CAMPAIGN.find((m) => m.id === 'ledger')!;
     const choice = ledger.objectives.at(-1)!;
     if (choice.kind !== 'choose') throw new Error('the ledger should end on a choice');
     const codas = CAMPAIGN.filter((m) => m.requires?.startsWith('ending-'));
-    expect(codas.map((m) => m.requires).sort()).toEqual(choice.options.map((c) => c.flag).sort());
+    // Three epilogue chapters for each ending.
+    for (const c of choice.options) expect(codas.filter((m) => m.requires === c.flag), c.flag).toHaveLength(3);
+    expect(codas).toHaveLength(choice.options.length * 3);
     expect(CAMPAIGN.indexOf(ledger)).toBe(CAMPAIGN.length - codas.length - 1);
     for (const m of CAMPAIGN.slice(1)) if (m !== ledger) expect(m.secret, m.id).toBeTruthy();
   });
@@ -120,7 +122,7 @@ describe('playing the campaign', () => {
       const before = p.credits;
       const notes = playThrough(p, ending);
       expect(storyDone(p)).toBe(true);
-      expect(storyOf(p).flags).toEqual(['gave-recorder', 'tomas-home', 'refused-teller', 'sided-brandt', 'escort-charge', `ending-${ending}`]);
+      expect(storyOf(p).flags).toEqual(['gave-recorder', 'tomas-home', 'refused-teller', 'sided-brandt', 'escort-charge', 'message-ines', 'sorrel-home', `ending-${ending}`]);
       const played = CAMPAIGN.filter((m) => !m.requires || storyOf(p).flags.includes(m.requires));
       expect(p.credits).toBe(before + played.reduce((a, m) => a + m.reward, 0));
       expect(journal(p)).toHaveLength(played.filter((m) => m.secret).length + 1);
@@ -154,6 +156,12 @@ describe('playing the campaign', () => {
     expect(said('defend-memorial')).toContain("They're shooting at the names");
     expect(said('defend-memorial')).not.toContain('Get to the Memorial');
     expect(said('refuse')).toContain('Get to the Memorial');
+    // Act V and the epilogue: the message you carry home, and the other Sorrel.
+    expect(said('message-dace')).toContain('Never my alloy');
+    expect(said('refuse')).not.toContain('Never my alloy');
+    expect(said('sorrel-stays')).toContain('She stayed in there');
+    expect(said('sorrel-stays')).not.toContain('See you on the lanes');
+    expect(said('refuse')).toContain('We flip a coin for the bunk');
   });
 
   it('changes how loud the gates are depending on the ending', () => {
@@ -328,7 +336,7 @@ describe('helping you along', () => {
     expect(so.map((s) => s.title)).toEqual(CAMPAIGN.filter((m) => (!m.requires || storyOf(p).flags.includes(m.requires)) && m.objectives.some((o) => o.say?.length)).map((m) => m.title));
     const ledger = so.find((s) => s.title === 'The Ledger')!;
     expect(ledger.lines.at(-1)!.text).toContain('What did you do?');
-    expect(so.at(-1)!.title).toBe('Homecoming');
+    expect(so.at(-1)!.title).toBe('Last Out of the Lantern');
   });
 
   it('makes the open channel sound wrong', () => {
