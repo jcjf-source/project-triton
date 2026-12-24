@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { steeringCurve, stickVector } from '../src/game/input';
 import { readOptions } from '../src/game/preferences';
 import { MarkerLayout } from '../src/game/marker-layout';
-import { flightObjective, storyEvent } from '../src/sim/campaign';
+import { CAMPAIGN, flightObjective, storyEvent, storyOf } from '../src/sim/campaign';
 import { newPilot } from '../src/sim/pilot';
 import { Checkpoints, loadPilot } from '../src/sim/save';
 import { SYSTEMS } from '../src/sim/systems';
@@ -37,6 +37,7 @@ describe('touch controls and preferences', () => {
 describe('flight readouts', () => {
   it('points to supplies until loaded, then to the destination', () => {
     const p = makePilot();
+    storyOf(p).mission = CAMPAIGN.findIndex((m) => m.id === 'yard-rations');
     storyEvent(p, { type: 'dock', station: 'low-harbor' });
     p.cargo.rations = 4;
     expect(flightObjective(p, 'halden')).toMatch(/4\/10 .*Low Harbor/);

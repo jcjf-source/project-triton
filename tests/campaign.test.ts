@@ -46,12 +46,14 @@ describe('campaign data', () => {
     for (const { o } of objectives) if (o.kind === 'jump') expect(reachable.has(resolveSystem(o.to)!.id)).toBe(true);
   });
 
-  it('builds to a choice, with one coda per ending, and every chapter but the first and the choice teaches you something', () => {
+  it('builds to a choice, with three epilogue chapters per ending, and every chapter but the first and the choice teaches you something', () => {
     const ledger = CAMPAIGN.find((m) => m.id === 'ledger')!;
     const choice = ledger.objectives.at(-1)!;
     if (choice.kind !== 'choose') throw new Error('the ledger should end on a choice');
-    const codas = CAMPAIGN.filter((m) => m.requires);
-    expect(codas.map((m) => m.requires).sort()).toEqual(choice.options.map((c) => c.flag).sort());
+    const codas = CAMPAIGN.filter((m) => m.requires?.startsWith('ending-'));
+    // Three epilogue chapters for each ending.
+    for (const c of choice.options) expect(codas.filter((m) => m.requires === c.flag), c.flag).toHaveLength(3);
+    expect(codas).toHaveLength(choice.options.length * 3);
     expect(CAMPAIGN.indexOf(ledger)).toBe(CAMPAIGN.length - codas.length - 1);
     for (const m of CAMPAIGN.slice(1)) if (m !== ledger) expect(m.secret, m.id).toBeTruthy();
   });
@@ -61,6 +63,14 @@ describe('campaign data', () => {
     expect([...acts].sort((a, b) => a - b)).toEqual(acts);
   });
 });
+
+/** Skips straight to a chapter. */
+function startAt(p: Pilot, id: string): void {
+  const s = storyOf(p);
+  s.mission = CAMPAIGN.findIndex((m) => m.id === id);
+  s.missionId = id;
+  s.step = 0;
+}
 
 /** Does what a hold, escort, tail or collect asks, a second at a time. */
 function finishInSpace(p: Pilot, o: SpaceObjective): Note[] {
@@ -112,8 +122,8 @@ describe('playing the campaign', () => {
       const before = p.credits;
       const notes = playThrough(p, ending);
       expect(storyDone(p)).toBe(true);
-      expect(storyOf(p).flags).toEqual(['refused-teller', `ending-${ending}`]);
-      const played = CAMPAIGN.filter((m) => !m.requires || m.requires === `ending-${ending}`);
+      expect(storyOf(p).flags).toEqual(['gave-recorder', 'tomas-home', 'side-okon', 'side-marta', 'refused-teller', 'side-trade', 'sided-brandt', 'escort-charge', 'message-ines', 'sorrel-home', 'fight-copy', `ending-${ending}`]);
+      const played = CAMPAIGN.filter((m) => !m.requires || storyOf(p).flags.includes(m.requires));
       expect(p.credits).toBe(before + played.reduce((a, m) => a + m.reward, 0));
       expect(journal(p)).toHaveLength(played.filter((m) => m.secret).length + 1);
       // Templates are filled in, and the pilot is addressed by name.
@@ -127,6 +137,39 @@ describe('playing the campaign', () => {
     });
   }
 
+  it('remembers where you took Tomas, and what you did with the recorder', () => {
+    const said = (side: string) => storySoFar((() => { const p = newPilot('K', '#fff', 1); playThrough(p, 'close', side); return p; })())
+      .flatMap((sc) => sc.lines.map((l) => l.text)).join('\n');
+    expect(said('tomas-ward')).toContain('Ward six has a new bed');
+    expect(said('tomas-ward')).not.toContain('I always wondered');
+    expect(said('refuse')).toContain("I'll know which one comes home");
+    expect(said('keep-recorder')).toContain('Says you know how this ends');
+    expect(said('refuse')).toContain("She played that recorder");
+    // Act III: Brandt's offer, and Sorrel paying back the recorder at the blockade.
+    expect(said('refuse')).toContain('Directorate clearance confirmed');
+    expect(said('keep-logs')).toContain("You're on a Combine list");
+    expect(said('refuse')).toContain('This is me paying it back');
+    expect(said('keep-recorder')).not.toContain('This is me paying it back');
+    // Act IV: each choice has its own chapters.
+    expect(said('keep-logs')).toContain('Patrol two, sweep complete');
+    expect(said('refuse')).not.toContain('Patrol two, sweep complete');
+    expect(said('defend-memorial')).toContain("They're shooting at the names");
+    expect(said('defend-memorial')).not.toContain('Get to the Memorial');
+    expect(said('refuse')).toContain('Get to the Memorial');
+    // Act V and the epilogue: the message you carry home, and the other Sorrel.
+    expect(said('message-dace')).toContain('Never my alloy');
+    expect(said('refuse')).not.toContain('Never my alloy');
+    expect(said('sorrel-stays')).toContain('She stayed in there');
+    expect(said('sorrel-stays')).not.toContain('See you on the lanes');
+    expect(said('refuse')).toContain('We flip a coin for the bunk');
+    expect(said('hear-copy')).toContain('remember being you on purpose');
+    expect(said('refuse')).toContain('In here it\'s a draw');
+    // Side stories play only if you take them on.
+    expect(said('refuse')).toContain('Three million tonnes');
+    expect(said('skip-okon')).not.toContain('Three million tonnes');
+    expect(said('skip-okon')).toContain('The gap will still be there');
+  });
+
   it('changes how loud the gates are depending on the ending', () => {
     const open = newPilot('A', '#fff', 1);
     playThrough(open, 'open');
@@ -138,22 +181,23 @@ describe('playing the campaign', () => {
 });
 
 describe('objectives', () => {
-  it('starts with the broker at Low Harbor', () => {
+  it('starts with the broker at Low Harbor, and a first jump', () => {
     const p = newPilot('T', '#fff', 1);
     const notes = storyEvent(p, { type: 'dock', station: 'low-harbor' });
-    expect(notes[0]).toMatchObject({ kind: 'lines', title: 'Rations for the Yard' });
-    expect(currentObjective(p)?.kind).toBe('deliver');
+    expect(notes[0]).toMatchObject({ kind: 'lines', title: 'First Light' });
+    expect(currentObjective(p)?.kind).toBe('reach');
   });
 
   it('only takes deliveries you can cover, and takes them out of the hold', () => {
     const p = newPilot('T', '#fff', 1);
+    startAt(p, 'yard-rations');
     storyEvent(p, { type: 'dock', station: 'low-harbor' });
     p.cargo.rations = 6;
     expect(storyEvent(p, { type: 'dock', station: 'cutters-yard' })).toEqual([]);
     p.cargo.rations = 14;
     storyEvent(p, { type: 'dock', station: 'cutters-yard' });
     expect(p.cargo.rations).toBe(4);
-    expect(storyOf(p).mission).toBe(1);
+    expect(currentMission(p)?.id).toBe('lane-thieves');
   });
 
   it('ignores the wrong station', () => {
@@ -281,6 +325,7 @@ describe('people notice', () => {
 describe('helping you along', () => {
   it('points deliveries at somewhere that sells the goods cheaply', () => {
     const p = newPilot('T', '#fff', 1);
+    startAt(p, 'yard-rations');
     storyEvent(p, { type: 'dock', station: 'low-harbor' });
     const buy = cheapestNear('rations', 'halden')!;
     expect(buy.station.prices.rations ?? 0).toBeLessThan(0.86);
@@ -294,10 +339,10 @@ describe('helping you along', () => {
     expect(storySoFar(p)).toEqual([]);
     playThrough(p, 'open');
     const so = storySoFar(p);
-    expect(so.map((s) => s.title)).toEqual(CAMPAIGN.filter((m) => (!m.requires || m.requires === 'ending-open') && m.objectives.some((o) => o.say?.length)).map((m) => m.title));
+    expect(so.map((s) => s.title)).toEqual(CAMPAIGN.filter((m) => (!m.requires || storyOf(p).flags.includes(m.requires)) && m.objectives.some((o) => o.say?.length)).map((m) => m.title));
     const ledger = so.find((s) => s.title === 'The Ledger')!;
     expect(ledger.lines.at(-1)!.text).toContain('What did you do?');
-    expect(so.at(-1)!.title).toBe('Homecoming');
+    expect(so.at(-1)!.title).toBe('Last Out of the Lantern');
   });
 
   it('makes the open channel sound wrong', () => {
@@ -396,7 +441,7 @@ describe('saves across versions', () => {
 
   it('says where you are for the title screen', () => {
     const p = newPilot('T', '#fff', 1);
-    expect(storyPlace(p)).toBe('Act 1, Freight: Rations for the Yard');
+    expect(storyPlace(p)).toBe('Act 1, Freight: First Light');
     playThrough(p, 'stay');
     expect(storyPlace(p)).toContain('story is over');
   });
@@ -425,7 +470,7 @@ describe('beats between missions', () => {
   it('plays each beat once, and only when it is due', () => {
     const p = newPilot('Kestrel', '#fff', 1);
     expect(storyBeat(p, 'jump', 'verge')).toEqual([]);
-    recordJump(p, 'halden', 'verge');
+    for (let i = 0; i < 3; i++) recordJump(p, 'halden', 'verge');
     const first = storyBeat(p, 'jump', 'verge');
     expect(first[0]).toMatchObject({ kind: 'lines' });
     expect(storyBeat(p, 'jump', 'halden')).toEqual([]);
