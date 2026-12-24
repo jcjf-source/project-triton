@@ -8,7 +8,16 @@ const MISSION = '#ffe066', SIGNAL = '#7dffcf';
 const INK = '#cfe3ee', DIM = 'rgba(160,190,208,.6)', ICE = '#7fd0ff', AMBER = '#ffc072', RED = '#ff6f55';
 const COLOURS = { nav: AMBER, hostile: RED, civil: ICE, unknown: INK, mission: MISSION, signal: SIGNAL };
 const PRIORITY = { hostile: 5, mission: 4, unknown: 3, signal: 2, civil: 1, nav: 0 };
-const FONT = 'Bahnschrift, "DIN Alternate", "Roboto Condensed", "Arial Narrow", sans-serif';
+const FONT = 'Bahnschrift, "DIN Alternate", "Roboto Condensed", "Arial Narrow", sans-serif-condensed, sans-serif';
+/** The touch deck's controls. Markers and tags stay off them; the compact radar sits beside them. */
+const DECK = '.deck .routing, .deck .touch-tools, .deck .shortcuts, .deck .helm, .deck .weapons, .touch .gauges';
+const COMPACT_RADAR = 42;
+
+interface Rect { left: number; top: number; right: number; bottom: number }
+const overlaps = (a: Rect, b: Rect, pad = 0) =>
+  a.left - pad < b.right && b.left - pad < a.right && a.top - pad < b.bottom && b.top - pad < a.bottom;
+/** The radar disc plus its range caption underneath. */
+const radarBox = (x: number, y: number, r: number): Rect => ({ left: x - r - 2, top: y - r - 2, right: x + r + 2, bottom: y + r + 20 });
 
 export interface Marker { name: string; pos: THREE.Vector3; kind: 'nav' | 'hostile' | 'civil' | 'unknown' | 'mission' | 'signal'; selected: boolean }
 
@@ -56,6 +65,11 @@ export class Hud {
   private attitudeAngles = new THREE.Euler();
   private w = 0;
   private h = 0;
+  /** Touch deck rectangles in canvas pixels, measured on resize, not every frame. */
+  private deckRects: Rect[] | null = null;
+  private deckMeasuredAt = -Infinity;
+  private compactRadar: { x: number; y: number } | null = null;
+  private wasCompact: boolean | null = null;
 
   constructor(root: HTMLElement) {
     this.canvas.className = 'hud';
@@ -72,12 +86,55 @@ export class Hud {
   resize(): void {
     // The 2D overlay is redrawn every frame: keep it near the 3D view's resolution, not the screen's.
     const r = Math.min(devicePixelRatio, quality().pixelRatio + 0.25);
+    this.deckRects = null;
     if (this.w === innerWidth && this.h === innerHeight && this.canvas.width === Math.floor(this.w * r)) return;
     this.w = innerWidth;
     this.h = innerHeight;
     this.canvas.width = this.w * r;
     this.canvas.height = this.h * r;
     this.g.setTransform(r, 0, 0, r, 0, 0);
+  }
+
+  /** Read where the touch controls are. Runs after resize or a compact switch,
+   * retries every half second while the deck isn't laid out yet, and refreshes
+   * every few seconds to follow settings such as the swapped helm. */
+  private measureDeck(now: number): Rect[] {
+    const stale = this.deckRects === null || now - this.deckMeasuredAt > (this.deckRects.length ? 2500 : 500);
+    if (!stale) return this.deckRects!;
+    this.deckMeasuredAt = now;
+    const origin = this.canvas.getBoundingClientRect();
+    const rects: Rect[] = [];
+    let weapons: Rect | null = null;
+    for (const el of document.querySelectorAll<HTMLElement>(DECK)) {
+      const b = el.getBoundingClientRect();
+      if (b.width < 1 || b.height < 1) continue;
+      const rect = { left: b.left - origin.left, top: b.top - origin.top, right: b.right - origin.left, bottom: b.bottom - origin.top };
+      rects.push(rect);
+      if (el.classList.contains('weapons')) weapons = rect;
+    }
+    this.deckRects = rects;
+    this.compactRadar = this.placeRadar(rects, weapons);
+    return rects;
+  }
+
+  /** A free spot for the small touch radar: above the weapons cluster, else
+   * beside it towards the middle, else the bottom corner. Never on a control. */
+  private placeRadar(rects: Rect[], weapons: Rect | null) {
+    const { w, h } = this, r = COMPACT_RADAR;
+    const candidates: [number, number][] = [];
+    if (weapons) {
+      const mid = (weapons.left + weapons.right) / 2;
+      candidates.push([Math.min(w - r - 8, Math.max(r + 8, mid)), weapons.top - 10 - r - 20]);
+      const inner = mid > w / 2 ? weapons.left - 12 - r : weapons.right + 12 + r;
+      candidates.push([inner, weapons.bottom - r - 20]);
+    }
+    candidates.push([w - r - 16, h - r - 30], [r + 16, h - r - 30]);
+    for (const [x, y] of candidates) {
+      const box = radarBox(x, y, r);
+      if (box.left < 6 || box.top < 6 || box.right > w - 6 || box.bottom > h - 4) continue;
+      if (!rects.some(c => overlaps(box, c, 6))) return { x, y };
+    }
+    return null;
   }
 
   /** Recent plain comms lines with when they were said, for the gates to play back. */
@@ -179,9 +236,8 @@ export class Hud {
 
   /** A small heading-up radar. Objects above or below the plane have stems.
    * The chosen destination stays on the rim until it comes within range. */
-  private radar(s: HudState, camera: THREE.Camera, from: THREE.Vector3) {
+  private radar(s: HudState, camera: THREE.Camera, from: THREE.Vector3, x: number, y: number, r: number) {
     const g = this.g;
-    const r = 66, x = this.w - r - 30, y = this.h - r - 32;
     g.save();
     g.translate(x, y);
     g.shadowBlur = 0;
@@ -212,7 +268,7 @@ export class Hud {
       g.beginPath(); g.arc(dx,dy-up,m.selected ? 3.5 : 2.25,0,Math.PI*2); g.fill();
     }
     g.restore();
-    this.text('5 km', x, y + r + 15, 11, ICE, 'center');
+    this.text('5 km', x, y + r + 15, 12, ICE, 'center');
   }
 
   /** A flight director fixed to the system's equator. Roll rotates the pitch
@@ -240,7 +296,7 @@ export class Hud {
         g.beginPath();
         g.moveTo(x0,y); g.lineTo(x1,y); g.lineTo(x1,y+Math.sign(angle)*5);
         g.stroke();
-        if (!compact || side > 0) this.text(String(angle), x1+side*14,y+4,compact ? 10 : 12,'#acffef','center');
+        if (!compact || side > 0) this.text(String(angle), x1+side*14,y+4,compact ? 11 : 12,'#acffef','center');
       }
     }
     g.restore();
@@ -264,13 +320,13 @@ export class Hud {
   }
 
   /** Back the label with dark glass so it stays legible against a star. */
-  private contact(name: string, range: string, x: number, y: number, r: number, color: string, compact: boolean, primary: boolean) {
+  private contact(name: string, range: string, x: number, y: number, r: number, color: string, compact: boolean, primary: boolean, key?: string) {
     const g = this.g;
     const size = compact || !primary ? 12 : 14;
     g.font = `${primary ? 600 : 400} ${size}px ${FONT}`;
     const width = Math.ceil(Math.max(g.measureText(name).width, range ? 54 : 0)) + 14;
     const height = size + (range ? 23 : 10);
-    const tag = this.layout.place(x, y, r, width, height, this.w, this.h);
+    const tag = this.layout.place(x, y, r, width, height, this.w, this.h, key);
     if (!tag) return;
     const left = Math.round(tag.x - tag.halfW), top = Math.round(tag.y - tag.halfH);
     const side = Math.sign(tag.x - x), vertical = Math.sign(tag.y - y);
@@ -288,7 +344,7 @@ export class Hud {
     g.fillRect(side > 0 ? left : edge - 2, top, 2, height);
     g.textAlign = 'left';
     g.fillText(name, left + 7, top + size + 3);
-    if (range) this.text(range, left + 7, top + height - 5, 11, INK);
+    if (range) this.text(range, left + 7, top + height - 5, 12, INK);
   }
 
   private hitAt = -1;
@@ -327,14 +383,24 @@ export class Hud {
     layout.reset();
     layout.reserve(midX, midY, 30);
     layout.reserve(cx, cy, 19);
-    if (s.touch) {
+    if (compact !== this.wasCompact) {
+      this.wasCompact = compact;
+      this.deckRects = null;
+    }
+    const deck = s.touch || compact ? this.measureDeck(now) : [];
+    for (const r of deck) layout.reserveRect(r.left - 4, r.top - 4, r.right + 4, r.bottom + 4);
+    if (s.touch && !deck.length) {
+      // The deck isn't laid out yet: keep rough bands clear until it is.
       const upright = h >= w;
       layout.reserve(midX, 0, midX, upright ? 138 : 54);
       layout.reserve(midX, h, midX, upright ? Math.min(230, h * .29) : 64);
-      if (!upright) {
-        layout.reserve(0, h, 175, 143);
-        layout.reserve(w, h, 149, 143);
-      }
+    }
+    const radarAt = 'system' in s
+      ? compact ? this.compactRadar && { ...this.compactRadar, r: COMPACT_RADAR } : { x: w - 96, y: h - 98, r: 66 }
+      : null;
+    if (radarAt) {
+      const b = radarBox(radarAt.x, radarAt.y, radarAt.r);
+      layout.reserveRect(b.left, b.top, b.right, b.bottom);
     }
     if (s.leadPoint) {
       const lead = project(s.leadPoint);
@@ -353,7 +419,10 @@ export class Hud {
         const dist = m.pos.distanceTo(from);
         const centred = Math.hypot(cx - p.x, cy - p.y) < 23;
         const size = nav ? m.selected ? 10 : 5 : THREE.MathUtils.clamp(7800 / dist, centred ? 19 : 8, compact ? 24 : 42);
-        if (!m.selected && m.kind !== 'hostile' && layout.blocked(p.x, p.y, size + 5)) continue;
+        // Hysteresis: a marker drawn last frame stays until it's clearly covered.
+        const clearance = layout.wasShown(m.name) ? Math.max(1, size - 3) : size + 5;
+        if (!m.selected && m.kind !== 'hostile' && layout.blocked(p.x, p.y, clearance)) continue;
+        layout.shown(m.name);
         layout.reserve(p.x, p.y, size + 2);
         g.globalAlpha = m.selected ? 1 : m.kind === 'nav' ? .54 : .85;
         g.strokeStyle = c;
@@ -380,7 +449,7 @@ export class Hud {
         if (m.name && (m.selected || (!compact && m.kind !== 'nav' && (dist < 2800 || m.kind !== 'civil')))) {
           const r = centred ? Math.max(size, 20) : size;
           const name = m.name.replace(/^[◆▸✦] +/, '');
-          this.contact(name, compact && nav ? '' : distanceText(dist), p.x, p.y, r, c, compact, m.selected);
+          this.contact(name, compact && nav ? '' : distanceText(dist), p.x, p.y, r, c, compact, m.selected, m.name);
         }
         g.globalAlpha = 1;
       } else if (m.selected || m.kind === 'hostile' || m.kind === 'mission') {
@@ -388,7 +457,8 @@ export class Hud {
         if (p.z) { dx = -dx; dy = -dy; }
         const a = Math.atan2(dy, dx), R = Math.min(w,h) * (compact ? .245 : .285);
         const ax = midX + Math.cos(a)*R, ay = midY + Math.sin(a)*R;
-        if (!m.selected && m.kind !== 'hostile' && layout.blocked(ax, ay, 9)) continue;
+        if (!m.selected && m.kind !== 'hostile' && layout.blocked(ax, ay, layout.wasShown(m.name) ? 6 : 11)) continue;
+        layout.shown(m.name);
         layout.reserve(ax, ay, 10);
         g.save();
         g.translate(ax, ay);
@@ -402,7 +472,7 @@ export class Hud {
         g.lineWidth = 2;
         g.stroke();
         g.fill(); g.restore();
-        if (m.name && m.selected && !compact) this.contact(m.name, '', ax, ay, 9, c, false, true);
+        if (m.name && m.selected && !compact) this.contact(m.name, '', ax, ay, 9, c, false, true, m.name);
       }
     }
     if (s.leadPoint) {
@@ -439,7 +509,7 @@ export class Hud {
       }
       g.stroke();
     }
-    if (!compact && 'system' in s) this.radar(s, camera, from);
+    if (radarAt && 'system' in s) this.radar(s, camera, from, radarAt.x, radarAt.y, radarAt.r);
     g.shadowBlur = 0;
   }
 }

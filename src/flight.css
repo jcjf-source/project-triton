@@ -36,7 +36,8 @@
 .speed { font-size: 28px; font-weight: 600; line-height: 1; }
 .unit { color: #b4d2e8; font-size: 13px; }
 .engine-mode { grid-column: span 2; grid-row: 1; color: var(--amber); font: 600 11px var(--mono); text-transform: uppercase; white-space: nowrap; }
-.gauge { display: grid; grid-template-columns: auto 1fr 3ch; align-items: center; gap: 7px; font: 11px/1.45 var(--mono); color: #cfe4f3; }
+.gauge { display: grid; grid-template-columns: auto 1fr 3ch; align-items: center; gap: 7px; font: 12px/1.45 var(--mono); color: #cfe4f3; }
+.gauge .caption { font-weight: 600; }
 .vitals { width: clamp(130px,14vw,210px); }
 .level { text-align: right; }
 .thrust { grid-column: span 2; --colour: var(--amber); }
@@ -141,29 +142,31 @@
   .orders .objective, .objectives { font-size: 12px; }
   .pause .row button { font-size: 14px; padding-inline: 8px; }
   .pause .tools { gap: 4px; }
-  .pause .tools .tool { width: 42px; height: 42px; }
+  .pause .tools .tool { width: 44px; height: 44px; }
   .pause dl { grid-template-columns: 1fr 2fr; }
   .instruments .objectives { display: none; }
   .system-card p { margin-top: 3px; }
 }
 .touch .instruments :is(.help-keys,.route-hud,.rack,.record,.system,.thrust,.objectives) { display: none; }
 .touch .gauges { bottom: 10px; gap: 12px; padding: 5px 14px; }
+.touch .instruments { text-shadow: 0 1px 3px #010716; }
 .touch .gauges .flight-speed { min-width: 74px; }
 .touch .speed { font-size: 22px; }
 .touch .vitals { width: clamp(108px, 16vw, 156px); }
-.touch .engine-mode { font-size: 10px; }
+.touch .engine-mode { font-size: 12px; }
 .touch .orders { top: clamp(56px,10vmin,92px); left: 12px; width: min(29%, 310px); }
 .touch .orders .objective { font-size: 12px; display: -webkit-box; overflow: hidden; -webkit-line-clamp: 3; -webkit-box-orient: vertical; }
 .touch .target-data { top: clamp(58px,10vmin,92px); right: 12px; width: 122px; }
-.touch .comms { padding: 0; bottom: calc(var(--bottom) + clamp(125px,32vmin,194px)); left: calc(var(--left) + 12px); width: min(29vw,320px); font-size: 12px; }
+.touch .comms { padding: 0; bottom: calc(var(--bottom) + clamp(125px,32vmin,194px)); left: calc(var(--left) + 12px); width: min(36vw,340px); font-size: 13px; }
 .touch .comms p:not(:last-child) { display: none; }
-.touch .comms p { margin: 0; padding: 3px 6px; max-height: 4.8em; overflow: hidden; }
-.touch .comms .radio cite { font-size: 11px; }
+/* Whole lines only: a clamp ends on an ellipsis where a height cut would slice a line. */
+.touch .comms p { margin: 0; padding: 3px 6px; display: -webkit-box; overflow: hidden; -webkit-line-clamp: 3; -webkit-box-orient: vertical; }
+.touch .comms .radio cite { font-size: 12px; font-weight: 600; }
 .touch .lock { top: calc(50% + 22px); }
 .touch .system-card { top: 36%; }
 .touch .system-card p { max-width: 42%; }
 .touch .incoming { top: 38%; }
-.touch .lane-progress { bottom: 12px; right: 10px; left: auto; transform: none; width: min(30%,220px); gap: 6px; padding: 9px; font-size: 11px; }
+.touch .lane-progress { bottom: 12px; right: 10px; left: auto; transform: none; width: min(30%,220px); gap: 6px; padding: 9px; font-size: 12px; }
 @media (orientation: landscape) and (max-width: 780px) {
   .touch .lane-progress { width: 24%; grid-template-columns: 1fr; bottom: 6px; }
   .touch .lane-track { grid-column: 1; }
@@ -172,7 +175,7 @@
   .touch .lane-progress { bottom: 8%; left: 50%; right: auto; transform: translateX(-50%); width: min(82%,360px); font-size: 12px; padding: 12px; }
   .touch .gauges { bottom: auto; top: clamp(60px,10vmin,88px); justify-content: space-between; width: 100%; background: #03102380; padding: 6px 12px; }
   .touch .vitals { width: 51%; }
-  .touch .orders { top: clamp(118px,calc(10vmin + 58px),146px); width: calc(100% - 24px); }
+  .touch .orders { top: clamp(124px,calc(10vmin + 64px),152px); width: calc(100% - 24px); }
   .touch .orders .objective { -webkit-line-clamp: 2; text-align: center; }
   .touch .target-data { top: auto; bottom: calc(36vmin + 74px); }
   .touch .comms { bottom: calc(var(--bottom) + min(40vmin,190px) + 64px); width: calc(100% - var(--left) - var(--right) - 24px); }
@@ -188,8 +191,8 @@
   .touch .system-card p { display: none; }
 }
 @media (orientation: portrait) and (max-height: 720px) {
-  .touch .comms { top: calc(var(--top) + 121px); bottom: auto; width: calc(100% - var(--left) - var(--right) - 24px); }
-  .touch .comms p { max-height: 2em; text-overflow: ellipsis; white-space: nowrap; }
+  .touch .comms { top: calc(var(--top) + 127px); bottom: auto; width: calc(100% - var(--left) - var(--right) - 24px); }
+  .touch .comms p { -webkit-line-clamp: 1; }
   .touch .orders { display: none; }
 }
 @media (orientation: landscape) and (max-width: 620px) {
@@ -204,7 +207,7 @@
   .touch .vitals { width: clamp(64px, 23vw, 110px); }
   .touch .gauge { grid-template-columns: auto 1fr; gap: 4px; }
   .touch .speed { font-size: 16px; }
-  .touch .engine-mode { font-size: 9px; }
+  .touch .engine-mode { font-size: 12px; }
 }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { transition: none !important; scroll-behavior: auto !important; }
