@@ -6,7 +6,7 @@
  * ####################################################################
  */
 import type { Mission } from '../campaign';
-import { ADA, FIRST_DAY, HASK, MORAINE, NADIA, OLD_DACE, OLD_INES, OLD_PELL, OTHER_SORREL, VOICE } from './cast';
+import { ADA, FIRST_DAY, HASK, INES, MARTA, MORAINE, NADIA, OLD_DACE, OLD_INES, OLD_PELL, OTHER_SORREL, SORREL, VOICE, WARD_COPY } from './cast';
 
 export const ACT_5: Mission[] = [
   {
@@ -66,6 +66,43 @@ export const ACT_5: Mission[] = [
             say: [{ who: OLD_PELL, text: "Tell him to keep the coat. And to stop telling the joke about the plaque. Nobody laughs. They're all in here, and nobody laughs." }],
           },
         ],
+      },
+    ],
+  },
+  {
+    id: 'lamps',
+    act: 5,
+    title: 'Lamps',
+    reward: 0,
+    secret: "The Lantern's lamps are how new copies tell themselves from the old ones. In the dark, the copies drift toward anything warm, and they forget whose they were.",
+    objectives: [
+      {
+        kind: 'dock', station: 'the-lantern', hint: 'Nadia needs help at the Lantern.',
+        say: [
+          { who: NADIA, text: "The lamps are failing. Too many new ones coming in; the cells burn out faster than I can swap them. There are spares drifting outside. Oren used to fetch them." },
+          { who: NADIA, text: "Be quick. When the lamps go out, the old ones come in from the dark. They don't mean harm. They just want to be warm, and they don't know they're not." },
+        ],
+      },
+      {
+        kind: 'collect', system: 'hush', spot: { anchor: 'the-lantern', offset: [2200, 600, -1800] }, label: 'Drifting lamp cells', item: 'Lamp cells', count: 6, spread: 800, limit: 300,
+        hint: 'Collect six lamp cells from round the Lantern before the lamps go out.',
+        between: [
+          { who: NADIA, text: "That's one. Second floor's dark already. Somebody's crying up there. Probably me." },
+          { who: VOICE, text: '...cold... cold... where are the lamps...' },
+          { who: NADIA, text: "Three left on the board. Hurry, love." },
+        ],
+        fail: [{ who: NADIA, text: "Gone dark. I've lit candles. They'll do for a few minutes. The cells drifted further out; start again." }],
+        say: [{ who: NADIA, text: "Got them. Now I need a minute to swap them in, and they're already coming. Keep them off the bar." }],
+      },
+      {
+        kind: 'defend', system: 'hush', spot: { anchor: 'the-lantern', offset: [1500, 300, 1500] }, label: 'The Lantern', name: 'Drawn copy', count: 6, waves: 3, hull: 50,
+        hint: 'Keep the drawn copies off the Lantern while Nadia relights the lamps.',
+        between: [
+          { who: NADIA, text: "Ground floor lit. They're turning away. Some of them." },
+          { who: VOICE, text: "Warm. Warm. Let us be somebody again." },
+        ],
+        fail: [{ who: NADIA, text: "They're in the corridors. They just stand there, warming their hands. Clear them out and we'll try again." }],
+        say: [{ who: NADIA, text: "All lit. Look at them out there. They've remembered whose they are. Most of them. Thank you." }],
       },
     ],
   },
@@ -168,6 +205,73 @@ export const ACT_5: Mission[] = [
     ],
   },
   {
+    id: 'ward-six-again',
+    act: 5,
+    title: 'Ward Six, Again',
+    reward: 0,
+    secret: 'The copy you shot down outside Saint Brannoc woke up in the gap. It has been waiting to ask you which of you was real.',
+    objectives: [
+      {
+        kind: 'dock', station: 'the-lantern', hint: 'Someone at the Lantern has been asking for you.',
+        say: [
+          { who: WARD_COPY, text: "Hello again. You shot me outside Saint Brannoc. I woke up here, in your old paint. I've had time to think." },
+          { who: WARD_COPY, text: "I was sure I was you. You were sure you were you. One of us was right. I've been waiting to settle it." },
+          { who: NADIA, text: "Take it outside, both of you. Or have a drink. Those are the only two ways it ever goes." },
+        ],
+      },
+      {
+        kind: 'choose', station: 'the-lantern', hint: 'Decide how to settle it with your ward six copy.',
+        say: [{ who: WARD_COPY, text: "Well? Guns, or the bar?" }],
+        options: [
+          {
+            id: 'fight-copy', label: 'Settle it outside', flag: 'fight-copy',
+            say: [{ who: WARD_COPY, text: "Guns, then. I upgraded mine. Did you upgrade yours?" }],
+          },
+          {
+            id: 'hear-copy', label: 'Have a drink with it', flag: 'hear-copy',
+            say: [{ who: WARD_COPY, text: "The bar. Good. I was hoping. Come outside after, though. I want to show you where I woke up." }],
+          },
+        ],
+      },
+    ],
+  },
+  {
+    id: 'rematch',
+    act: 5,
+    title: 'Rematch',
+    reward: 0,
+    requires: 'fight-copy',
+    secret: 'You shot your ward six copy down a second time. It will wake up again in the gap. It said it would see you next time.',
+    objectives: [
+      {
+        kind: 'destroy', system: 'hush', spot: { anchor: 'the-lantern', offset: [-2000, 400, 2200] }, label: 'Your ward six copy', name: '{callsign}', count: 2, mirror: true, waves: 2,
+        between: [{ who: WARD_COPY, text: "Again. I'm here as often as you shoot me. That's the thing about this place." }],
+        hint: 'Settle it with your ward six copy.',
+        say: [{ who: WARD_COPY, text: "Fine. You win. You always win, out there. In here it's a draw. See you next time, {callsign}." }],
+      },
+    ],
+  },
+  {
+    id: 'where-it-woke',
+    act: 5,
+    title: 'Where It Woke',
+    reward: 0,
+    requires: 'hear-copy',
+    secret: 'Your ward six copy woke in the gap in the cockpit it died in, still holding the controls. It has decided to stay a copy of you, on purpose.',
+    objectives: [
+      {
+        kind: 'hold', system: 'hush', spot: { anchor: 'the-lantern', offset: [-2000, 400, 2200] }, label: 'Where it woke', radius: 350, seconds: 45,
+        hint: 'Hold beside your ward six copy where it woke up.',
+        during: [
+          { who: WARD_COPY, text: "Here. Hands on the controls, still banking away from your shots. I thought I'd won, for a second." },
+          { who: WARD_COPY, text: "I used to hate you. Then I realised we'd been through all the same jumps, right up to one. That's not an enemy. That's a twin who took a wrong turn." },
+          { who: WARD_COPY, text: "I'm going to stay. Somebody here should remember being you on purpose." },
+        ],
+        say: [{ who: WARD_COPY, text: "Go on. The Core. Tell the old ones we said hello." }],
+      },
+    ],
+  },
+  {
     id: 'the-eye',
     act: 5,
     title: 'The Eye',
@@ -221,6 +325,30 @@ export const ACT_5: Mission[] = [
           { who: FIRST_DAY, text: "That's all right. I'll sit in her. Facing that way. Halden's that way, isn't it? I'll just sit facing home." },
           { who: HASK, text: "It's time, {callsign}." },
         ],
+      },
+    ],
+  },
+  {
+    id: 'hasks-chair',
+    act: 5,
+    title: "Hask's Chair",
+    reward: 0,
+    secret: "Hask's chair at the Core hears every jump as it happens: every friend you've made, still flying, still counted.",
+    objectives: [
+      {
+        kind: 'hold', system: 'hush', spot: { anchor: 'the-lantern', offset: [10000, -17200, -25000] }, label: "Hask's chair", radius: 400, seconds: 60,
+        hint: "Sit by the Core where Hask counts, and listen, before you choose.",
+        during: [
+          { who: HASK, text: "Listen. This is what I hear all day. Every jump, as it happens." },
+          { who: VOICE, text: "Quell, Marta. Thirty-one. Three hundred and twelve. Quell, Marta." },
+          { who: MARTA, text: "...Yard run, back by supper. Tell the bar to keep my seat.", fx: 'ghost' },
+          { who: VOICE, text: "Varga, Ines. Six. She hardly ever flies. Six." },
+          { who: INES, text: "...hail log, one ship, two hails. Writing it down.", fx: 'ghost' },
+          { who: VOICE, text: "Vane, Sorrel. Vane, Sorrel. Eight hundred. Eight hundred." },
+          { who: SORREL, text: "...lazy roll before the turn...", fx: 'ghost' },
+          { who: VOICE, text: '{callsign}. {jumps}. {callsign}. {jumps}.' },
+        ],
+        say: [{ who: HASK, text: "That's everyone you love, being kept. Now you know what you're choosing about. Come back to the Lantern." }],
       },
     ],
   },

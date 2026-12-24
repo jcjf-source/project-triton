@@ -1,6 +1,6 @@
 # Campaign: The Ledger
 
-**Spoilers, all of them.** The story rules live in `src/sim/campaign.ts`, and the chapters act by act in `src/sim/story/`. One playthrough is 51 or 52 chapters, depending on your choices; `tests/playtime.test.ts` models how long it takes.
+**Spoilers, all of them.** The story rules live in `src/sim/campaign.ts`, and the chapters act by act in `src/sim/story/`. One playthrough is 55 or 56 chapters, depending on your choices; `tests/playtime.test.ts` models how long it takes.
 
 ## The truth, in one paragraph
 
@@ -76,11 +76,14 @@ Each act moves the gates from "odd" to "personal" to "everyone".
 
 41. **The Lantern**: go through to Hush. Meet the you from your first jump, and Nadia Halvorsen, who heard you read Livia's letter.
 42. **The Waiting Room** (choice): copies of Ines, Dace and Pell, each from a jump years ago, each knowing one thing their original doesn't. Pell's copy is the one who went to the Old Lane. Carry one message home.
-43. **Dead Buoys** (three holds): the buoys blink in forty-one beats. Three bearings cross under the Eye.
-44. **The Other Sorrel** (choice): the second Sorrel ended up at the Lantern. Take her home, escorting her past the oldest copies to the Glasswing gate, or let her stay and keep the lamps.
-45. **The Eye** (defend): the first-year pilots come for the Ledger Core. Keep them off it.
-46. **Your First Day** (collect): the first-day you rebuilds his ship to see Low Harbor once. The gate won't take it, so he sits in it facing home.
-47. **The Ledger**: the choice, with earlier choices remembered.
+43. **Lamps** (timed collect, defend): the Lantern's lamps are failing. Fetch spare cells before they go out, then keep the drawn copies off the bar while Nadia relights them. In the dark, copies forget whose they were.
+44. **Dead Buoys** (three holds): the buoys blink in forty-one beats. Three bearings cross under the Eye.
+45. **The Other Sorrel** (choice): the second Sorrel ended up at the Lantern. Take her home, escorting her past the oldest copies to the Glasswing gate, or let her stay and keep the lamps.
+46. **Ward Six, Again** (choice): the copy you shot outside Saint Brannoc woke up here and wants to settle which of you was real. Fight it again (two waves of your old ship) or have a drink and see where it woke.
+47. **The Eye** (defend): the first-year pilots come for the Ledger Core. Keep them off it.
+48. **Your First Day** (collect): the first-day you rebuilds his ship to see Low Harbor once. The gate won't take it, so he sits in it facing home.
+49. **Hask's Chair** (hold): sit by the Core and hear the count as it happens: Marta, Ines, Sorrel, you.
+50. **The Ledger**: the choice, with earlier choices remembered.
 
 ## Endings
 
