@@ -62,7 +62,7 @@ export class StoryProps {
     }
     for (const c of collectPoints(p)) {
       const g = new THREE.Group();
-      const core = new THREE.Mesh(new THREE.OctahedronGeometry(7), new THREE.MeshBasicMaterial({ color: '#ffd27a' }));
+      const core = new THREE.Mesh(new THREE.OctahedronGeometry(7), new THREE.MeshBasicMaterial({ color: new THREE.Color('#ffd27a').multiplyScalar(3) }));
       g.add(core, glow('#ffb347', PICKUP * 0.9, 1.4));
       g.position.set(c.pos[0], c.pos[1], c.pos[2]);
       scene.add(g);

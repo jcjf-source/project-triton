@@ -12,7 +12,9 @@ describe('quality tiers', () => {
     expect(guessTier('llvmpipe (LLVM 15.0.7, 256 bits)')).toBe('low');
     expect(guessTier('Intel(R) Iris(R) Xe Graphics')).toBe('medium');
     expect(guessTier('NVIDIA GeForce RTX 4070')).toBe('high');
-    expect(guessTier('NVIDIA GeForce RTX 4070', true)).toBe('medium');
+    expect(guessTier('NVIDIA GeForce RTX 4070', true)).toBe('low');
+    expect(guessTier('Adreno (TM) 642L')).toBe('low');
+    expect(guessTier('Apple GPU')).toBe('medium');
   });
 
   it('prefers the URL, saves it, and honours auto', () => {

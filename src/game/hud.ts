@@ -1,3 +1,4 @@
+import { quality } from './render/quality';
 import { MarkerLayout } from './marker-layout';
 import type { laneProgress } from './navigation';
 import { Instruments } from './instruments';
@@ -69,7 +70,8 @@ export class Hud {
   }
 
   resize(): void {
-    const r = Math.min(devicePixelRatio, 2);
+    // The 2D overlay is redrawn every frame: keep it near the 3D view's resolution, not the screen's.
+    const r = Math.min(devicePixelRatio, quality().pixelRatio + 0.25);
     if (this.w === innerWidth && this.h === innerHeight && this.canvas.width === Math.floor(this.w * r)) return;
     this.w = innerWidth;
     this.h = innerHeight;

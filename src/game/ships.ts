@@ -21,12 +21,13 @@ export function glowTexture(): THREE.Texture {
   return (glowTex = new THREE.CanvasTexture(c));
 }
 
-export function glow(color: THREE.ColorRepresentation, size: number, power = 1): THREE.Sprite {
+/** `dark` blends normally, for smoke that should darken what's behind it instead of glowing. */
+export function glow(color: THREE.ColorRepresentation, size: number, power = 1, dark = false): THREE.Sprite {
   const s = new THREE.Sprite(
     new THREE.SpriteMaterial({
       map: glowTexture(),
       color: new THREE.Color(color).multiplyScalar(power),
-      blending: THREE.AdditiveBlending,
+      blending: dark ? THREE.NormalBlending : THREE.AdditiveBlending,
       transparent: true,
       depthWrite: false,
     }),
@@ -122,7 +123,9 @@ export function buildShip(kind: HullKind, paint: string): THREE.Group {
     for (const offset of [.28, .47, .68]) {
       add(new THREE.TorusGeometry(size * (.62 - offset*.11), size * .047, 5, 18), hull, [x,y,z + offset*size]);
     }
-    const hot = new THREE.MeshBasicMaterial({ color: new THREE.Color(color).multiplyScalar(4) });
+    // One throat material per ship, brightened with throttle in setEngines.
+    const hot = ((g.userData.hot as THREE.MeshBasicMaterial | undefined) ??= new THREE.MeshBasicMaterial({ color: new THREE.Color(color).multiplyScalar(4) }));
+    hot.userData.base ??= new THREE.Color(color);
     add(new THREE.TorusGeometry(size*.477, size*.043, 6, 24), hot, [x,y,z+size*.84]);
     const throat = new THREE.Mesh(new THREE.CircleGeometry(size * 0.35, 20), hot);
     throat.position.set(x, y, z + size * 0.81);
@@ -307,6 +310,8 @@ export function setEngines(ship: THREE.Object3D, level: number, time = performan
     mat.uniforms.time.value = time;
   }
   const lvl = mat?.uniforms.level.value ?? level;
+  const hot = ship.userData.hot as THREE.MeshBasicMaterial | undefined;
+  if (hot) hot.color.copy(hot.userData.base).multiplyScalar(1.6 + Math.min(lvl, 1.6) * 3);
   for (const p of (ship.userData.plumes ?? []) as THREE.Mesh[]) {
     const size = p.userData.size as number;
     p.scale.set(size * 0.5, size * 0.5, size * (1.2 + lvl * 3.2 + Math.max(0, lvl - 1) * 5));

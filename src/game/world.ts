@@ -504,7 +504,9 @@ export class World {
       geo.computeVertexNormals();
       const per = Math.floor(count / kinds);
       const mesh = new THREE.InstancedMesh(geo, mat, per);
-      mesh.castShadow = mesh.receiveShadow = true;
+      // A whole field culls as one sphere, so every rock would go into the shadow map: only on high.
+      mesh.castShadow = quality().tier === 'high';
+      mesh.receiveShadow = true;
       const m = new THREE.Matrix4();
       mesh.position.copy(center);
       let used = 0;
