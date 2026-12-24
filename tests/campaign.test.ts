@@ -122,7 +122,7 @@ describe('playing the campaign', () => {
       const before = p.credits;
       const notes = playThrough(p, ending);
       expect(storyDone(p)).toBe(true);
-      expect(storyOf(p).flags).toEqual(['gave-recorder', 'tomas-home', 'refused-teller', 'sided-brandt', 'escort-charge', 'message-ines', 'sorrel-home', 'fight-copy', `ending-${ending}`]);
+      expect(storyOf(p).flags).toEqual(['gave-recorder', 'tomas-home', 'side-okon', 'side-marta', 'refused-teller', 'side-trade', 'sided-brandt', 'escort-charge', 'message-ines', 'sorrel-home', 'fight-copy', `ending-${ending}`]);
       const played = CAMPAIGN.filter((m) => !m.requires || storyOf(p).flags.includes(m.requires));
       expect(p.credits).toBe(before + played.reduce((a, m) => a + m.reward, 0));
       expect(journal(p)).toHaveLength(played.filter((m) => m.secret).length + 1);
@@ -164,6 +164,10 @@ describe('playing the campaign', () => {
     expect(said('refuse')).toContain('We flip a coin for the bunk');
     expect(said('hear-copy')).toContain('remember being you on purpose');
     expect(said('refuse')).toContain('In here it\'s a draw');
+    // Side stories play only if you take them on.
+    expect(said('refuse')).toContain('Three million tonnes');
+    expect(said('skip-okon')).not.toContain('Three million tonnes');
+    expect(said('skip-okon')).toContain('The gap will still be there');
   });
 
   it('changes how loud the gates are depending on the ending', () => {

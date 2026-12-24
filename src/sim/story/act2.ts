@@ -9,6 +9,7 @@ import type { Mission } from '../campaign';
 import {
   ADA, ASTRO, DACE, INES, LUSK, MIRA, MORAINE, OTHER_SORREL, PATIENCE, QUARTERMASTER, RIG_FOREMAN, SORREL, TELLER, TOMAS, VOICE, WICK,
 } from './cast';
+import { OFFER_MARTA, OFFER_OKON, SIDE_MARTA, SIDE_OKON } from './side';
 
 export const ACT_2: Mission[] = [
   {
@@ -190,8 +191,10 @@ export const ACT_2: Mission[] = [
           { who: ASTRO, text: "The Combine pays for this lab, and they asked me to stop publishing a year ago. Talk to someone they don't pay. Moraine says there's an old pilot at Low Harbor who flew here the long way." },
         ],
       },
+      OFFER_OKON,
     ],
   },
+  ...SIDE_OKON,
   {
     id: 'two-sorrels',
     act: 2,
@@ -342,8 +345,10 @@ export const ACT_2: Mission[] = [
           { who: ADA, text: "And get a proper screen fitted before you do. That civilian thing won't stop a harsh word.", if: 'weak-shield' },
         ],
       },
+      OFFER_MARTA,
     ],
   },
+  ...SIDE_MARTA,
   {
     id: 'company-business',
     act: 2,

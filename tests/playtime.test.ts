@@ -52,7 +52,7 @@ function whereIs(o: Objective, here: At): At {
 export interface Estimate { total: number; byAct: Record<number, number>; byMission: { id: string; act: number; seconds: number }[] }
 
 /** Seconds for one playthrough ending on `ending`, taking the first option of every other choice. */
-export function estimate(ending = 'close', flags = ['sided-brandt', 'escort-charge']): Estimate {
+export function estimate(ending = 'close', flags = ['sided-brandt', 'escort-charge', ...SIDES]): Estimate {
   const chosen = new Set([...flags, `ending-${ending}`]);
   let here: At = { sys: 'halden', pos: SYSTEMS.halden.stations[0].pos };
   const out: Estimate = { total: 0, byAct: {}, byMission: [] };
@@ -81,13 +81,17 @@ export function estimate(ending = 'close', flags = ['sided-brandt', 'escort-char
   return out;
 }
 
+/** Flags for taking every optional side story. */
+const SIDES = ['side-okon', 'side-marta', 'side-trade'];
+
 const hours = (s: number) => (s / 3600).toFixed(2);
 
 describe('playtime', () => {
   it('reports how long each act takes', () => {
     const e = estimate();
     const report = Object.entries(e.byAct).map(([act, s]) => `${Number(act) > 5 ? 'Epilogue' : `Act ${act}`} (${ACTS[Number(act)]}): ${hours(s)} h`);
-    console.info([...report, `Total: ${hours(e.total)} h`].join('\n'));
+    const main = estimate('close', ['sided-brandt', 'escort-charge']);
+    console.info([...report, `Total: ${hours(e.total)} h with side stories, ${hours(main.total)} h without`].join('\n'));
     expect(e.byMission.every((m) => m.seconds > 0)).toBe(true);
   });
 
@@ -100,6 +104,6 @@ describe('playtime', () => {
 
   it('is long enough for every ending', () => {
     // Raised as each act of the long campaign lands; the target is about 12 hours.
-    for (const ending of ['close', 'open', 'stay']) expect(estimate(ending).total / 3600, ending).toBeGreaterThan(6.3);
+    for (const ending of ['close', 'open', 'stay']) expect(estimate(ending, ['sided-brandt', 'escort-charge']).total / 3600, ending).toBeGreaterThan(6.5);
   });
 });

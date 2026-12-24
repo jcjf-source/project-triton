@@ -85,6 +85,14 @@ Each act moves the gates from "odd" to "personal" to "everyone".
 49. **Hask's Chair** (hold): sit by the Core and hear the count as it happens: Marta, Ines, Sorrel, you.
 50. **The Ledger**: the choice, with earlier choices remembered.
 
+## Side stories
+
+Three optional stories, each offered as a choice at the end of a main chapter. Turn one down and the story moves on; take it and it plays before the next main chapter.
+
+- **Okon's Scale** (after Weighing Ghosts; hold, timed collect, defend, Glasswing): calibrate on the Institute picket, recover mirror segments the Combine loosened, and hold off its wreckers. The gap weighs about three million tonnes and grows a gram a minute.
+- **Marta's Husband** (after The Long Way; deliver, escort, Halden): twenty years ago two Joss Quells came out of a gate. One went home to Marta; the other went to Tam so she would never have to choose. Fly him to see her.
+- **Bought and Sold** (after The Concord Mirror; tail, timed collect, Isolde): tail a sealed Combine transport. It dumps its cargo: ward six patients in cold berths, sold at Vellum Gardens to people who lost someone. Moraine closes ward six to the Combine.
+
 ## Endings
 
 - **Close the First Gate.** The gap goes quiet and the copies stop. Concourse relights the network within a day, but every system's seep resets to zero and the gates are calm for a while.
