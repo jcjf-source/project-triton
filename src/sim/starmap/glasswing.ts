@@ -54,7 +54,7 @@ export const glasswing: SystemDef = {
       style: 'platform',
       rumors: [
         { who: 'Harvester pilot', text: 'Shard cracks every time the gate cycles. Not a big crack. Just one, every time, like a tally mark.' },
-        { who: 'Mechanic', text: 'Water from here is the purest in the lanes. the Isolde resorts pay double for it, and the Institute drinks nothing else.' },
+        { who: 'Mechanic', text: 'Water from here is the purest in the lanes. The Isolde resorts pay well for it, and the Institute drinks nothing else.' },
       ],
     },
   ],
@@ -76,5 +76,5 @@ export const glasswing: SystemDef = {
   pirates: [{ pos: [9000, -400, 9500], count: 2 }],
   traffic: 0.35,
   hazards: [{ id: 'glasswing-ion-storm', name: 'Ion Storm', kind: 'ion', pos: [-12000, -3000, -8000], radius: 4000 }],
-  landmarks: [{ id: 'glasswing-picket', name: 'Institute Picket', kind: 'buoys', pos: [10000, 5000, 4000], blurb: 'A ring of sensor buoys listening to the gates. Each one logs a jump a fraction of a second before it happens.' }],
+  landmarks: [{ id: 'glasswing-picket', name: 'Institute Picket', kind: 'array', pos: [10000, 5000, 4000], blurb: 'A lattice of Institute dishes listening to the gates. Each one logs a jump a fraction of a second before it happens.' }],
 };

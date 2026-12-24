@@ -13,7 +13,7 @@ export const windfall: SystemDef = {
   faction: 'unclaimed',
   blurb: 'Ice that has been listening to the gates for a long time. It grows what it hears, in rows.',
   chart: [79, 25],
-  sun: { pos: [60000, 34000, -80000], radius: 1500, color: '#dcfff0' },
+  sun: { pos: [60000, 34000, -80000], radius: 1500, color: '#8affc8' },
   nebula: ['#0c4a40', '#3a2a62'],
   ambient: '#4c6a6c',
   look: {
@@ -33,7 +33,7 @@ export const windfall: SystemDef = {
       prices: { coolant: 0.45, water: 0.4, machinery: 0.7, rations: 1.6, medicine: 1.4, luxuries: 1.5 },
       economy: 'research',
       faction: 'glasswing-institute',
-      style: 'observatory',
+      style: 'platform',
       rumors: [
         { who: 'Botanist', text: 'We do not plant them. A ship jumps somewhere, and one starts here. A shuttle takes a week. That freighter took most of a year.' },
         { who: 'Night warden', text: 'Please do not sit in them. I know they look empty. I know the seat fits.' },

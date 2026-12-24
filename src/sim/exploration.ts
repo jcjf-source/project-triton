@@ -157,7 +157,7 @@ export function sitesIn(sys: SystemDef): Site[] {
   const far = remoteness(sys), rough = danger(sys);
   // The far end of the map hides more, and it is worth more back home.
   const count = 4 + Math.floor(rnd() * 3) + (far >= 3 ? 1 : 0);
-  const worth = 1 + far * 0.15;
+  const worth = (1 + far * 0.15 + rough * 0.4) * (sys.hidden ? 1.5 : 1);
   // Lawless systems leave wrecks and stashes; quiet, empty ones collect stranger things.
   const strange = ['unclaimed', 'glasswing-institute', 'sol-directorate'].includes(sys.faction ?? '') ? 2 : 0;
   const weights: Record<SiteKind, number> = { derelict: 1 + rough * 2, anomaly: 1 + strange, cache: 1 + rough * 2, beacon: 1, wake: 1 + strange / 2 };

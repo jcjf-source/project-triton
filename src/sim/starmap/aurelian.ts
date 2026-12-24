@@ -20,13 +20,13 @@ export const aurelian: SystemDef = {
       bar: 'The Mess',
       blurb: 'Half barracks, half customs house. Every hull bound for Sol is scanned here twice.',
       pos: [0, 0, 0],
-      prices: { rations: 1.3, alloy: 1.4, coolant: 0.65, medicine: 1.2 },
+      prices: { rations: 1.9, water: 1.8, alloy: 1.4, coolant: 0.65, medicine: 1.2 },
       economy: 'military',
       style: 'fortress',
       rumors: [
         { who: 'Sergeant', text: 'Keep your guns cold near the yards. Pirates do not come here, and the gunners are bored.' },
         { who: 'Scanner tech', text: 'Twice this month a ship scanned with two pilots. One crew aboard. We log it as sensor ghosting.' },
-        { who: 'Quartermaster', text: 'The yards eat alloy faster than Tharsis can pour it. Bring me hull plate and I will pay Sol prices.' },
+        { who: 'Quartermaster', text: 'The yards eat alloy faster than Tharsis can pour it. Tharsis pours it cheap and I pay Fort prices. Same goes for food and water: a garrison drinks like a city.' },
       ],
     },
     {

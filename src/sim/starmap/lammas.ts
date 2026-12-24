@@ -30,7 +30,7 @@ export const lammas: SystemDef = {
       bar: 'The Long Crossing',
       blurb: 'The ship they came in, parked for good. The engines are a school now. Everyone aboard can tell you which cabin their family crossed in.',
       pos: [0, 0, 0],
-      prices: { rations: 0.55, water: 0.7, luxuries: 0.8, electronics: 1.6, medicine: 1.45, fuel: 1.35 },
+      prices: { rations: 0.55, water: 0.7, luxuries: 0.6, electronics: 1.6, medicine: 1.45, fuel: 1.35 },
       economy: 'agri',
       style: 'ship',
       rumors: [
@@ -45,7 +45,7 @@ export const lammas: SystemDef = {
       bar: 'The Spare Room',
       blurb: 'Grain lifts, a cider press and a workshop that mends anything twice before it admits defeat.',
       pos: [14500, -900, -10500],
-      prices: { alloy: 1.5, machinery: 1.55, rations: 0.65, luxuries: 0.7 },
+      prices: { alloy: 1.5, machinery: 1.55, rations: 0.65, luxuries: 0.45 },
       economy: 'agri',
       style: 'platform',
       rumors: [
